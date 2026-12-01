@@ -35,6 +35,11 @@
         {{ eh.corto }} N° {{ '%06d'|format(h.numero) }}{% if h.estado == 'ANULADA' %} <span class="badge bg-secondary">anulada</span>{% endif %}</a>{% endfor %}
 </div>
 {% endif %}
+{% set n_pend = sal.detalles|selectattr('cantidad_pendiente')|selectattr('cantidad_pendiente', 'gt', 0.000001)|list|length %}
+{% if n_pend and sal.estado == 'REGISTRADA' %}
+<div class="alert alert-warning small py-2"><i class="bi bi-hourglass-split"></i> <b>{{ n_pend }} material(es) se entregaron sin stock en el sistema</b>: lo pendiente se descontará solo cuando ingrese ese insumo.
+    <a href="{{ url_for('insumos_salidas_pendientes') }}" class="fw-bold">Ver salidas pendientes</a></div>
+{% endif %}
 {% if sal.estado == 'ANULADA' %}
 <div class="alert alert-secondary small py-2"><i class="bi bi-x-octagon"></i> Anulada por <b>{{ sal.anulado_por }}</b> el {{ sal.fecha_anulacion.strftime('%d/%m/%Y %H:%M') if sal.fecha_anulacion else '' }}: {{ sal.motivo_anulacion }}. Lo despachado volvió al stock.</div>
 {% endif %}
@@ -58,10 +63,17 @@
                 <thead class="table-light"><tr><th class="ps-3">Código</th><th>Descripción</th><th class="text-center">Solicitado</th><th class="text-center">Despachado</th>
                     <th>Ubicación</th><th class="text-end">Costo unit.</th><th class="text-end pe-3">Costo</th></tr></thead>
                 <tbody>
+                {% set regs = insumos_regularizadas_de(sal) %}
                 {% for d in sal.detalles %}
                     <tr><td class="ps-3 fw-bold">{{ d.insumo.codigo }}</td><td>{{ d.insumo.descripcion }}
                         {% if lotes_det.get(d.id) %}<div class="mt-1">{% for f_ in lotes_det[d.id] %}<a href="{{ url_for('insumos_ficha', insumo_id=d.insumo_id, empresa=sal.empresa) }}#lote{{ f_.lote_id }}" class="lote-chip {{ 'sp' if f_.costo_unitario is none }} {{ 'usd' if f_.moneda == 'USD' and f_.costo_unitario is not none }}" title="Salió del lote #{{ f_.lote_id }}{{ (' · ' ~ f_.lote.documento) if f_.lote.documento else '' }}">#{{ f_.lote_id }}: {% if f_.costo_unitario is none %}sin precio{% else %}{{ 'US$' if f_.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(f_.costo_unitario) }}{% endif %} × {{ f_.cantidad|cant }}</a> {% endfor %}</div>{% endif %}</td>
-                        <td class="text-center">{{ d.cantidad_solicitada|cant }} {{ d.unidad }}</td><td class="text-center fw-bold">{{ d.cantidad_despachada|cant }} {{ d.unidad }}</td>
+                        <td class="text-center">{{ d.cantidad_solicitada|cant }} {{ d.unidad }}</td><td class="text-center fw-bold">{{ insumos_entregado_det(d, regs)|cant }} {{ d.unidad }}
+                            {#- v39: lo entregado SIN stock en el sistema (pendiente) y dónde se fue descontando -#}
+                            {% if (d.cantidad_pendiente or 0) > 0.000001 %}<div><span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d;" title="{{ d.pendiente_nota or '' }}">⏳ {{ d.cantidad_pendiente|cant }} pendiente</span>
+                                <div class="text-muted fw-normal" style="font-size:.7rem;">se descuenta de {{ insumos_bolsa_pend_txt(d.pendiente_empresa) }}</div></div>{% endif %}
+                            {% if (d.cantidad_pendiente or 0) > 0.000001 or regs.get(d.id) or d.pendiente_nota %}<div class="text-muted fw-normal" style="font-size:.7rem;">descontado aquí: {{ (d.cantidad_despachada or 0)|cant }}</div>{% endif %}
+                            {% for x, sx in regs.get(d.id, []) %}<div style="font-size:.7rem;"><a href="{{ url_for('insumos_salida_detalle', salida_id=sx.id) }}">{{ x.cantidad_despachada|cant }} en {{ empresas[sx.empresa].corto }} N° {{ '%06d'|format(sx.numero) }}</a></div>{% endfor %}
+                            {% if d.regulariza_detalle_id %}<div style="font-size:.7rem;" class="text-muted fw-normal">regulariza un pendiente</div>{% endif %}</td>
                         <td class="text-muted">{{ d.ubicacion or '-' }}</td>{% set q_sc = d.cantidad_sin_costo or 0 %}{% set q_pen = (d.cantidad_despachada or 0) - (d.cantidad_usd or 0) - q_sc %}
                         <td class="text-end text-nowrap">{% if q_pen > 0.000001 %}<div>{{ d.costo_unitario|soles }}{% if d.cantidad_usd or q_sc %} <span class="text-muted small">× {{ q_pen|cant }}</span>{% endif %}</div>{% endif %}
                             {% if d.cantidad_usd %}<div style="color:#0f766e;">US$ {{ '{:,.2f}'.format(d.costo_unitario_usd or 0) }} <span class="text-muted small">× {{ d.cantidad_usd|cant }}</span></div>{% endif %}

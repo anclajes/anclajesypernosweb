@@ -24,6 +24,7 @@ modulos/
     herramientas.py      HERRAMIENTAS (activos, v30): registro por unidad, préstamo/devolución con firma, baja aprobada (ver "## Insumos: inventario General…")
     revertir.py          REVERTIR desde el Kardex de insumos (v31): ingresos, salidas, cargas Excel y "pasó a herramientas" (ver "## Insumos: revertir…")
     tableta.py           TABLETA DE ALMACÉN (v37): trabajadores piden insumos con su PIN; Almacén entrega (ver "## Tableta de almacén")
+    pendientes.py        v39: SALIDAS PENDIENTES (entregar sin stock; se descuentan solas al ingresar) (ver "## Insumos: salidas pendientes")
   compras/             ÓRDENES DE COMPRA / SERVICIO y REQUERIMIENTOS
     modelos.py           tablas: OrdenCompra, OrdenCompraItem, entregas, eventos, documentos, proveedores,
                          cuentas, motivos, requerimientos, OCConfig
@@ -143,6 +144,7 @@ admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectur
   línea elige "Sale de" (`empresa_linea[]`), con recomendación: General si tiene; si no, la empresa con más stock. Si no alcanza, botón
   para sacar el resto de otra bolsa (otra línea). `insumos_salida_guardar` crea UNA `InsumoSalida` por bolsa (su correlativo, costo y PDF),
   con la misma firma y el mismo `grupo` (columna nueva); el detalle muestra las "hermanas". Formularios viejos con `empresa=` siguen sirviendo.
+  `grupo` = "SAL-AAMMDDHHMM-xxxxx" (máx. 20 letras: la columna es VARCHAR(20); v38.2 arregló el de 21 que hacía fallar estas salidas).
 - **Herramientas (activos)** (`modulos/insumos/herramientas.py`, tablas `herramienta` y `herramienta_movimiento`, plantillas `herramientas_*.html`,
   pestaña "Herramientas" en `_insumos_nav.html`): cada unidad con código HER-00001, empresa (incl. General), valor, compra, vida útil
   (`herr_vida`), garantía, serie y su OC (docs por `herramientas_doc_oc`, que Almacén puede abrir).
@@ -161,6 +163,26 @@ admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectur
 - IDEA GUARDADA (no hecha, a pedido del usuario): "unidades de inventario" en el carrito de la OC (no sale en la OC: 3 CAJAS → entran 18 UND,
   precio por unidad convertido; copia la cantidad por defecto; Almacén corrige al ingresar si llega incompleta con nota; recordar la
   equivalencia por insumo). Primero insumos y herramientas. Por ahora Logística pone siempre unidades finales.
+
+## Insumos: salidas pendientes (v39, modulos/insumos/pendientes.py)
+- Caso: el material ya llegó (la OC espera factura / falta registrar el ingreso) y se entrega, pero en el sistema no hay stock.
+  En "Nueva salida" la línea que no alcanza queda en amarillo ("⏳ Faltan X…") y al registrar pide confirmar "Entregar sin stock"
+  (`permitir_pendiente=1`; sin eso el servidor avisa como antes). La tableta YA NO frena: muestra el stock por empresa
+  (Anclajes / Import Bolts siempre, General si tiene) y deja pedir lo agotado; la entrega rápida del globito manda `permitir_pendiente`.
+- `_salida_insumos_crear`: por línea `disc` = lo que hay en la bolsa elegida (se descuenta con PEPS como siempre) y `pend` = el resto →
+  InsumoSalidaDetalle.cantidad_pendiente (sin Kardex ni costo), `pendiente_empresa` = la empresa de la OC en camino con ese insumo
+  (`_oc_en_camino_insumos`: OC aprobada/recibida/conforme, destino INSUMOS, sin ingresar) o GENERAL = "la primera bolsa que ingrese";
+  `pendiente_oc_id`, `pendiente_nota` (historial). cantidad_despachada = lo DESCONTADO; lo entregado = despachada + pendiente +
+  lo regularizado en otra bolsa (`_entregado_det`, es lo que sale en el PDF y en el detalle).
+- `_regularizar_pendientes(insumo_id, empresa, fecha, ref)`: lo llama `insumos_ingreso_guardar` (manual y desde OC) por cada insumo
+  ingresado, antes del commit. Primero las que esperan ESA bolsa, luego las de GENERAL; la más antigua primero. Misma bolsa que la
+  salida → se completa la misma línea (mismo N° de consumo, `_recalcular_salida`). Otra bolsa → salida nueva en esa bolsa con
+  `regulariza_detalle_id` y el mismo `grupo`. Movimiento CONSUMO "(pendiente)" con fecha = la mayor entre el ingreso y la entrega.
+  La carga Excel (conteo) NO descuenta pendientes (el conteo ya refleja lo usado): ahí se cancelan a mano.
+- Página `insumos_salidas_pendientes` (chip "Salidas pendientes" en la barra de Insumos): qué se debe, a quién, OC en camino, stock de hoy.
+  Admin/Logística/Almacén: cambiar la bolsa o "Descontar ya" si ya hay stock (`insumos_pendiente_bolsa`) y "Cancelar pendiente" con motivo
+  (`insumos_pendiente_cancelar`). Anular la salida = su pendiente deja de contar. Anular el ingreso que la regularizó se bloquea
+  (ya salió parte del lote): primero se anula la salida.
 
 ## Tableta de almacén (v37, modulos/insumos/tableta.py)
 
@@ -476,6 +498,9 @@ admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectur
   mismo monto +35 (parecido ±3% +15), mismos productos +30 (parecidos +15; `_dup_sim_items`: código o palabras, "5MT" = "5 MT"),
   misma empresa +5, misma semana +15 (≤30 días +8), +5 si se hizo con "Duplicar". Ventana DUP_VENTANA_DIAS = 90 días
   (más antiguas solo si coincide la factura, −15). Nivel (`DUP_NIVELES`): Alta ≥70, Media ≥45, Baja ≥25.
+- v38 (`estricto=True`, lo normal): NO avisa si la OTRA orden está ANULADA o RECHAZADA (también en el cálculo, no solo en la búsqueda) y
+  hace falta al menos una señal de CONTENIDO (factura, monto igual/parecido o productos iguales/parecidos): "mismo proveedor + misma
+  semana" con otros productos y otro monto ya NO sale como "Baja". La pantalla "Comparar lado a lado" usa `estricto=False` (muestra todo).
 - En vivo en `oc_form.html` (`_oc_duplicados.html` → caja_form + js_form; API `oc_duplicados_revisar`, los totales los calcula
   `_leer_orden_form`). Para ENVIAR a Gerencia con nivel Alta: "Revisé: no es duplicada" + motivo ≥10 (`_dup_control_envio` en oc_guardar,
   y en el navegador); se guarda en `duplicado_revision` y evento DUPLICADO_REVISADO (Gerencia lo ve en el detalle).

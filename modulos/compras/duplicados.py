@@ -137,21 +137,26 @@ def _dup_dinero(moneda, v):
     return f"{'US$' if moneda == 'USD' else 'S/'} {v:,.2f}"
 
 
-def _dup_comparar(a, b):
-    """(puntos, razones, dias) o None si no hay que compararlas."""
+def _dup_comparar(a, b, estricto=True):
+    """(puntos, razones, dias) o None si no hay que compararlas.
+    v38 · estricto (avisos en el formulario, detalle y lista): NO se comparan anuladas ni rechazadas, y hace falta al menos una
+    señal de CONTENIDO (misma factura, monto igual o parecido, productos iguales o parecidos). Solo "mismo proveedor + misma semana"
+    ya no avisa: es normal comprarle varias veces al mismo proveedor. estricto=False: pantalla "Comparar" (se ve todo lo elegido)."""
     if not a['prov'] or a['prov'] != b['prov'] or (a['id'] and a['id'] == b['id']):
         return None
+    if estricto and getattr(b.get('_o'), 'estado', None) in DUP_ESTADOS_FUERA:
+        return None                          # la otra orden está anulada o rechazada: no cuenta (la que se revisa sí, aunque se esté corrigiendo)
     if (b['id'] in a['descartes']) or (a['id'] and a['id'] in b['descartes']):
         return None
-    pts, razones, fact = 5, ['Mismo proveedor'], 0
+    pts, razones, fact, contenido = 5, ['Mismo proveedor'], 0, False
     fa, fb = _dup_factura(a['factura']), _dup_factura(b['factura'])
     nivel_fact = _dup_misma_factura(fa, fb)
     if nivel_fact:
         if nivel_fact == 2:
-            pts, fact = pts + 60, 2
+            pts, fact, contenido = pts + 60, 2, True
             razones.append(f"Misma factura ({_dup_txt_factura(a['factura'], b['factura'])})")
         else:
-            pts, fact = pts + 45, 1
+            pts, fact, contenido = pts + 45, 1, True
             razones.append(f"Mismo N° de factura ({_dup_txt_factura(a['factura'], b['factura'])})")
     dias = abs((a['fecha'] - b['fecha']).days) if a['fecha'] and b['fecha'] else 0
     if dias > DUP_VENTANA_DIAS and not fact:
@@ -160,20 +165,22 @@ def _dup_comparar(a, b):
     if a['moneda'] == b['moneda'] and ta > 0 and tb > 0:
         dif = abs(ta - tb)
         if dif <= max(0.5, 0.002 * max(ta, tb)):
-            pts += 35
+            pts, contenido = pts + 35, True
             razones.append(f"Mismo monto ({_dup_dinero(a['moneda'], tb)})")
         elif dif / max(ta, tb) <= 0.03:
-            pts += 15
+            pts, contenido = pts + 15, True
             razones.append(f"Monto parecido ({_dup_dinero(a['moneda'], ta)} y {_dup_dinero(b['moneda'], tb)})")
     if pts >= 20 or dias <= 30:              # los productos solo se miran si ya hay alguna señal (o son de fechas cercanas)
         sim, iguales = _dup_sim_items(_dup_items_de(a), _dup_items_de(b))
         n = max(len(a['items'] or []), len(b['items'] or []))
         if sim >= 0.99:
-            pts += 30
+            pts, contenido = pts + 30, True
             razones.append(f"Mismos productos ({iguales} de {n})")
         elif sim >= 0.5:
-            pts += 15
+            pts, contenido = pts + 15, True
             razones.append(f"Productos parecidos ({iguales} de {n})")
+    if estricto and not contenido:
+        return None                          # otros productos y otro monto: no es duplicada (aunque sea de la misma semana)
     if a['empresa'] == b['empresa']:
         pts += 5
     else:
@@ -552,7 +559,7 @@ def oc_duplicados_comparar():
     for x in ords:
         for y in ords:
             if x.id != y.id:
-                r = _dup_comparar(datos[x.id], datos[y.id])
+                r = _dup_comparar(datos[x.id], datos[y.id], estricto=False)
                 pares[f"{x.id}-{y.id}"] = {'nivel': _dup_nivel(r[0]) if r else None, 'razones': r[1] if r else [], 'dias': r[2] if r else None}
     # productos: una fila por producto; en cada columna el de esa orden (mismo código o descripción parecida)
     filas = []                                      # [{'tok': set, 'cod': str, 'items': {orden_id: item}}]

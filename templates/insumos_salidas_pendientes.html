@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Insumos internos{% endblock %}
+{% block subtitle %}Salidas pendientes (entregadas sin stock){% endblock %}
+{% block content %}
+{% include '_insumos_nav.html' %}
+{#- v39 · modulos/insumos/pendientes.py (ruta insumos_salidas_pendientes). Lo entregado sin stock en el sistema: se descuenta solo
+    cuando ingresa ese insumo (de la bolsa de la OC en camino, o de la primera en la que ingrese). -#}
+<style>
+    .sp-t td { vertical-align: top; font-size: .84rem; }
+    .sp-stk { display: inline-block; font-size: .7rem; font-weight: 800; border-radius: 6px; padding: 0 6px; margin: 1px 2px 1px 0; background: #f1f5f9; color: #334155; }
+    .sp-stk.si { background: #dcfce7; color: #166534; }
+    .sp-pend { font-size: 1.05rem; font-weight: 800; color: #b45309; white-space: nowrap; }
+    @media (max-width: 768px) {
+        .sp-t thead { display: none; }
+        .sp-t tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 10px 14px; }
+        .sp-t td { display: block; border: 0; padding: 2px 0 !important; text-align: left !important; }
+    }
+</style>
+<div class="alert alert-light border small py-2 mb-3">
+    <i class="bi bi-info-circle"></i> Material que <b>ya se entregó</b> pero que en el sistema no tenía stock (por ejemplo, llegó y la OC espera la factura).
+    Lo pendiente <b>se descuenta solo</b> cuando ingresa ese insumo: de la empresa de la <b>OC en camino</b>, o si no había OC, de la <b>primera bolsa en la que ingrese</b>.
+    Al descontarse toma el costo del lote que entró.
+</div>
+{% if not filas %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5"><i class="bi bi-check2-circle fs-1 text-success"></i><div class="mt-2">No hay salidas pendientes.</div></div></div>
+{% else %}
+<div class="card border-0 shadow-sm"><div class="table-responsive">
+<table class="table table-hover mb-0 sp-t">
+    <thead class="table-light"><tr><th class="ps-3">Salida</th><th>Material</th><th class="text-end">Pendiente</th><th>Se descuenta de</th><th>Stock hoy</th>{% if puede %}<th class="pe-3"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in filas %}{% set d = r.d %}{% set s = r.sal %}{% set es = empresas[s.empresa] %}
+    <tr>
+        <td class="ps-3"><a class="fw-bold" style="color: {{ es.color }};" href="{{ url_for('insumos_salida_detalle', salida_id=s.id) }}">{{ es.corto }} N° {{ '%06d'|format(s.numero) }}</a>
+            <div class="text-muted small">{{ s.fecha.strftime('%d/%m/%Y %H:%M') if s.fecha }}</div>
+            <div class="small">{{ s.recibido_por.nombre if s.recibido_por else (s.solicitado_por.nombre if s.solicitado_por else '-') }} · {{ s.area.nombre if s.area else '-' }}</div></td>
+        <td><b>{{ d.insumo.codigo }}</b> {{ d.insumo.descripcion }}
+            <div class="text-muted small">entregado {{ insumos_entregado_det(d, insumos_regularizadas_de(s))|cant }} {{ d.unidad }} · ya descontado {{ (d.cantidad_despachada or 0)|cant }}</div>
+            {% if d.pendiente_nota %}<div class="text-muted" style="font-size:.7rem;">{{ d.pendiente_nota }}</div>{% endif %}</td>
+        <td class="text-end"><span class="sp-pend">{{ d.cantidad_pendiente|cant }}</span> <span class="small">{{ d.unidad }}</span></td>
+        <td><b>{{ insumos_bolsa_pend_txt(r.bolsa) }}</b>
+            {% if r.oc %}<div class="small">🚚 {{ r.oc_txt }} <span class="text-muted">({{ empresas[r.oc.empresa or 'ANCLAJES'].corto if (r.oc.empresa or 'ANCLAJES') in empresas else r.oc.empresa }})</span></div>
+            {% else %}<div class="small text-danger">Sin OC en camino</div>{% endif %}</td>
+        <td>{% for k, e in empresas.items() %}{% set q = r.stocks.get(k, 0) %}{% if q > 0 or not e.general %}<span class="sp-stk {{ 'si' if q > 0 }}">{{ e.corto }} {{ q|cant }}</span>{% endif %}{% endfor %}</td>
+        {% if puede %}<td class="pe-3 text-nowrap">
+            <form method="POST" action="{{ url_for('insumos_pendiente_bolsa', det_id=d.id) }}" class="d-flex gap-1 mb-1">
+                <select name="empresa" class="form-select form-select-sm" style="width:auto;">
+                    {% for k, e in empresas.items() %}<option value="{{ k }}" {{ 'selected' if k == r.bolsa }}>{{ 'La primera que ingrese' if e.general else e.corto }}{{ ' · hay ' ~ (r.stocks.get(k, 0)|cant) if r.stocks.get(k, 0) > 0 }}</option>{% endfor %}
+                </select>
+                <button class="btn btn-sm btn-outline-primary fw-bold" title="Guardar la bolsa; si ahí ya hay stock, se descuenta ahora">{{ 'Descontar ya' if r.hay_ya else 'Cambiar' }}</button>
+            </form>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="cancelarPend({{ d.id }}, {{ (d.insumo.codigo ~ ' · ' ~ (d.cantidad_pendiente|cant) ~ ' ' ~ (d.unidad or ''))|tojson }})">Cancelar pendiente</button>
+        </td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% endif %}
+<form method="POST" id="fCancelar" style="display:none;"><input type="hidden" name="motivo" id="fCancelarMotivo"></form>
+<script>
+function cancelarPend(id, txt) {
+    Swal.fire({ icon: 'warning', title: 'Cancelar lo pendiente', html: `<div class="small">${txt.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}<br>Ya no se descontará cuando ingrese (lo ya descontado no cambia).</div>`,
+                input: 'text', inputPlaceholder: 'Por qué (ej. se devolvió, no se usó, se contó en el inventario)', showCancelButton: true,
+                confirmButtonText: 'Cancelar pendiente', cancelButtonText: 'Volver', confirmButtonColor: '#b91c1c',
+                inputValidator: v => (!v || v.trim().length < 5) ? 'Escribe el motivo (mín. 5 letras)' : undefined })
+        .then(r => { if (!r.isConfirmed) return; const f = document.getElementById('fCancelar');
+                     f.action = {{ url_for('insumos_pendiente_cancelar', det_id=0)|tojson }}.replace(/0\/cancelar$/, id + '/cancelar');
+                     document.getElementById('fCancelarMotivo').value = r.value; f.submit(); });
+}
+</script>
+{% endblock %}

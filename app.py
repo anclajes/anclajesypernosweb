@@ -15797,6 +15797,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/insumos/herramientas.py',
     'modulos/insumos/revertir.py',
     'modulos/insumos/tableta.py',
+    'modulos/insumos/pendientes.py',
     'modulos/compras/base.py',
     'modulos/compras/ordenes.py',
     'modulos/compras/reportes.py',

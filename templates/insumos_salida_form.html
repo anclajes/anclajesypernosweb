@@ -15,6 +15,8 @@
     .fila-item .info { font-size: .74rem; color: #475569; }
     .fila-item .quitar { position: absolute; top: 4px; right: 6px; border: 0; background: transparent; color: #94a3b8; }
     .fila-item.sin-stock { border-color: #fecaca; background: #fff7f7; }
+    .fila-item.con-pend { border-color: #fcd34d; background: #fffbeb; }
+    .fila-item .pend { color: #b45309; font-weight: 800; }
     .num-consumo { font-weight: 800; font-size: 1.1rem; color: #b91c1c; font-variant-numeric: tabular-nums; }
     .pad-firma { width: 100%; height: 170px; border: 1.5px dashed #94a3b8; border-radius: 10px; background: #fff; display: block; }
     .total-salida { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -32,6 +34,7 @@
 
 <form method="POST" action="{{ url_for('insumos_salida_guardar') }}" id="formSalida">
 <input type="hidden" name="firma_png" id="firma_png">
+<input type="hidden" name="permitir_pendiente" id="permitir_pendiente" value="">
 {% if pedido %}<input type="hidden" name="pedido_id" value="{{ pedido.id }}">
 <div class="alert d-flex flex-wrap gap-2 align-items-center py-2 small" style="background:#f5f3ff; border:1px solid #ddd6fe; color:#4c1d95;">
     <i class="bi bi-tablet fs-5"></i><span class="flex-fill"><b>Atendiendo el pedido N° {{ pedido.id }} de la tableta</b> · {{ pedido.trabajador }} · {{ pedido.hora }}
@@ -112,6 +115,8 @@
 <script>
 const INSUMOS = {{ insumos_json|tojson }};
 const SIGUIENTE = {{ siguiente|tojson }};
+const EN_CAMINO = {{ (en_camino or {})|tojson }};      // v39: {insumo_id: {emp, oc}} OC en camino con ese insumo (de ahí se descuenta lo pendiente)
+const GEN_CERRADO = {{ 'true' if general_cerrado else 'false' }};
 const CATEGORIAS = {{ categorias_filtro|tojson }};
 const EMPS = [{% for k, e in empresas.items() %}{ k: {{ k|tojson }}, corto: {{ e.corto|tojson }}, color: {{ e.color|tojson }}, general: {{ 'true' if e.general else 'false' }} }{{ ',' if not loop.last }}{% endfor %}];
 const TRAB = [{% for t in trabajadores %}{id: {{ t.id }}, nombre: {{ t.nombre|tojson }}, codigo: {{ (t.codigo or '')|tojson }}, area_id: {{ t.area_id|tojson }}, area: {{ (t.area.nombre if t.area else '')|tojson }}, empresa: {{ (t.empresa or 'AMBAS')|tojson }}, jefe: {{ 'true' if t.es_jefe else 'false' }}}{{ ',' if not loop.last }}{% endfor %}];
@@ -131,8 +136,13 @@ function recomendada(c) {
     const gen = EMPS.find(e => e.general);
     if (gen && stockEn(c, gen.k) > 0) return gen.k;
     const con = EMPS.filter(e => !e.general && stockEn(c, e.k) > 0).sort((a, b) => stockEn(c, b.k) - stockEn(c, a.k));
-    return con.length ? con[0].k : null;
+    if (con.length) return con[0].k;
+    // v39: no hay en ninguna → la empresa de la OC en camino; si no, General (lo que falta queda PENDIENTE)
+    const oc = EN_CAMINO[c.id];
+    return oc ? oc.emp : (GEN_CERRADO ? 'ANCLAJES' : (gen ? gen.k : 'ANCLAJES'));
 }
+function bolsaPendTxt(c) { const oc = EN_CAMINO[c.id]; if (!oc) return 'la primera bolsa en la que ingrese';
+    const e = EMPS.find(x => x.k === oc.emp); return (e ? e.corto : oc.emp) + ' (' + oc.oc + ' en camino)'; }
 function motivoRec(c, emp) {
     const e = EMPS.find(x => x.k === emp); if (!e) return '';
     return e.general ? 'primero se vacía el inventario General' : 'es la que tiene más stock';
@@ -162,7 +172,7 @@ function stocksTxt(c) { return EMPS.filter(e => !e.general || stockEn(c, e.k) > 
 function opcionesInsumos(sel) {
     const val = sel.value, fila = sel.closest('.fila-item'), cat = fila ? fila.querySelector('.sel-cat').value : '';
     sel.innerHTML = '<option value=""></option>' + LISTA.filter(i => !cat || i.categoria === cat || String(i.id) === String(val)).map(i =>
-        `<option value="${i.id}" ${stockTotal(i) > 0 ? '' : 'disabled'}>${esc(i.codigo)} — ${esc(i.descripcion)} (${stocksTxt(i)} ${esc(i.unidad)})</option>`).join('');
+        `<option value="${i.id}">${esc(i.codigo)} — ${esc(i.descripcion)} (${stockTotal(i) > 0 ? stocksTxt(i) + ' ' + esc(i.unidad) : 'AGOTADO'})</option>`).join('');
     sel.value = val;
 }
 // PEPS: sale primero del lote más antiguo, cada parte con el precio REAL de su lote (S/ o US$, sin convertir).
@@ -190,11 +200,12 @@ function pintarBolsas(fila) {
     const { c } = filaDatos(fila), cont = fila.querySelector('.bolsas'), inp = fila.querySelector('.emp-linea');
     if (!c) { cont.innerHTML = '<span class="small text-muted">Elige el insumo</span>'; inp.value = ''; return; }
     const rec = recomendada(c);
-    if (!inp.value || (!fila.dataset.elegido && inp.value !== rec) || stockEn(c, inp.value) <= 0) { if (!fila.dataset.elegido || stockEn(c, inp.value) <= 0) inp.value = rec || ''; }
-    cont.innerHTML = EMPS.filter(e => !e.general || stockEn(c, e.k) > 0).map(e => {
+    if (!inp.value || (!fila.dataset.elegido && inp.value !== rec)) inp.value = rec || '';
+    // v39: también se puede elegir una bolsa SIN stock (lo que falta queda pendiente)
+    cont.innerHTML = EMPS.filter(e => !e.general || stockEn(c, e.k) > 0 || e.k === inp.value || e.k === rec).map(e => {
         const q = stockEn(c, e.k);
-        return `<button type="button" data-emp="${e.k}" style="--c:${e.color};" class="${inp.value === e.k ? 'on' : ''}" ${q > 0 ? '' : 'disabled'}
-                 title="${q > 0 ? 'Sacar de ' + esc(e.corto) : 'No hay stock en ' + esc(e.corto)}">${esc(e.corto)} <span class="q">${fmtCant(q)}</span>
+        return `<button type="button" data-emp="${e.k}" style="--c:${e.color};" class="${inp.value === e.k ? 'on' : ''}"
+                 title="${q > 0 ? 'Sacar de ' + esc(e.corto) : 'No hay stock en ' + esc(e.corto) + ': quedaría pendiente'}">${esc(e.corto)} <span class="q">${fmtCant(q)}</span>
                  ${e.k === rec ? `<span class="rec" title="${esc(motivoRec(c, e.k))}">★ recomendado</span>` : ''}</button>`;
     }).join('');
 }
@@ -202,15 +213,17 @@ function pintarFila(fila) {
     pintarBolsas(fila);
     const { c, emp, d, desp } = filaDatos(fila), info = fila.querySelector('.info');
     const stock = d ? Number(d.stock || 0) : 0;
-    fila.classList.toggle('sin-stock', !!c && (!emp || desp > stock));
+    fila.classList.toggle('sin-stock', !!c && !emp);
+    fila.classList.toggle('con-pend', !!c && !!emp && desp > stock + 1e-9);
     if (!c) { info.innerHTML = ''; recalcular(); return; }
-    if (!d) { info.innerHTML = '<span class="text-danger fw-bold">No hay stock de este insumo en ningún inventario.</span>'; recalcular(); return; }
+    if (!d) { info.innerHTML = '<span class="text-danger fw-bold">Elige de qué inventario sale.</span>'; recalcular(); return; }
     // si no alcanza en la bolsa elegida y hay en otra: ofrecer sacar el resto de allá (otra línea)
     let resto = '';
     if (desp > stock) {
         const otra = EMPS.filter(e => e.k !== emp && stockEn(c, e.k) > 0).sort((a, b) => stockEn(c, b.k) - stockEn(c, a.k))[0];
-        resto = ' <span class="text-danger fw-bold">· no alcanza en ' + esc(EMPS.find(e => e.k === emp).corto) + '</span>' +
-            (otra ? ` <button type="button" class="btn btn-sm btn-outline-primary py-0 ms-1 btn-resto" data-emp="${otra.k}">Sacar ${fmtCant(stock)} de aquí y ${fmtCant(Math.min(desp - stock, stockEn(c, otra.k)))} de ${esc(otra.corto)}</button>` : '');
+        resto = ` <div class="pend mt-1">⏳ Faltan ${fmtCant(desp - stock)} ${esc(c.unidad)}: si ya se entregó, queda PENDIENTE y se descuenta solo de ${esc(bolsaPendTxt(c))}.</div>` +
+            (otra && stock > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary py-0 mt-1 btn-resto" data-emp="${otra.k}">Mejor: sacar ${fmtCant(stock)} de aquí y ${fmtCant(Math.min(desp - stock, stockEn(c, otra.k)))} de ${esc(otra.corto)}</button>`
+                  : otra ? ` <button type="button" class="btn btn-sm btn-outline-primary py-0 mt-1 btn-elegir" data-emp="${otra.k}">Mejor: sacarlo de ${esc(otra.corto)} (hay ${fmtCant(stockEn(c, otra.k))})</button>` : '');
     }
     info.innerHTML = `<span class="badge bg-light text-dark border">${esc(c.unidad)}</span> Stock en <b>${esc(EMPS.find(e => e.k === emp).corto)}</b>: <b>${fmtCant(stock)}</b>` +
         `${d.almacen ? ' · ' + esc(d.almacen) : ''}` + lotesTxt(d) +
@@ -256,6 +269,8 @@ function agregarFila(datos) {
         fila.querySelector('.emp-linea').value = b.dataset.emp; fila.dataset.elegido = '1'; pintarFila(fila);
     });
     fila.querySelector('.info').addEventListener('click', e => {
+        const be = e.target.closest('.btn-elegir');
+        if (be) { fila.querySelector('.emp-linea').value = be.dataset.emp; fila.dataset.elegido = '1'; pintarFila(fila); return; }
         const b = e.target.closest('.btn-resto'); if (!b) return;
         const { c, d, desp } = filaDatos(fila), stock = Number(d.stock || 0), resto = Math.min(desp - stock, stockEn(c, b.dataset.emp));
         const sol = fila.querySelector('.c-sol'), dsp = fila.querySelector('.c-desp');
@@ -282,13 +297,26 @@ document.getElementById('formSalida').addEventListener('submit', function (e) {
     else if (filas.some(f => !f.querySelector('.emp-linea').value)) error = 'Elige de qué inventario sale cada insumo.';
     else if (filas.some(f => !(parseFloat(f.querySelector('.c-sol').value) > 0) || !(parseFloat(f.querySelector('.c-desp').value) > 0))) error = 'Cada insumo necesita cantidad solicitada y despachada.';
     else if (filas.some(f => parseFloat(f.querySelector('.c-desp').value) > parseFloat(f.querySelector('.c-sol').value))) error = 'Lo despachado no puede ser más de lo solicitado.';
-    else if (document.querySelector('#filas .fila-item.sin-stock')) error = 'Hay insumos sin stock suficiente en el inventario elegido.';
     if (error) { e.preventDefault(); return Swal.fire('Revisa la salida', error, 'warning'); }
+    // v39: lo que no alcanza en el sistema queda PENDIENTE: hay que confirmarlo
+    const pend = filas.filter(f => f.classList.contains('con-pend'));
+    const perm = document.getElementById('permitir_pendiente');
+    if (pend.length && perm.value !== '1') {
+        e.preventDefault();
+        const lista = pend.map(f => { const { c, d, desp } = filaDatos(f); return `<b>${fmtCant(desp - Number(d.stock || 0))} ${esc(c.unidad)}</b> ${esc(c.descripcion)} <span class="text-muted">→ ${esc(bolsaPendTxt(c))}</span>`; }).join('<br>');
+        Swal.fire({ icon: 'warning', title: 'Entregar sin stock: queda pendiente', confirmButtonText: 'Sí, el material ya se entregó', cancelButtonText: 'Revisar', showCancelButton: true,
+                    html: `<div class="text-start small">En el sistema no alcanza el stock de:<br>${lista}<br><br>Se descuenta <b>lo que hay</b> y lo que falta queda <b>PENDIENTE</b>: se descontará solo cuando ingrese ese insumo (Insumos → Salidas pendientes).</div>` })
+            .then(r => { if (r.isConfirmed) { perm.value = '1'; prepararEnvio(); document.getElementById('formSalida').submit(); } });
+        return;
+    }
+    prepararEnvio();
+});
+function prepararEnvio() {
     // filas vacías fuera, para que insumo_id[] y empresa_linea[] vayan alineados
     document.querySelectorAll('#filas .fila-item').forEach(f => { if (!f.querySelector('.sel-insumo').value) f.querySelectorAll('input, select').forEach(x => x.disabled = true); });
     document.getElementById('firma_png').value = pad.vacia() ? '' : pad.png();
     const btn = document.getElementById('btnGuardar'); btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando...';
-});
+}
 document.addEventListener('DOMContentLoaded', () => {
     cargarTrabajadores();
     if (window.jQuery) jQuery('#sel_solicitado').on('change', alElegirSolicitante); else document.getElementById('sel_solicitado').addEventListener('change', alElegirSolicitante);

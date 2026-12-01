@@ -275,6 +275,10 @@ def insumos_ingreso_guardar():
                 for l in _lotes_sin_precio(it['ins'].id, empresa, moneda=moneda, excluir_ingreso=ing.id):
                     _poner_precio_lote(l, it['unit'], ahora, moneda=moneda, motivo=f'Con el precio de la compra {ref}')
                     valorizados += float(l.cantidad_inicial or 0)
+        # v39: lo que se entregó PENDIENTE (sin stock) de estos insumos se descuenta ahora, con el costo de este ingreso
+        pend_hechos = []
+        for iid in dict.fromkeys(it['ins'].id for it in items):
+            pend_hechos += _regularizar_pendientes(iid, empresa, fecha, ref, ahora)
         for tipo, a, info in archivos:
             _subir_doc_insumo(f"{empresa.lower()}/ingresos/{ing.id}", a, info, tipo, claves, ingreso_id=ing.id)
         if orden_oc and f.get('usar_docs_oc') == '1':
@@ -310,6 +314,8 @@ def insumos_ingreso_guardar():
           + (f'. {n_pend} ítem(s) con PRECIO PENDIENTE: entraron como lote sin precio; complétalo aquí cuando tengas la factura' if n_pend else '')
           + (f'. Con esta compra se puso precio a lotes sin precio ({_cant_txt(valorizados)} und) y se recalcularon sus salidas' if valorizados else '')
           + '.' + (' Sin N° de factura: puedes agregarlo después en el ingreso.' if not numero_factura else ''))
+    if pend_hechos:
+        flash('🔁 Se descontaron salidas PENDIENTES (material que ya se había entregado): ' + '; '.join(pend_hechos) + '.')
     herr = [i['ins'].codigo for i in items if (i['ins'].categoria or '').upper() == 'HERRAMIENTAS']
     if herr:      # v30: las herramientas no se gastan: se pasan al registro de herramientas (cada unidad con su código)
         flash(f'🔨 {", ".join(herr[:4])}{"…" if len(herr) > 4 else ""} son HERRAMIENTAS: pásalas al registro de herramientas '
@@ -611,7 +617,10 @@ def insumos_salida_nueva():
                            trabajadores=trabajadores, areas=InsumoArea.query.filter_by(activo=True).order_by(InsumoArea.nombre).all(),
                            motivos=_catalogo_insumos('INSUMO_MOTIVO'), hoy=hora_peru().date(), seccion='salida',
                            categorias_filtro=_categorias_insumos(), empresa_general=EMPRESA_GENERAL,
-                           siguiente={e: _siguiente_numero_salida(e) for e in EMPRESAS_INSUMOS})
+                           siguiente={e: _siguiente_numero_salida(e) for e in EMPRESAS_INSUMOS},
+                           en_camino={iid: {'emp': _bolsa_pendiente(o), 'oc': _oc_codigo(o)}
+                                      for iid, o in _oc_en_camino_insumos([i.id for i in Insumo.query.filter_by(activo=True).all()]).items()},
+                           general_cerrado=_general_cerrado())
 
 
 def _guardar_firma_png(data_url, salida, claves):
@@ -679,13 +688,34 @@ def _salida_insumos_crear(f, antes_de_commit=None):
             continue
         pedidos[(ins.id, emp)] = pedidos.get((ins.id, emp), 0) + cd
         items.append({'ins': ins, 'cs': cs, 'cd': cd, 'emp': emp})
-    for (iid, emp), total_pedido in pedidos.items():
-        st = _stock_de(iid, emp, crear=False)
-        disponible = float(st.stock_actual or 0) if st else 0
-        if total_pedido > disponible + 1e-9:
+    # v39: lo que NO alcanza en la bolsa elegida puede quedar PENDIENTE (el material ya se entregó; se descuenta solo cuando
+    # ingrese ese insumo). Hay que marcarlo a propósito ("Entregar sin stock"): si no, se avisa como antes.
+    restante, faltas = {}, {}
+    for it in items:
+        k = (it['ins'].id, it['emp'])
+        if k not in restante:
+            st = _stock_de(k[0], k[1], crear=False)
+            restante[k] = float(st.stock_actual or 0) if st else 0
+        it['disc'] = round(min(it['cd'], max(0.0, restante[k])), 6)
+        restante[k] -= it['disc']
+        it['pend'] = round(it['cd'] - it['disc'], 6)
+        if it['pend'] <= 1e-9:
+            it['pend'] = 0
+        else:
+            faltas[k] = faltas.get(k, 0) + it['pend']
+    if faltas and f.get('permitir_pendiente') != '1':
+        for (iid, emp), falta in faltas.items():
             ins = Insumo.query.get(iid)
-            errores.append(f'{ins.codigo}: solo hay {_cant_txt(disponible)} {ins.unidad or ""} en {EMPRESAS_INSUMOS[emp]["corto"]} '
+            total_pedido = pedidos.get((iid, emp), 0)
+            errores.append(f'{ins.codigo}: solo hay {_cant_txt(total_pedido - falta)} {ins.unidad or ""} en {EMPRESAS_INSUMOS[emp]["corto"]} '
                            f'(pides {_cant_txt(total_pedido)}).')
+        errores.append('Si el material YA llegó y se entregó, marca "Entregar sin stock: queda pendiente".')
+    if faltas:
+        ocs = _oc_en_camino_insumos([k[0] for k in faltas])
+        for it in items:
+            if it['pend']:
+                oc = ocs.get(it['ins'].id)
+                it['pend_emp'], it['pend_oc'] = _bolsa_pendiente(oc), (oc.id if oc else None)
     if not items and not errores:
         errores.append('Agrega al menos un insumo.')
     if errores:
@@ -693,7 +723,8 @@ def _salida_insumos_crear(f, antes_de_commit=None):
 
     orden_emp = list(dict.fromkeys(it['emp'] for it in items))      # en el orden en que aparecen
     ahora = hora_peru()
-    grupo = f"SAL-{ahora.strftime('%y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}" if len(orden_emp) > 1 else None
+    # v38.2: máx. 20 letras (columna VARCHAR(20)); antes salían 21 y fallaba la salida de VARIAS bolsas a la vez
+    grupo = f"SAL-{ahora.strftime('%y%m%d%H%M')}-{uuid.uuid4().hex[:5]}" if len(orden_emp) > 1 else None
     firma = f.get('firma_png') or ''
     for intento in range(3):
         claves, hechas = [], []
@@ -709,16 +740,25 @@ def _salida_insumos_crear(f, antes_de_commit=None):
                 db.session.flush()
                 total, total_usd = 0, 0
                 for it in (x for x in items if x['emp'] == empresa):
-                    st = _stock_de(it['ins'].id, empresa, crear=False)
+                    st = _stock_de(it['ins'].id, empresa, crear=False) if it['disc'] else _stock_de(it['ins'].id, empresa)
                     # PEPS: sale primero del lote más antiguo; cada parte con el precio REAL de su lote (S/ o US$, sin convertir).
                     # Si un lote todavía no tiene precio, esa parte sale "sin precio" y se recalcula al ponerle el precio al lote.
-                    antes, partes = _sacar_de_lotes(st, it['cd'])
-                    st.ultima_salida = fecha
+                    # v39: solo se descuenta lo que hay (it['disc']); el resto queda PENDIENTE en la línea (sin Kardex ni costo).
+                    if it['disc']:
+                        antes, partes = _sacar_de_lotes(st, it['disc'])
+                        st.ultima_salida = fecha
+                    else:
+                        antes, partes = float(st.stock_actual or 0), []
                     t = _totales_partes(partes)
                     total += t['t_pen']
                     total_usd += t['t_usd']
-                    det = InsumoSalidaDetalle(salida_id=sal.id, insumo_id=it['ins'].id, cantidad_solicitada=it['cs'], cantidad_despachada=it['cd'],
-                                              unidad=it['ins'].unidad, ubicacion=st.almacen, stock_antes=antes, stock_despues=st.stock_actual)
+                    det = InsumoSalidaDetalle(salida_id=sal.id, insumo_id=it['ins'].id, cantidad_solicitada=it['cs'], cantidad_despachada=it['disc'],
+                                              unidad=it['ins'].unidad, ubicacion=st.almacen, stock_antes=antes, stock_despues=st.stock_actual,
+                                              cantidad_pendiente=it['pend'], pendiente_empresa=it.get('pend_emp') if it['pend'] else None,
+                                              pendiente_oc_id=it.get('pend_oc') if it['pend'] else None)
+                    if it['pend']:
+                        _nota_pendiente(det, f"{ahora.strftime('%d/%m %H:%M')}: entregado sin stock en el sistema ({_cant_txt(it['pend'])}), "
+                                             f"se descontará de {_bolsa_pend_txt(it.get('pend_emp'))}")
                     _aplicar_totales_detalle(det, t)
                     db.session.add(det)
                     db.session.flush()
@@ -739,8 +779,10 @@ def _salida_insumos_crear(f, antes_de_commit=None):
                 hechas.append(sal)
             if antes_de_commit:
                 antes_de_commit(hechas, items)
+            n_pend = sum(1 for it in items if it['pend'])
             registrar_log('Salida de insumos ' + ' + '.join(f"{EMPRESAS_INSUMOS[x.empresa]['corto']} N° {x.numero:06d}" for x in hechas)
-                          + f" para {area.nombre} ({' + '.join(_montos_txt(x.total_costo, x.total_costo_usd) for x in hechas)})", 'bi-box-arrow-up', 'text-danger')
+                          + f" para {area.nombre} ({' + '.join(_montos_txt(x.total_costo, x.total_costo_usd) for x in hechas)})"
+                          + (f" · {n_pend} línea(s) PENDIENTE(S) de stock" if n_pend else ''), 'bi-box-arrow-up', 'text-danger')
             db.session.commit()
             break
         except IntegrityError:
@@ -772,6 +814,11 @@ def insumos_salida_guardar():
     if err:
         flash(f'⛔ {err}')
         return redirect(volver)
+    pend = [d for x in hechas for d in x.detalles if (d.cantidad_pendiente or 0) > 1e-9]
+    if pend:
+        flash('⏳ Quedó PENDIENTE (entregado sin stock en el sistema): '
+              + '; '.join(f"{_cant_txt(d.cantidad_pendiente)} {d.unidad or ''} de {d.insumo.codigo}" for d in pend)
+              + '. Se descontará solo cuando ingrese ese insumo (Insumos → Salidas pendientes).')
     if len(hechas) == 1:
         sal = hechas[0]
         flash(f'✅ Salida N° {sal.numero:06d} ({EMPRESAS_INSUMOS[sal.empresa]["corto"]}) registrada ({_montos_txt(sal.total_costo, sal.total_costo_usd)} para {area.nombre}).')

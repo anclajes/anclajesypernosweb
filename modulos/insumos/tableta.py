@@ -179,30 +179,40 @@ def _pedido_json(p, con_bolsas=False):
          'items': [{'id': it.id, 'insumo_id': it.insumo_id, 'codigo': it.insumo.codigo if it.insumo else '', 'descripcion': it.insumo.descripcion if it.insumo else '',
                     'unidad': (it.insumo.unidad or '') if it.insumo else '', 'cantidad': it.cantidad, 'entregada': it.cantidad_entregada} for it in p.items]}
     if con_bolsas:
-        ok = True
+        ocs = _oc_en_camino_insumos([it['insumo_id'] for it in d['items']])
         for it in d['items']:
-            emp, stocks = _bolsa_para(it['insumo_id'], it['cantidad'])
-            it['bolsa'] = emp
-            it['bolsa_txt'] = EMPRESAS_INSUMOS[emp]['corto'] if emp else None
-            it['stocks'] = stocks
-            ok = ok and bool(emp)
-        d['entrega_rapida'] = ok and bool(p.area_id) and bool(p.motivo)
-        d['por_que_no'] = None if d['entrega_rapida'] else (
-            'Falta el área' if not p.area_id else ('Falta el motivo' if not p.motivo else 'No alcanza el stock en un solo inventario: usa Revisar'))
+            b = _bolsa_para(it['insumo_id'], it['cantidad'], ocs.get(it['insumo_id']))
+            it.update(bolsa=b['bolsa'], bolsa_txt=EMPRESAS_INSUMOS[b['bolsa']]['corto'], stocks=b['stocks'], pendiente=b['pendiente'],
+                      pend_txt=_bolsa_pend_txt(b['pend_emp']) if b['pendiente'] else '', oc_txt=b['oc_txt'])
+        d['con_pendiente'] = any(it['pendiente'] for it in d['items'])
+        # v39: ya no se frena por falta de stock (lo que falta queda PENDIENTE y se descuenta solo al ingresar)
+        d['entrega_rapida'] = bool(p.area_id) and bool(p.motivo)
+        d['por_que_no'] = None if d['entrega_rapida'] else ('Falta el área' if not p.area_id else 'Falta el motivo')
     return d
 
 
-def _bolsa_para(insumo_id, cantidad):
+def _bolsa_para(insumo_id, cantidad, oc=None):
     """Inventario recomendado para entregar `cantidad` (como en la Nueva salida): primero General si alcanza; si no, la empresa
-    con más stock que alcance. Devuelve (empresa | None, {empresa: stock})."""
+    con más stock que alcance. v39 · Si NO alcanza en ninguna: la empresa de la OC en camino (si hay), si no la que más tiene
+    (o General), y lo que falta queda PENDIENTE (se descuenta de la bolsa de la OC, o de la primera en la que ingrese).
+    Devuelve {'bolsa', 'pendiente', 'pend_emp', 'stocks': {empresa: stock}, 'oc_txt'}."""
     stocks = {}
     for e in EMPRESAS_INSUMOS:
         st = _stock_de(insumo_id, e, crear=False)
         stocks[e] = round(float(st.stock_actual or 0), 3) if st else 0
+    r = {'stocks': stocks, 'pendiente': 0, 'pend_emp': None, 'oc_txt': _oc_codigo(oc) if oc is not None else ''}
     if stocks.get(EMPRESA_GENERAL, 0) + 1e-9 >= cantidad:
-        return EMPRESA_GENERAL, stocks
+        return dict(r, bolsa=EMPRESA_GENERAL)
     con = sorted([e for e in EMPRESAS_INSUMOS if e != EMPRESA_GENERAL and stocks[e] + 1e-9 >= cantidad], key=lambda e: -stocks[e])
-    return (con[0] if con else None), stocks
+    if con:
+        return dict(r, bolsa=con[0])
+    pend_emp = _bolsa_pendiente(oc)
+    if oc is not None:
+        bolsa = pend_emp
+    else:
+        mas = sorted([e for e in EMPRESAS_INSUMOS if stocks[e] > 1e-9], key=lambda e: -stocks[e])
+        bolsa = mas[0] if mas else (EMPRESA_GENERAL if not _general_cerrado() else 'ANCLAJES')
+    return dict(r, bolsa=bolsa, pend_emp=pend_emp, pendiente=round(cantidad - min(cantidad, stocks.get(bolsa, 0)), 3))
 
 
 def _pedido_marcar_entregado(p, hechas, items):
@@ -253,14 +263,19 @@ def tableta_datos():
         return {'status': 'error'}, 403
     _asegurar_insumos()
     tot = _stock_total_insumos()
+    por_emp = {}                    # v39: stock por inventario (para que el trabajador vea cuánto hay en Anclajes / Import Bolts / General)
+    for st in InsumoStock.query.all():
+        if st.empresa in EMPRESAS_INSUMOS and (st.stock_actual or 0) > 1e-9:
+            por_emp.setdefault(st.insumo_id, {})[st.empresa] = round(float(st.stock_actual), 3)
     trab = InsumoTrabajador.query.filter_by(activo=True).order_by(InsumoTrabajador.nombre).all()
-    return {'status': 'ok', 'ahora': hora_peru().isoformat(timespec='seconds'),
+    return {'status': 'ok', 'empresas': [{'k': k, 'corto': e['corto'], 'color': e.get('color', '#334155')} for k, e in EMPRESAS_INSUMOS.items()], 'ahora': hora_peru().isoformat(timespec='seconds'),
             'trabajadores': [{'id': t.id, 'nombre': t.nombre, 'area': t.area.nombre if t.area else '', 'area_id': t.area_id, 'cargo': t.cargo or '',
                               'ini': _iniciales(t.nombre), 'color': COLORES_AVATAR[t.id % len(COLORES_AVATAR)], 'pin': bool(_pin_tipo(t))} for t in trab],
             'areas': [{'id': a.id, 'nombre': a.nombre} for a in InsumoArea.query.filter_by(activo=True).order_by(InsumoArea.nombre).all()],
             'motivos': [m.valor for m in _catalogo_insumos('INSUMO_MOTIVO')],
             'insumos': [{'id': i.id, 'codigo': i.codigo, 'descripcion': i.descripcion, 'unidad': i.unidad or '', 'categoria': i.categoria or 'OTROS',
-                         'hay': round(tot.get(i.id, 0), 3)} for i in Insumo.query.filter_by(activo=True).order_by(Insumo.descripcion).all()
+                         'hay': round(tot.get(i.id, 0), 3), 'por': por_emp.get(i.id, {})}
+                        for i in Insumo.query.filter_by(activo=True).order_by(Insumo.descripcion).all()
                         if (i.categoria or '').upper() != 'HERRAMIENTAS'],
             'top': _insumos_frecuentes(), 'firma': _firma_tableta()}
 
@@ -420,6 +435,7 @@ def insumos_pedido_entregar(pedido_id):
         f.add('cantidad_solicitada[]', str(it['cantidad']))
         f.add('cantidad_despachada[]', str(it['cantidad']))
         f.add('empresa_linea[]', it['bolsa'])
+    f.add('permitir_pendiente', '1')          # v39: lo que no hay queda pendiente (ya se avisó al confirmar)
     hechas, area, err = _salida_insumos_crear(f, antes_de_commit=lambda hs, its: _pedido_marcar_entregado(p, hs, its))
     if err:
         return {'status': 'error', 'msg': err, 'revisar': url_for('insumos_salida_nueva', pedido=p.id)}

@@ -36,7 +36,7 @@
         <tbody>
         {% for s in salidas %}
             <tr class="{{ 'opacity-50' if s.estado == 'ANULADA' }}">
-                <td class="ps-3 fw-bold text-nowrap">{{ '%06d'|format(s.numero) }}{% if s.estado == 'ANULADA' %} <span class="badge bg-secondary">Anulada</span>{% endif %}</td>
+                <td class="ps-3 fw-bold text-nowrap">{{ '%06d'|format(s.numero) }}{% if s.estado == 'ANULADA' %} <span class="badge bg-secondary">Anulada</span>{% elif s.detalles|selectattr('cantidad_pendiente')|selectattr('cantidad_pendiente', 'gt', 0.000001)|list %} <span class="badge" style="background:#fef3c7; color:#92400e;" title="Entregado sin stock: se descuenta al ingresar">⏳ pendiente</span>{% endif %}</td>
                 <td class="text-nowrap">{{ s.fecha.strftime('%d/%m/%Y') }}</td>
                 <td>{{ empresas[s.empresa].corto }}</td>
                 <td>{{ s.area.nombre if s.area else '-' }}</td>

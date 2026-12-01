@@ -244,6 +244,15 @@ class InsumoSalidaDetalle(db.Model):
     origen_sin_costo = db.Column(db.String(500))          # de qué ingresos salió: "detalle_id:cantidad,..." (0 = sin ingreso)
     stock_antes = db.Column(db.Float)
     stock_despues = db.Column(db.Float)
+    # v39 · SALIDA PENDIENTE: se ENTREGÓ sin stock en el sistema (llegó el material pero todavía no ingresa a Insumos).
+    #   cantidad_despachada = lo que YA se descontó · cantidad_pendiente = lo entregado que falta descontar (sin Kardex ni costo).
+    #   Al ingresar ese insumo se descuenta solo (_regularizar_pendientes): en pendiente_empresa, o si es GENERAL en la primera
+    #   bolsa que ingrese. Si se descuenta en OTRA bolsa, se crea ahí una salida que "regulariza" esta línea (regulariza_detalle_id).
+    cantidad_pendiente = db.Column(db.Float, default=0)
+    pendiente_empresa = db.Column(db.String(15), nullable=True)
+    pendiente_oc_id = db.Column(db.Integer, nullable=True)          # la OC en camino que traía ese material (solo de referencia)
+    pendiente_nota = db.Column(db.String(255), nullable=True)       # cómo se fue regularizando / por qué se canceló
+    regulariza_detalle_id = db.Column(db.Integer, nullable=True, index=True)
 
     insumo = db.relationship('Insumo')
 

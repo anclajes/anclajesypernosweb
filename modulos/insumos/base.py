@@ -107,6 +107,10 @@ def _asegurar_insumos():
     _agregar_columnas_si_faltan('insumo_movimiento', [('anula_mov_id', 'INTEGER')])
     # v37: PIN de la tableta de almacén
     _agregar_columnas_si_faltan('insumo_trabajador', [('pin_hash', 'VARCHAR(200)'), ('pin_fallos', 'INTEGER DEFAULT 0'), ('pin_bloqueo_hasta', 'TIMESTAMP')])
+    # v39: salidas PENDIENTES (entregadas sin stock en el sistema; se descuentan solas al ingresar)
+    _agregar_columnas_si_faltan('insumo_salida_detalle', [('cantidad_pendiente', 'FLOAT DEFAULT 0'), ('pendiente_empresa', 'VARCHAR(15)'),
+                                                          ('pendiente_oc_id', 'INTEGER'), ('pendiente_nota', 'VARCHAR(255)'),
+                                                          ('regulariza_detalle_id', 'INTEGER')])
     from sqlalchemy import inspect as sa_inspect
     if 'insumo_proveedor_id' not in {c['name'] for c in sa_inspect(db.engine).get_columns('insumo_ingreso')}:
         es_pg = db.engine.dialect.name == 'postgresql'

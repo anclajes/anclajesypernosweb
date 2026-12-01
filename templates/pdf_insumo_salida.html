@@ -47,11 +47,12 @@
         <th style="width: 13%;">CÓDIGO</th><th style="width: 36%;">DESCRIPCIÓN</th><th style="width: 11%;">CANTIDAD<br>SOLICITADA</th>
         <th style="width: 11%;">CANTIDAD<br>DESPACHADA</th><th style="width: 10%;">UNIDAD DE<br>MEDIDA</th><th style="width: 19%;">UBICACIÓN</th>
     </tr>
+    {% set regs = insumos_regularizadas_de(sal) %}
     {% for d in filas %}
     <tr>
         {% if d %}
-        <td class="it">{{ d.insumo.codigo }}</td><td class="it">{{ d.insumo.descripcion[:70] }}</td><td class="it centro">{{ d.cantidad_solicitada|cant }}</td>
-        <td class="it centro neg">{{ d.cantidad_despachada|cant }}</td><td class="it centro">{{ d.unidad or '' }}</td><td class="it">{{ d.ubicacion or '' }}</td>
+        <td class="it">{{ d.insumo.codigo }}</td><td class="it">{{ d.insumo.descripcion[:70] }}{% if (d.cantidad_pendiente or 0) > 0.000001 %} <b>(PENDIENTE DE STOCK: {{ d.cantidad_pendiente|cant }})</b>{% endif %}</td><td class="it centro">{{ d.cantidad_solicitada|cant }}</td>
+        <td class="it centro neg">{{ insumos_entregado_det(d, regs)|cant }}</td><td class="it centro">{{ d.unidad or '' }}</td><td class="it">{{ d.ubicacion or '' }}</td>
         {% else %}
         <td class="it">&nbsp;</td><td class="it">&nbsp;</td><td class="it">&nbsp;</td><td class="it">&nbsp;</td><td class="it">&nbsp;</td><td class="it">&nbsp;</td>
         {% endif %}

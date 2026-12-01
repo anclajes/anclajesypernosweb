@@ -45,7 +45,8 @@
             h += `<div class="pt-ped" data-id="${p.id}"><div class="l1"><span class="quien">${esc(p.trabajador)}</span><span class="text-muted small">N° ${p.id}</span><span class="hace">${hace(p.fecha)}</span></div>
                   <div class="sub">${esc(p.area)} · ${esc(p.motivo)}${p.nota ? ' · “' + esc(p.nota) + '”' : ''}${p.firmo ? ' · <span class="text-success fw-bold">✍️ firmó</span>' : ''}</div>`;
             for (const it of p.items) h += `<div class="pt-it"><span class="q">${fmt(it.cantidad)} ${esc(it.unidad)}</span><span>${esc(it.descripcion)}</span>
-                  <span class="b ${it.bolsa ? '' : 'no'}" title="${esc(Object.entries(it.stocks || {}).map(([k, v]) => k + ': ' + fmt(v)).join(' · '))}">${it.bolsa ? 'de ' + esc(it.bolsa_txt) : 'no alcanza'}</span></div>`;
+                  <span class="b ${it.pendiente ? 'no' : ''}" title="${esc(Object.entries(it.stocks || {}).map(([k, v]) => k + ': ' + fmt(v)).join(' · '))}">${it.pendiente
+                      ? (it.pendiente < it.cantidad ? 'de ' + esc(it.bolsa_txt) + ' · ' : '') + '⏳ ' + fmt(it.pendiente) + ' pendiente' : 'de ' + esc(it.bolsa_txt)}</span></div>`;
             h += `<div class="pt-acc">${p.entrega_rapida ? `<button class="btn btn-success" data-acc="entregar"><i class="bi bi-check2-circle"></i> Entregar</button>` : `<span class="small text-danger fw-bold align-self-center">${esc(p.por_que_no)}</span>`}
                   <a class="btn btn-outline-primary" href="{{ url_for('insumos_salida_nueva') }}?pedido=${p.id}">Revisar</a>
                   <button class="btn btn-outline-danger ms-auto" data-acc="rechazar" title="Rechazar"><i class="bi bi-x-lg"></i></button></div></div>`;
@@ -62,7 +63,8 @@
         const b = e.target.closest('button[data-acc]'); if (!b) return;
         const id = b.closest('.pt-ped').dataset.id, p = peds.find(x => String(x.id) === id);
         if (b.dataset.acc === 'entregar') {
-            const ok = await Swal.fire({ icon: 'question', title: `¿Entregar el pedido N° ${id}?`, html: `<div class="text-start small">${p.items.map(i => `<b>${fmt(i.cantidad)} ${esc(i.unidad)}</b> ${esc(i.descripcion)} <span class="text-muted">(de ${esc(i.bolsa_txt)})</span>`).join('<br>')}<br><br>A <b>${esc(p.trabajador)}</b> · ${esc(p.area)}. Se registra la salida y se descuenta del stock.</div>`,
+            const ok = await Swal.fire({ icon: 'question', title: `¿Entregar el pedido N° ${id}?`, html: `<div class="text-start small">${p.items.map(i => `<b>${fmt(i.cantidad)} ${esc(i.unidad)}</b> ${esc(i.descripcion)} <span class="text-muted">(de ${esc(i.bolsa_txt)})</span>`
+                                              + (i.pendiente ? `<br><span class="text-danger fw-bold">⏳ ${fmt(i.pendiente)} sin stock en el sistema: queda PENDIENTE y se descuenta de ${esc(i.pend_txt)} cuando ingrese${i.oc_txt ? ' (' + esc(i.oc_txt) + ' en camino)' : ''}.</span>` : '')).join('<br>')}<br><br>A <b>${esc(p.trabajador)}</b> · ${esc(p.area)}. Se registra la salida y se descuenta del stock.</div>`,
                                           showCancelButton: true, confirmButtonText: 'Sí, entregar', cancelButtonText: 'Cancelar', confirmButtonColor: '#15803d' });
             if (!ok.isConfirmed) return;
             b.disabled = true;
