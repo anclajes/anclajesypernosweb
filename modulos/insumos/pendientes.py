@@ -77,7 +77,7 @@ def _regularizar_pendientes(insumo_id, empresa, fecha, ref, ahora=None, solo_det
         propios = [d for d in dets if (d.pendiente_empresa or EMPRESA_GENERAL) == empresa]
         flexibles = [d for d in dets if (d.pendiente_empresa or EMPRESA_GENERAL) == EMPRESA_GENERAL and empresa != EMPRESA_GENERAL]
         dets = propios + flexibles
-    hechos, nuevas = [], {}
+    hechos, nuevas, nums_afect = [], {}, []
     for d in dets:
         disp = float(st.stock_actual or 0)
         if disp <= 1e-9:
@@ -131,10 +131,16 @@ def _regularizar_pendientes(insumo_id, empresa, fecha, ref, ahora=None, solo_det
         _nota_pendiente(d, f"{ahora.strftime('%d/%m %H:%M')}: {_cant_txt(toma)} descontado de {EMPRESAS_INSUMOS[empresa]['corto']} ({ref})"
                            + ('' if det is d else f" en la salida N° {sal.numero:06d}"))
         _recalcular_salida(sal)
+        nums_afect.append(sal.numero)
         hechos.append(f"{_cant_txt(toma)} {d.unidad or ''} de {d.insumo.codigo if d.insumo else insumo_id} → salida "
                       f"{EMPRESAS_INSUMOS[sal.empresa]['corto']} N° {sal.numero:06d}" + (' (nueva, regulariza)' if det is not d else ''))
     if hechos:
-        registrar_log(f"Salidas pendientes descontadas al ingresar ({ref}): " + '; '.join(hechos), 'bi-arrow-repeat', 'text-success')
+        # v39.1: resumido (antes se listaba cada salida y pasaba de 255 letras → fallaba el ingreso)
+        ins = Insumo.query.get(insumo_id)
+        nums = sorted(set(nums_afect))
+        registrar_log(f"Salidas pendientes descontadas al ingresar ({ref}): {len(hechos)} línea(s) de "
+                      f"{ins.codigo if ins else insumo_id} en {EMPRESAS_INSUMOS[empresa]['corto']} · salidas N° "
+                      + ', '.join(f'{n:06d}' for n in nums), 'bi-arrow-repeat', 'text-success')
     return hechos
 
 

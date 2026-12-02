@@ -183,6 +183,8 @@ admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectur
   Admin/Logística/Almacén: cambiar la bolsa o "Descontar ya" si ya hay stock (`insumos_pendiente_bolsa`) y "Cancelar pendiente" con motivo
   (`insumos_pendiente_cancelar`). Anular la salida = su pendiente deja de contar. Anular el ingreso que la regularizó se bloquea
   (ya salió parte del lote): primero se anula la salida.
+- v39.1: `registrar_log` (app.py) corta el texto a 255 letras (antes un texto largo hacía fallar el guardado entero: pasó al
+  ingresar una OC que descontaba 4 pendientes). En el ingreso, "Almacén donde se guarda" es obligatorio si el catálogo tiene almacenes.
 
 ## Tableta de almacén (v37, modulos/insumos/tableta.py)
 

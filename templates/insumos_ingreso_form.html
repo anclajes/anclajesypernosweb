@@ -81,8 +81,9 @@
                         <label class="btn btn-outline-success btn-sm fw-bold" for="mon_USD">US$ Dólares</label>
                     </div>
                     <div class="form-text" style="font-size:.68rem;">Lo comprado en <b>dólares</b> se lleva aparte, <b>sin convertir</b>: su stock, su costo promedio y su gasto quedan en US$. Al sacar, sale primero lo que entró antes.</div></div>
-                <div class="col-12"><label class="small fw-bold">Almacén donde se guarda</label>
-                    <select name="almacen" class="form-select"><option value="">— Sin especificar —</option>
+                <div class="col-12"><label class="small fw-bold">Almacén donde se guarda{% if almacenes %} <span class="text-danger">*</span>{% endif %}</label>
+                    {#- v39.1: obligatorio (si hay almacenes en el catálogo) -#}
+                    <select name="almacen" class="form-select" {{ 'required' if almacenes }}><option value="">— Elige el almacén —</option>
                         {% for a in almacenes %}<option value="{{ a.valor }}">{{ a.valor }}</option>{% endfor %}</select>
                     <div class="form-text" style="font-size:.68rem;">Es el lugar físico donde quedan guardados estos insumos (no el área que los usará: eso se elige en cada <b>salida</b>). Sale en la columna "Ubicación" del PDF.</div></div>
             </div>
@@ -439,6 +440,8 @@ document.getElementById('formIngreso').addEventListener('submit', function (e) {
     if (!esGeneral && !porId('insumo_proveedor_id').value && !porId('proveedor_id').value && !(porId('sinRuc').checked && porId('razon_social').value.trim().length >= 3))
         error = 'Elige un proveedor guardado, búscalo por su RUC en SUNAT, o marca "sin RUC" y escribe su nombre.';
     else if (!filas.length) error = 'Agrega al menos un insumo.';
+    else if (document.querySelector('select[name=almacen]').required && !document.querySelector('select[name=almacen]').value)
+        error = 'Elige el ALMACÉN donde se guarda.';
     else if (filas.some(f => !(parseFloat(f.querySelector('.c-cant').value) > 0)))
         error = 'Cada insumo necesita su cantidad.';
     else if (filas.some(f => !f.querySelector('.chk-pend').checked && (!(parseFloat(f.querySelector('.c-pt').value) >= 0) || f.querySelector('.c-pt').value === '')))

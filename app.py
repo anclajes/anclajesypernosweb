@@ -558,6 +558,10 @@ def comparar_cambios(dict_antes, dict_despues):
 
 # --- FUNCIÓN AUXILIAR PARA GUARDAR HISTORIAL ---
 def registrar_log(accion, icono='bi-info-circle', color='text-primary'):
+    # v39.1: la columna admite 255 letras; un texto más largo hacía fallar TODO lo que se estaba guardando (se corta con '…')
+    accion = str(accion or '')
+    if len(accion) > 255:
+        accion = accion[:254] + '…'
     if 'user_id' in session:
         nuevo_log = AuditLog(
             user_id=session['user_id'],

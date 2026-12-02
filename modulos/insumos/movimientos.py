@@ -163,6 +163,10 @@ def insumos_ingreso_guardar():
     if err:
         flash(f'⛔ {err}')
         return redirect(volver)
+    # v39.1: el almacén donde se guarda es OBLIGATORIO (si el catálogo tiene almacenes)
+    if not (f.get('almacen') or '').strip() and _catalogo_insumos('INSUMO_ALMACEN'):
+        flash('⛔ Elige el ALMACÉN donde se guarda (no se registró nada).')
+        return redirect(volver)
     datos_prov, err = _datos_proveedor_ingreso(f)
     if err and empresa == EMPRESA_GENERAL and not (f.get('razon_social') or '').strip() and not f.get('insumo_proveedor_id') and not f.get('proveedor_id'):
         # v30: en el inventario General (cosas antiguas) el proveedor también es opcional
