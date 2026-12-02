@@ -1037,3 +1037,4 @@ from modulos.insumos.modelos import *   # noqa: E402,F401,F403
 from modulos.compras.modelos import *   # noqa: E402,F401,F403
 from modulos.avisos.modelos import *    # noqa: E402,F401,F403
 from modulos.kardex.modelos import *    # noqa: E402,F401,F403
+from modulos.personal.modelos import *  # noqa: E402,F401,F403

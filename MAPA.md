@@ -75,6 +75,10 @@ modulos/
                          (Campana → Configurar), el programa (PowerShell) pregunta cada minuto a /notificaciones/agente/api
                          con su clave (tabla aviso_agente, solo la huella). "Quitar" → el programa se desinstala solo.
                          Mientras funciona, el Web Push y la campana no repiten el aviso de Windows de ese usuario.
+  personal/            v40 · PERSONAL Y TICKETS DE PERMISO (ver "## Personal y permisos")
+    modelos.py           tablas: RhArea (área + jefe + suplente), RhPermiso, RhPermisoEvento, RhPermisoDoc
+    base.py              turnos, tipos de permiso, flujo jefe → Contabilidad, portal del trabajador (/permisos), Contabilidad del mes,
+                         lista única de trabajadores (insumo_trabajador) y áreas/jefes. Se carga AL FINAL de MODULOS_EN_ARCHIVOS.
 templates/             plantillas (todas en una carpeta; prefijos: oc_*, insumos_*, notificaciones, _campana...)
                        _en_camino.html: panel, botones por producto y ventana de "En camino" (inventarios de Anclajes,
                        Import Bolts, Insumos y el Inventario General con los dos: `script_varios([ec1, ec2])`)
@@ -118,7 +122,8 @@ Próximos candidatos para separar (cuando se trabajen): inventario Anclajes/Impo
 
 ## Roles
 
-admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectura del Inventario General), vendedor, chofer.
+admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectura del Inventario General), vendedor, chofer,
+rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo devuelve a /personal/permisos si entra a otra cosa).
 - Compras: ven `ROLES_OC_VEN` (admin, logistica, administracion); editan admin y logistica; aprueba solo admin.
 - Mejores precios: solo `ROLES_OC_VEN` (admin, logistica, administracion). En camino: `ROLES_EN_CAMINO` = admin, logistica, almacen (v35); Almacén no ve el enlace a la ficha de la OC (no tiene `ver`), sí el PDF y los documentos.
 
@@ -626,6 +631,34 @@ admin (Gerencia), administracion, logistica, almacen, almacen_visor (solo lectur
   Motivos: ok / tarde / incompleto / no_llego.
 - Metas por paso: `METAS_PASOS_OC` (días); se pueden cambiar con SystemConfig `oc_metas_pasos` = JSON (p. ej. {"enviada_aprobada": 2}).
 - Entregas de muchas órdenes en 2 consultas (`_oc_entregas_de`). Excel: gasto, atrasos, OTIF, tiempos con meta, detenidas y órdenes.
+
+## Personal y permisos (v40, modulos/personal/)
+
+- **Lista ÚNICA de trabajadores** = `insumo_trabajador` (InsumoTrabajador). v40 le agrega `codigo_marcador` (101–144, igual que ZKBio Time),
+  `dni`, `fecha_ingreso`, `turno` (clave de `TURNOS_RH`), `rh_area_id` (área de planilla), `user_id` (su usuario del sistema) y `celular`
+  (`_asegurar_rh` las crea al arrancar y reintenta en cada petición si falló: el modelo las lee en TODO el sistema).
+  Se edita en Personal → Trabajadores (`rh_trabajadores`, `rh_trabajador_guardar`) o en Insumos → Configuración → Trabajadores: es la
+  misma fila, sale en la tableta y en permisos. El PIN es el mismo (`_pin_por_defecto` ahora también mira el DNI). Insumos no deja borrar
+  a quien tiene permisos (solo desactivar). "Cargar los 44 del marcador" (`rh_trabajadores_cargar`, lista `PERSONAL_MARCADOR_RH`):
+  primero muestra con quién vincula cada uno (`_rh_buscar_coincidencia`: código, nombre igual o parecido) y no repite.
+- **Áreas de planilla** (`RhArea`, 11 sembradas = departamentos del marcador) con `jefe_user_id` y `suplente_user_id` (`rh_areas`).
+  Sin jefe, o si el permiso es del propio jefe y no hay suplente → aprueba Gerencia (`_rh_aprobadores`). Distintas de las áreas de GASTO de insumos.
+- **Turnos** `TURNOS_RH` (los 8 del PDF de ZKBio Time + SIN_TURNO de Vigilancia). Refrigerio 13–14 L–V. `_rh_desglose` calcula día por
+  día lo que toca un permiso (días de trabajo y horas de jornada; domingo y el sábado de los "sin sábado" no cuentan). Sin turno asignado = Oficina.
+- **Tipos** `TIPOS_PERMISO` (modalidad DIAS/HORAS/AMBAS, tratamiento sugerido, sustento OBLIGATORIO/RECOMENDADO, `jefe` False = licencias con
+  documento que no pasan por el jefe, `lugar` = comisión de servicio). **Tratamientos** `TRATAMIENTOS_RH`: CON_GOCE / SIN_GOCE (se descuenta) /
+  A_CUENTA_VAC / COMPENSA. **Estados**: PENDIENTE_JEFE → PENDIENTE_RRHH → APROBADO, o RECHAZADO / ANULADO. Número `PER-AAAA-0001` (reintenta si choca).
+- **Quién registra** (`_rh_crear_permiso`): PORTAL (trabajador sin usuario, `/permisos` con código o DNI + PIN, 15 min, 5 fallos = bloqueo; NO es la
+  tableta), USUARIO (su propio permiso desde su sesión: siempre pasa por su jefe), JEFE (a nombre de su gente: su paso queda aprobado),
+  RRHH (Gerencia aprueba al registrarlo; RRHH puede marcar "el jefe ya lo autorizó"). Nadie valida su propio permiso (salvo Gerencia).
+  Valida: no se cruza con otro permiso vivo, cae en días/horas de su turno, regularizar hasta 60 días atrás (portal 30; RRHH sin límite).
+- **Avisos**: tipos PER_POR_APROBAR (al jefe/suplente puntual, `_rh_avisar`), PER_POR_VALIDAR (rol rrhh; admin si lo activa) y PER_RESUELTO
+  (al trabajador con usuario y a quien lo registró). Se agregan a `TIPOS_NOTIF` y se recalcula `ROLES_NOTIF` (la campana se activa para más roles).
+- **Contabilidad del mes** (`rh_contabilidad`, `?excel=1`): permisos vivos recortados al mes, por trabajador (con goce / sin goce días y horas /
+  vacaciones / compensa / comisión / sin decidir) y el detalle. Papeleta para imprimir (`rh_permiso_papeleta`). Documentos en S3 `personal/permisos/<N°>/`.
+- Menú: `_rh_menu.html` (en base.html, para todos los roles salvo tableta/visor/auditor; contadores de "por aprobar" y "por validar") y `_rh_nav.html`.
+- **Siguiente (Fase 2)**: importar las marcaciones de ZKBio Time (Excel o su API) por `codigo_marcador`, cruzarlas con los tickets: asistió /
+  tardanza / falta justificada / falta SIN ticket. Fase 3: cierre del mes (descuentos y horas extra 25 %). Fase 4: saldo de vacaciones.
 
 ## Pruebas (en el entorno de Claude)
 

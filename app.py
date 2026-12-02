@@ -657,6 +657,8 @@ def index():
     # ======================================================
     if rol == 'auditor_stock':
         return redirect(url_for('auditoria_inicio'))
+    if rol == 'rrhh':                       # v40: Contabilidad / RRHH entra directo a Personal y permisos
+        return redirect(url_for('rh_permisos'))
     if rol == 'almacen_visor':
         return redirect(url_for('inventario_general'))
     if rol == 'tableta':
@@ -15825,6 +15827,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/avisos/notificaciones.py',
     'modulos/avisos/push.py',
     'modulos/avisos/agente.py',
+    'modulos/personal/base.py',          # v40: PERSONAL y TICKETS DE PERMISO (va al final: usa los avisos y el PIN de la tableta)
 ]
 
 

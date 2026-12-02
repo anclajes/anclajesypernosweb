@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Papeleta {{ p.numero }}</title>
+{#- v40 · Papeleta de permiso para imprimir / guardar en PDF (modulos/personal/base.py → rh_permiso_papeleta). -#}
+<style>
+    @page { size: A4; margin: 16mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }
+    .hoja { max-width: 760px; margin: 0 auto; padding: 18px; }
+    .cab { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid #0B3D91; padding-bottom: 10px; }
+    .cab img { height: 48px; }
+    .cab h1 { font-size: 18px; margin: 0; }
+    .num { margin-left: auto; text-align: right; }
+    .num b { font-size: 16px; color: #0B3D91; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    td { border: 1px solid #cbd5e1; padding: 7px 9px; vertical-align: top; }
+    td.l { background: #f1f5f9; width: 28%; font-weight: bold; font-size: 11px; text-transform: uppercase; color: #334155; }
+    .firmas { display: flex; gap: 22px; margin-top: 60px; }
+    .firmas div { flex: 1; text-align: center; border-top: 1px solid #0f172a; padding-top: 6px; font-size: 11px; }
+    .ok { color: #15803d; font-weight: bold; }
+    .pie { margin-top: 24px; font-size: 10px; color: #64748b; }
+    .botones { text-align: center; margin: 14px; }
+    @media print { .botones { display: none; } }
+</style>
+</head>
+<body>
+<div class="botones"><button onclick="window.print()" style="padding: 8px 18px; font-weight: bold;">🖨️ Imprimir / Guardar PDF</button></div>
+<div class="hoja">
+    <div class="cab"><img src="{{ url_for('static', filename='img/logo.png') }}" alt="">
+        <div><h1>PAPELETA DE PERMISO</h1><div>Anclajes y Pernos</div></div>
+        <div class="num"><b>{{ p.numero }}</b><br>{{ ESTADOS_PERMISO[p.estado].nombre }}</div></div>
+    <table>
+        <tr><td class="l">Trabajador</td><td><b>{{ p.trabajador.nombre }}</b>{{ ' · Código ' ~ p.trabajador.codigo_marcador if p.trabajador.codigo_marcador }}{{ ' · DNI ' ~ p.trabajador.dni if p.trabajador.dni }}</td></tr>
+        <tr><td class="l">Área / cargo / turno</td><td>{{ area.nombre if area else '-' }}{{ ' · ' ~ p.trabajador.cargo if p.trabajador.cargo }} · {{ turno.nombre }}</td></tr>
+        <tr><td class="l">Tipo de permiso</td><td><b>{{ info.get('nombre', p.tipo) }}</b> ({{ 'por horas' if p.modalidad == 'HORAS' else 'días completos' }})</td></tr>
+        <tr><td class="l">Fecha</td><td>{{ txt_fechas }} · toca {% if p.modalidad == 'HORAS' %}{{ p.horas|rh_horas }}{% else %}{{ '%g'|format(p.dias or 0) }} día(s) de trabajo{% endif %}</td></tr>
+        {% if p.lugar %}<tr><td class="l">Lugar</td><td>{{ p.lugar }}</td></tr>{% endif %}
+        <tr><td class="l">Motivo</td><td style="white-space: pre-line;">{{ p.motivo }}</td></tr>
+        <tr><td class="l">Sustento</td><td>{% for d in p.docs %}{{ d.nombre }}{{ ', ' if not loop.last }}{% else %}Sin documento adjunto{% endfor %}</td></tr>
+        <tr><td class="l">Aprobación del jefe</td><td>{% if p.jefe_fecha %}<span class="ok">✔</span> {{ p.jefe_resuelto_por }} · {{ p.jefe_fecha.strftime('%d/%m/%Y %H:%M') }}{% elif p.jefe_comentario %}{{ p.jefe_comentario }}{% else %}Pendiente{% endif %}</td></tr>
+        <tr><td class="l">Contabilidad / RRHH</td><td>{% if p.rrhh_fecha %}{{ p.rrhh_resuelto_por }} · {{ p.rrhh_fecha.strftime('%d/%m/%Y %H:%M') }}{% if p.estado == 'APROBADO' and p.tratamiento in TRATAMIENTOS_RH %} · <b>{{ TRATAMIENTOS_RH[p.tratamiento].largo }}</b>{% endif %}{% else %}Pendiente{% endif %}</td></tr>
+    </table>
+    <div class="firmas"><div>Trabajador<br>{{ p.trabajador.nombre }}</div><div>Jefe del área</div><div>Contabilidad / RRHH</div></div>
+    <div class="pie">Solicitado el {{ p.creado_en.strftime('%d/%m/%Y %H:%M') if p.creado_en }} · Impreso el {{ ahora.strftime('%d/%m/%Y %H:%M') }} desde el sistema.</div>
+</div>
+</body>
+</html>

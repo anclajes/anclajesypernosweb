@@ -89,6 +89,9 @@
                     <i class="bi bi-list-check me-2"></i> <span>Mis requerimientos</span>
                     {% if oc_req_novedades %}<span class="badge rounded-pill ms-1" style="background:#f59e0b;" title="Novedades">{{ oc_req_novedades }}</span>{% endif %}
                 </a>
+            {% elif session.get('role') == 'rrhh' %}
+                <!-- v40 · CONTABILIDAD / RRHH: solo Personal y permisos -->
+                {% include '_rh_menu.html' %}
             {% else %}
                 <!-- ================================== -->
                 <!-- MENÚ NORMAL (resto de roles)        -->
@@ -288,6 +291,8 @@
                     <i class="bi bi-arrow-left-right me-2"></i> <span>Traslados Inter-Empresa</span>
                 </a>
                 {% endif %}
+
+                {% include '_rh_menu.html' %}
 
                 {% if session.get('role') in ['admin', 'administracion'] %}
                 <div class="nav-title">Sistema</div>

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Permisos{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_permisos): bandeja del jefe (por aprobar), de Contabilidad (por validar), mis solicitudes y todos. -#}
+<style>
+    .rh-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .rh-tabs a { font-size: .86rem; font-weight: 700; padding: 7px 14px; border-radius: 10px; border: 1px solid #e2e8f0; color: #334155; text-decoration: none; background: #fff; }
+    .rh-tabs a.activa { background: #0B3D91; border-color: #0B3D91; color: #fff; }
+    .rh-tabs .n { background: #f59e0b; color: #fff; border-radius: 10px; font-size: .7rem; padding: 0 7px; margin-left: 4px; }
+    .rh-t td { vertical-align: top; font-size: .85rem; }
+    .rh-motivo { color: #475569; font-size: .78rem; max-width: 340px; }
+    .rh-acc .btn { font-weight: 700; }
+    @media (max-width: 768px) {
+        .rh-t thead { display: none; }
+        .rh-t tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 10px 14px; }
+        .rh-t td { display: block; border: 0; padding: 2px 0 !important; }
+    }
+</style>
+<div class="rh-tabs">
+    {% for k, nombre in pestanas %}
+    <a href="{{ url_for('rh_permisos', vista=k) }}" class="{{ 'activa' if vista == k }}">{{ nombre }}{% if conteo.get(k) %}<span class="n">{{ conteo[k] }}</span>{% endif %}</a>
+    {% endfor %}
+</div>
+<form class="card border-0 shadow-sm mb-3" method="GET">
+    <input type="hidden" name="vista" value="{{ vista }}">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+        <div><label class="rh-dato d-block">Buscar</label><input name="q" value="{{ texto }}" class="form-control form-control-sm" placeholder="Nombre, código, N°, motivo" style="width: 220px;"></div>
+        <div><label class="rh-dato d-block">Mes</label><input type="month" name="mes" value="{{ filtros.get('mes', '') }}" class="form-control form-control-sm"></div>
+        {% if vista in ['mios', 'todos'] %}
+        <div><label class="rh-dato d-block">Estado</label><select name="estado" class="form-select form-select-sm"><option value="">Todos</option>
+            {% for k, e in ESTADOS_PERMISO.items() %}<option value="{{ k }}" {{ 'selected' if filtros.get('estado') == k }}>{{ e.nombre }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <div><label class="rh-dato d-block">Tipo</label><select name="tipo" class="form-select form-select-sm" style="max-width: 230px;"><option value="">Todos</option>
+            {% for k, t in TIPOS_PERMISO.items() %}<option value="{{ k }}" {{ 'selected' if filtros.get('tipo') == k }}>{{ t.nombre }}</option>{% endfor %}</select></div>
+        {% if es_rrhh or vista == 'todos' %}
+        <div><label class="rh-dato d-block">Área</label><select name="area" class="form-select form-select-sm"><option value="">Todas</option>
+            {% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if filtros.get('area') == a.id|string }}>{{ a.nombre }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <button class="btn btn-sm btn-primary fw-bold"><i class="bi bi-funnel"></i> Filtrar</button>
+        <a href="{{ url_for('rh_permisos', vista=vista) }}" class="btn btn-sm btn-link">Limpiar</a>
+    </div>
+</form>
+
+{% if vista == 'aprobar' %}<div class="alert alert-warning border small py-2"><i class="bi bi-person-raised-hand"></i> Permisos de tus áreas que esperan tu aprobación. Al aprobar pasan a <b>Contabilidad / RRHH</b>, que decide si se descuenta.</div>
+{% elif vista == 'validar' %}<div class="alert alert-info border small py-2"><i class="bi bi-calculator"></i> Ya los aprobó el jefe (o son licencias con documento). Decide el <b>tratamiento</b>: con goce, sin goce (se descuenta), a cuenta de vacaciones o compensa horas.</div>{% endif %}
+
+{% if not permisos %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5"><i class="bi bi-inbox fs-1"></i><div class="mt-2">No hay permisos aquí.</div></div></div>
+{% else %}
+<div class="card border-0 shadow-sm"><div class="table-responsive">
+<table class="table table-hover mb-0 rh-t">
+    <thead class="table-light"><tr><th class="ps-3">N° / Trabajador</th><th>Permiso</th><th>Fecha</th><th class="text-end">Toca</th><th>Estado</th><th class="pe-3"></th></tr></thead>
+    <tbody>
+    {% for p in permisos %}{% set e = ESTADOS_PERMISO[p.estado] %}{% set ti = TIPOS_PERMISO.get(p.tipo, {}) %}
+    <tr>
+        <td class="ps-3"><a class="fw-bold" href="{{ url_for('rh_permiso_detalle', permiso_id=p.id) }}">{{ p.numero }}</a>
+            <div><span class="rh-cod">{{ p.trabajador.codigo_marcador or '' }}</span> {{ p.trabajador.nombre }}</div>
+            <div class="text-muted small">{{ p.area.nombre if p.area else 'Sin área' }}</div></td>
+        <td><span class="rh-tipo"><i class="bi {{ ti.get('icono', 'bi-ticket') }}"></i> {{ ti.get('nombre', p.tipo) }}</span>
+            {% if p.lugar %}<div class="small"><i class="bi bi-geo-alt"></i> {{ p.lugar }}</div>{% endif %}
+            <div class="rh-motivo">{{ (p.motivo or '')[:140] }}{{ '…' if (p.motivo or '')|length > 140 }}</div>
+            {% if p.docs %}<span class="badge bg-light text-dark border"><i class="bi bi-paperclip"></i> {{ p.docs|length }}</span>{% endif %}
+            {% if p.es_regularizacion %}<span class="badge bg-light text-dark border" title="Se registró después de que pasó">Regularización</span>{% endif %}</td>
+        <td class="text-nowrap num">{% if p.modalidad == 'HORAS' %}{{ p.fecha_desde.strftime('%d/%m/%Y') }}<div class="small">{{ p.hora_desde }} – {{ p.hora_hasta }}</div>
+            {% elif p.fecha_desde == p.fecha_hasta %}{{ p.fecha_desde.strftime('%d/%m/%Y') }}
+            {% else %}{{ p.fecha_desde.strftime('%d/%m/%Y') }}<div class="small">al {{ p.fecha_hasta.strftime('%d/%m/%Y') }}</div>{% endif %}</td>
+        <td class="text-end num text-nowrap">{% if p.modalidad == 'HORAS' %}{{ p.horas|rh_horas }}{% else %}{{ '%g'|format(p.dias or 0) }} día(s){% endif %}</td>
+        <td><span class="rh-est" style="background: {{ e.color }};"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
+            {% if p.estado == 'APROBADO' and p.tratamiento in TRATAMIENTOS_RH %}{% set tr = TRATAMIENTOS_RH[p.tratamiento] %}<div class="mt-1"><span class="rh-trat" style="color: {{ tr.color }};">{{ tr.nombre }}</span></div>{% endif %}
+            <div class="text-muted" style="font-size: .7rem;">pedido {{ p.creado_en.strftime('%d/%m %H:%M') if p.creado_en }}</div></td>
+        <td class="pe-3 rh-acc text-nowrap">
+            {% if vista == 'aprobar' and puede_jefe(p) %}
+            <form method="POST" action="{{ url_for('rh_permiso_accion', permiso_id=p.id) }}" class="d-inline">
+                <input type="hidden" name="accion" value="jefe_aprobar"><input type="hidden" name="volver_lista" value="1">
+                <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Aprobar</button></form>
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="rhRechazar({{ p.id }}, {{ p.numero|tojson }})">Rechazar</button>
+            {% else %}
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('rh_permiso_detalle', permiso_id=p.id) }}">{{ 'Validar' if vista == 'validar' else 'Ver' }}</a>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% endif %}
+<form method="POST" id="fRech" style="display:none;"><input type="hidden" name="accion" value="jefe_rechazar"><input type="hidden" name="volver_lista" value="1"><input type="hidden" name="comentario" id="fRechC"></form>
+<script>
+function rhRechazar(id, num) {
+    Swal.fire({ icon: 'warning', title: 'Rechazar ' + num, input: 'text', inputPlaceholder: 'Motivo (lo verá el trabajador)', showCancelButton: true,
+                confirmButtonText: 'Rechazar', cancelButtonText: 'Volver', confirmButtonColor: '#b91c1c',
+                inputValidator: v => (!v || v.trim().length < 5) ? 'Escribe el motivo (mín. 5 letras)' : undefined })
+    .then(r => { if (!r.isConfirmed) return; const f = document.getElementById('fRech');
+                 f.action = {{ url_for('rh_permiso_accion', permiso_id=0)|tojson }}.replace('/0/accion', '/' + id + '/accion');
+                 document.getElementById('fRechC').value = r.value; f.submit(); });
+}
+</script>
+{% endblock %}

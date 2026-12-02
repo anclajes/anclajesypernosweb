@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Contabilidad · {{ mes_txt }}{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_contabilidad): permisos del mes recortados al mes, por trabajador, con lo que se descuenta. -#}
+<style>
+    .rh-kpi { border-radius: 12px; padding: 10px 14px; background: #fff; border: 1px solid #e2e8f0; height: 100%; }
+    .rh-kpi .v { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .rh-c td, .rh-c th { font-size: .82rem; vertical-align: middle; }
+    .rh-c td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .rh-c .cero { color: #cbd5e1; }
+    .rh-desc { background: #fef2f2 !important; color: #991b1b; font-weight: 800; }
+</style>
+<form class="d-flex flex-wrap align-items-center gap-2 mb-3" method="GET">
+    <a class="btn btn-sm btn-light" href="{{ url_for('rh_contabilidad', mes=previo, area=area_id or '') }}"><i class="bi bi-chevron-left"></i></a>
+    <input type="month" name="mes" value="{{ mes }}" class="form-control form-control-sm" style="width: 160px;" onchange="this.form.submit()">
+    <a class="btn btn-sm btn-light" href="{{ url_for('rh_contabilidad', mes=siguiente, area=area_id or '') }}"><i class="bi bi-chevron-right"></i></a>
+    <select name="area" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()"><option value="">Todas las áreas</option>
+        {% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if area_id == a.id }}>{{ a.nombre }}</option>{% endfor %}</select>
+    <h5 class="fw-bold mb-0 ms-2">{{ mes_txt }}</h5>
+    <a class="btn btn-sm btn-success fw-bold ms-auto" href="{{ url_for('rh_contabilidad', mes=mes, area=area_id or '', excel=1) }}"><i class="bi bi-file-earmark-excel"></i> Excel para planilla</a>
+</form>
+<div class="row g-2 mb-3">
+    <div class="col-6 col-lg"><div class="rh-kpi"><div class="rh-dato">Sin goce · se descuenta</div><div class="v" style="color:#b91c1c;">{{ '%g'|format(tot.SIN_GOCE.dias) }} d</div><div class="small text-muted">{{ tot.SIN_GOCE.horas|rh_horas }}</div></div></div>
+    <div class="col-6 col-lg"><div class="rh-kpi"><div class="rh-dato">Con goce</div><div class="v" style="color:#15803d;">{{ '%g'|format(tot.CON_GOCE.dias) }} d</div><div class="small text-muted">{{ tot.CON_GOCE.horas|rh_horas }}</div></div></div>
+    <div class="col-6 col-lg"><div class="rh-kpi"><div class="rh-dato">A cuenta de vacaciones</div><div class="v" style="color:#7c3aed;">{{ '%g'|format(tot.A_CUENTA_VAC.dias) }} d</div></div></div>
+    <div class="col-6 col-lg"><div class="rh-kpi"><div class="rh-dato">Compensa horas</div><div class="v" style="color:#0369a1;">{{ '%g'|format(tot.COMPENSA.dias) }} d</div><div class="small text-muted">{{ tot.COMPENSA.horas|rh_horas }}</div></div></div>
+    <div class="col-12 col-lg"><div class="rh-kpi" style="{{ 'border-color:#f59e0b; background:#fffbeb;' if tot.PENDIENTE.dias or tot.PENDIENTE.horas }}"><div class="rh-dato">Sin decidir todavía</div><div class="v" style="color:#b45309;">{{ '%g'|format(tot.PENDIENTE.dias) }} d</div>
+        <a class="small" href="{{ url_for('rh_permisos', vista='validar') }}">Ver los que esperan</a></div></div>
+</div>
+<div class="alert alert-light border small py-2"><i class="bi bi-info-circle"></i> Solo cuenta lo que cae <b>dentro de {{ mes_txt }}</b> y los días de trabajo de cada turno (domingo no cuenta; sábado 3 h).
+    Las <b>comisiones de servicio</b> son trabajo fuera de la empresa: no se descuentan. <b>Próxima fase:</b> cruzar con las marcaciones de ZKBio Time para ver las faltas <b>sin ticket</b>.</div>
+
+<div class="card border-0 shadow-sm mb-4"><div class="card-header bg-white fw-bold">Resumen por trabajador</div><div class="table-responsive">
+<table class="table table-sm table-hover mb-0 rh-c">
+    <thead class="table-light"><tr><th class="ps-3">Cód.</th><th>Trabajador</th><th>Área</th>
+        <th class="text-end">Con goce</th><th class="text-end rh-desc">Sin goce (días)</th><th class="text-end rh-desc">Sin goce (horas)</th>
+        <th class="text-end">A cta. vacac.</th><th class="text-end">Compensa</th><th class="text-end">En comisión</th><th class="text-end pe-3">Sin decidir</th></tr></thead>
+    <tbody>
+    {% for r in resumen %}{% set tt = r.tot %}
+    <tr><td class="ps-3 rh-cod">{{ r.t.codigo_marcador or '' }}</td><td class="fw-bold">{{ r.t.nombre }}</td><td>{{ r.area.nombre if r.area else '' }}</td>
+        <td class="n {{ 'cero' if not tt.CON_GOCE.dias and not tt.CON_GOCE.horas }}">{{ '%g'|format(tt.CON_GOCE.dias) }} d{% if tt.CON_GOCE.horas and not tt.CON_GOCE.dias %} · {{ tt.CON_GOCE.horas|rh_horas }}{% endif %}</td>
+        <td class="n {{ 'rh-desc' if tt.SIN_GOCE.dias else 'cero' }}">{{ '%g'|format(tt.SIN_GOCE.dias) }} d</td>
+        <td class="n {{ 'rh-desc' if tt.SIN_GOCE.horas else 'cero' }}">{{ tt.SIN_GOCE.horas|rh_horas }}</td>
+        <td class="n {{ 'cero' if not tt.A_CUENTA_VAC.dias }}">{{ '%g'|format(tt.A_CUENTA_VAC.dias) }} d</td>
+        <td class="n {{ 'cero' if not tt.COMPENSA.horas }}">{{ tt.COMPENSA.horas|rh_horas }}</td>
+        <td class="n {{ 'cero' if not r.comision_dias and not r.comision_horas }}">{{ '%g'|format(r.comision_dias) }} d{% if r.comision_horas and not r.comision_dias %} · {{ r.comision_horas|rh_horas }}{% endif %}</td>
+        <td class="n pe-3">{% if r.n_pend %}<span class="badge bg-warning text-dark">{{ r.n_pend }}</span>{% else %}<span class="cero">0</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="10" class="text-center text-muted py-4">No hay permisos en {{ mes_txt }}.</td></tr>{% endfor %}
+    </tbody>
+</table></div></div>
+
+<div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Detalle de permisos del mes</div><div class="table-responsive">
+<table class="table table-sm table-hover mb-0 rh-c">
+    <thead class="table-light"><tr><th class="ps-3">N°</th><th>Trabajador</th><th>Tipo</th><th>Fecha</th><th class="text-end">En el mes</th><th>Estado / tratamiento</th><th class="pe-3">Motivo</th></tr></thead>
+    <tbody>
+    {% for fi in filas %}{% set p = fi.p %}{% set e = ESTADOS_PERMISO[p.estado] %}
+    <tr><td class="ps-3"><a class="fw-bold" href="{{ url_for('rh_permiso_detalle', permiso_id=p.id) }}">{{ p.numero }}</a></td>
+        <td><span class="rh-cod">{{ p.trabajador.codigo_marcador or '' }}</span> {{ p.trabajador.nombre }}</td>
+        <td>{{ TIPOS_PERMISO.get(p.tipo, {}).get('nombre', p.tipo) }}{% if p.docs %} <i class="bi bi-paperclip text-muted"></i>{% endif %}</td>
+        <td class="num text-nowrap">{% if p.modalidad == 'HORAS' %}{{ p.fecha_desde.strftime('%d/%m') }} {{ p.hora_desde }}–{{ p.hora_hasta }}{% elif p.fecha_desde == p.fecha_hasta %}{{ p.fecha_desde.strftime('%d/%m') }}{% else %}{{ p.fecha_desde.strftime('%d/%m') }} al {{ p.fecha_hasta.strftime('%d/%m') }}{% endif %}</td>
+        <td class="n">{% if p.modalidad == 'HORAS' %}{{ fi.horas|rh_horas }}{% else %}{{ '%g'|format(fi.dias) }} d{% endif %}</td>
+        <td>{% if p.estado == 'APROBADO' and p.tratamiento in TRATAMIENTOS_RH %}{% set tr = TRATAMIENTOS_RH[p.tratamiento] %}<span class="rh-trat" style="color: {{ tr.color }};">{{ tr.nombre }}</span>
+            {% else %}<span class="rh-est" style="background: {{ e.color }};">{{ e.nombre }}</span>{% endif %}</td>
+        <td class="pe-3 small text-muted">{{ (p.motivo or '')[:90] }}{{ '…' if (p.motivo or '')|length > 90 }}</td></tr>
+    {% else %}<tr><td colspan="7" class="text-center text-muted py-4">Nada en este mes.</td></tr>{% endfor %}
+    </tbody>
+</table></div></div>
+{% endblock %}

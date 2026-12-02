@@ -1,0 +1,26 @@
+{#- v40 · Menú de PERSONAL (modulos/personal/base.py). rh_menu() = qué puede hacer este usuario (None = nada). -#}
+{% set rm = rh_menu() if rh_menu is defined else None %}
+{% if rm and (rm.ver or rm.nuevo) %}
+<div class="nav-title">Personal</div>
+{% if rm.nuevo %}
+<a href="{{ url_for('rh_permiso_nuevo') }}" class="nav-link {{ 'active' if request.endpoint == 'rh_permiso_nuevo' }}">
+    <i class="bi bi-person-raised-hand me-2"></i> <span>Pedir / registrar permiso</span>
+</a>
+{% endif %}
+<a href="{{ url_for('rh_permisos') }}" class="nav-link {{ 'active' if request.endpoint in ['rh_permisos', 'rh_permiso_detalle'] }}">
+    <i class="bi bi-ticket-perforated me-2"></i> <span>Permisos</span>
+    {% if rm.aprobar %}<span class="badge rounded-pill bg-warning text-dark ms-1" title="Permisos de tu área esperando tu aprobación">{{ rm.aprobar }}</span>{% endif %}
+    {% if rm.validar %}<span class="badge rounded-pill ms-1" style="background:#0369a1;" title="Permisos por validar (Contabilidad)">{{ rm.validar }}</span>{% endif %}
+</a>
+{% if rm.rrhh %}
+<a href="{{ url_for('rh_contabilidad') }}" class="nav-link {{ 'active' if request.endpoint == 'rh_contabilidad' }}">
+    <i class="bi bi-calculator me-2"></i> <span>Contabilidad del mes</span>
+</a>
+<a href="{{ url_for('rh_trabajadores') }}" class="nav-link {{ 'active' if request.endpoint in ['rh_trabajadores', 'rh_trabajadores_cargar'] }}">
+    <i class="bi bi-person-vcard me-2"></i> <span>Trabajadores</span>
+</a>
+<a href="{{ url_for('rh_areas') }}" class="nav-link {{ 'active' if request.endpoint == 'rh_areas' }}">
+    <i class="bi bi-diagram-3 me-2"></i> <span>Áreas y jefes</span>
+</a>
+{% endif %}
+{% endif %}

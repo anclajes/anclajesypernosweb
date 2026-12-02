@@ -87,8 +87,8 @@ def _guardar_firma_pedido(data_url, pedido, claves):
 
 
 def _pin_por_defecto(t):
-    """Los 4 primeros dígitos de su DNI / código (si tiene al menos 4)."""
-    dig = re.sub(r'\D', '', t.codigo or '')
+    """Los 4 primeros dígitos de su DNI / código (si tiene al menos 4). El mismo PIN sirve en el portal de permisos (v40)."""
+    dig = re.sub(r'\D', '', t.codigo or getattr(t, 'dni', None) or '')   # v40: o el DNI puesto en Personal
     return dig[:4] if len(dig) >= 4 else None
 
 

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Áreas, jefes y portal{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_areas): cada área con el jefe que aprueba los permisos y su suplente; QR del portal. -#}
+<div class="row g-3">
+<div class="col-lg-8">
+<form method="POST" class="card border-0 shadow-sm">
+    <div class="card-header bg-white fw-bold"><i class="bi bi-diagram-3"></i> Áreas y quién aprueba sus permisos</div>
+    <div class="table-responsive"><table class="table table-sm mb-0 align-middle" style="font-size: .85rem;">
+        <thead class="table-light"><tr><th class="ps-3">Área</th><th class="text-end">Personas</th><th>Jefe (aprueba)</th><th>Suplente</th><th class="pe-3 text-center">Activa</th></tr></thead>
+        <tbody>
+        {% for a in areas %}
+        <tr><td class="ps-3 fw-bold">{{ a.nombre }}</td><td class="text-end num">{{ n_por_area.get(a.id, 0) }}</td>
+            <td><select name="jefe_{{ a.id }}" class="form-select form-select-sm {{ 'border-warning' if not a.jefe_user_id }}"><option value="">— Gerencia —</option>
+                {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if u.id == a.jefe_user_id }}>{{ u.nombre_completo }}</option>{% endfor %}</select></td>
+            <td><select name="sup_{{ a.id }}" class="form-select form-select-sm"><option value="">—</option>
+                {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if u.id == a.suplente_user_id }}>{{ u.nombre_completo }}</option>{% endfor %}</select></td>
+            <td class="pe-3 text-center"><input type="checkbox" class="form-check-input" name="activo_{{ a.id }}" value="1" {{ 'checked' if a.activo }}></td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <span class="small text-muted">El jefe necesita un <b>usuario del sistema</b>. Sin jefe, aprueba Gerencia. El suplente aprueba cuando el jefe no está
+            (y cuando el permiso es del propio jefe).</span>
+        <button class="btn btn-primary fw-bold"><i class="bi bi-save"></i> Guardar</button>
+    </div>
+</form>
+<form method="POST" class="d-flex gap-2 mt-3"><input type="hidden" name="accion" value="nueva">
+    <input name="nombre" class="form-control form-control-sm" placeholder="Nueva área (ej. Producción)" maxlength="80" style="max-width: 280px;" required>
+    <button class="btn btn-sm btn-outline-primary fw-bold">Agregar área</button></form>
+</div>
+<div class="col-lg-4">
+    <div class="card border-0 shadow-sm"><div class="card-body text-center">
+        <div class="fw-bold mb-1"><i class="bi bi-phone"></i> Portal del trabajador</div>
+        <div class="small text-muted mb-2">Para quien no tiene usuario del sistema: entra con su <b>código del marcador</b> (o DNI) y su <b>PIN</b>, desde su celular o una PC.
+            No usa la tableta de insumos.</div>
+        <img src="{{ url_for('rh_portal_qr') }}" alt="QR del portal" style="width: 200px; height: 200px;" class="border rounded">
+        <div class="small mt-2"><a href="{{ portal_url }}" target="_blank">{{ portal_url }}</a></div>
+        <div class="d-flex gap-2 justify-content-center mt-2">
+            <a href="{{ url_for('rh_portal_qr') }}" download="qr_portal_permisos.png" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i> Descargar QR</a>
+            <button class="btn btn-sm btn-outline-secondary" onclick="navigator.clipboard.writeText({{ portal_url|tojson }}); this.textContent='Copiado ✓';"><i class="bi bi-clipboard"></i> Copiar enlace</button>
+        </div>
+        <div class="small text-muted mt-2">Imprímelo y pégalo junto al reloj marcador.</div>
+    </div></div>
+</div>
+</div>
+{% endblock %}

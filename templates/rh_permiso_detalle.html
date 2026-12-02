@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Permiso {{ p.numero }}{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_permiso_detalle): el ticket, su línea de tiempo, el desglose por día y las acciones. -#}
+{% set e = ESTADOS_PERMISO[p.estado] %}{% set t = p.trabajador %}
+<style>
+    .rh-paso { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px dashed #e2e8f0; }
+    .rh-paso:last-child { border-bottom: 0; }
+    .rh-paso .bola { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+    .rh-hist { font-size: .8rem; }
+    .rh-hist li { padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+    .rh-ops label { display: block; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; }
+    .rh-ops label:has(input:checked) { border-color: #0B3D91; background: #eff6ff; }
+</style>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <a href="{{ url_for('rh_permisos') }}" class="btn btn-sm btn-light"><i class="bi bi-arrow-left"></i></a>
+    <h5 class="fw-bold mb-0">{{ p.numero }}</h5>
+    <span class="rh-est" style="background: {{ e.color }};"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
+    {% if p.estado == 'APROBADO' and p.tratamiento in TRATAMIENTOS_RH %}{% set tr = TRATAMIENTOS_RH[p.tratamiento] %}<span class="rh-trat" style="color: {{ tr.color }};">{{ tr.largo }}</span>{% endif %}
+    {% if p.es_regularizacion %}<span class="badge bg-light text-dark border">Regularización (se registró después)</span>{% endif %}
+    <a href="{{ url_for('rh_permiso_papeleta', permiso_id=p.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-printer"></i> Papeleta</a>
+</div>
+<div class="row g-3">
+<div class="col-lg-7">
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <div class="row g-3">
+            <div class="col-sm-6"><div class="rh-dato">Trabajador</div><div class="fw-bold"><span class="rh-cod">{{ t.codigo_marcador or '' }}</span> {{ t.nombre }}</div>
+                <div class="small text-muted">{{ p.area.nombre if p.area else 'Sin área' }}{{ ' · ' ~ t.cargo if t.cargo }} · {{ turno.nombre }}</div></div>
+            <div class="col-sm-6"><div class="rh-dato">Tipo</div><div class="rh-tipo"><i class="bi {{ info.get('icono', 'bi-ticket') }}"></i> {{ info.get('nombre', p.tipo) }}</div>
+                <div class="small text-muted">{{ 'Por horas' if p.modalidad == 'HORAS' else 'Días completos' }}</div></div>
+            <div class="col-sm-6"><div class="rh-dato">Fecha</div><div class="fw-bold num">
+                {% if p.modalidad == 'HORAS' %}{{ p.fecha_desde.strftime('%d/%m/%Y') }} · {{ p.hora_desde }} a {{ p.hora_hasta }}
+                {% elif p.fecha_desde == p.fecha_hasta %}{{ p.fecha_desde.strftime('%d/%m/%Y') }}
+                {% else %}{{ p.fecha_desde.strftime('%d/%m/%Y') }} al {{ p.fecha_hasta.strftime('%d/%m/%Y') }} <span class="text-muted small fw-normal">({{ (p.fecha_hasta - p.fecha_desde).days + 1 }} días calendario)</span>{% endif %}</div></div>
+            <div class="col-sm-6"><div class="rh-dato">Toca de su jornada</div><div class="fw-bold num">
+                {% if p.modalidad == 'HORAS' %}{{ p.horas|rh_horas }}{% else %}{{ '%g'|format(p.dias or 0) }} día(s) de trabajo · {{ p.horas|rh_horas }}{% endif %}</div></div>
+            {% if p.lugar %}<div class="col-12"><div class="rh-dato">Lugar</div><i class="bi bi-geo-alt"></i> {{ p.lugar }}</div>{% endif %}
+            <div class="col-12"><div class="rh-dato">Motivo</div><div style="white-space: pre-line;">{{ p.motivo }}</div></div>
+            <div class="col-sm-6"><div class="rh-dato">Registrado</div><div class="small">{{ origenes.get(p.origen, p.origen) }} · {{ p.registrado_por_nombre or t.nombre }}<br>{{ p.creado_en.strftime('%d/%m/%Y %H:%M') if p.creado_en }}</div></div>
+            <div class="col-sm-6"><div class="rh-dato">Aprueba (jefe)</div><div class="small">{{ jefes_txt }}</div></div>
+        </div>
+    </div></div>
+
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2"><b><i class="bi bi-paperclip"></i> Documentos de sustento</b>
+            {% if info.get('sustento') == 'OBLIGATORIO' %}<span class="badge bg-danger">Obligatorio</span>{% elif info.get('sustento') == 'RECOMENDADO' %}<span class="badge bg-warning text-dark">Recomendado</span>{% endif %}</div>
+        {% for d in p.docs %}
+        <div class="d-flex align-items-center gap-2 small py-1 border-bottom"><i class="bi {{ 'bi-file-earmark-pdf text-danger' if d.s3_key.endswith('.pdf') else 'bi-file-earmark-image text-primary' }}"></i>
+            <a href="{{ url_for('rh_permiso_doc_ver', doc_id=d.id) }}" target="_blank">{{ d.nombre }}</a>
+            <span class="text-muted">· {{ d.subido_por }} · {{ d.fecha.strftime('%d/%m %H:%M') if d.fecha }}</span>
+            <a class="ms-auto" href="{{ url_for('rh_permiso_doc_ver', doc_id=d.id, download=1) }}"><i class="bi bi-download"></i></a></div>
+        {% else %}<div class="text-muted small">Sin documentos.</div>{% endfor %}
+        {% if puede_doc %}
+        <form method="POST" action="{{ url_for('rh_permiso_doc_subir', permiso_id=p.id) }}" enctype="multipart/form-data" class="d-flex gap-2 mt-2">
+            <input type="file" name="documentos" class="form-control form-control-sm" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" required>
+            <button class="btn btn-sm btn-outline-primary fw-bold text-nowrap"><i class="bi bi-upload"></i> Adjuntar</button></form>
+        {% endif %}
+    </div></div>
+
+    {% if desg|length > 1 or p.modalidad == 'DIAS' %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <b><i class="bi bi-calendar3"></i> Días que toca (según su turno)</b>
+        <div class="d-flex flex-wrap gap-1 mt-2">
+            {% for d in desg %}<span class="badge bg-light text-dark border num" title="{{ d.horas|rh_horas }}">{{ dias_sem[d.fecha.weekday()] }} {{ d.fecha.strftime('%d/%m') }} · {{ d.horas|rh_horas if d.horas else '1 día' }}</span>{% else %}<span class="text-muted small">Ninguno (días de descanso).</span>{% endfor %}
+        </div>
+        <div class="text-muted small mt-1">Los domingos{{ ' y sábados' if not turno.sab and not turno.get('por_horas') }} no cuentan (descanso de su turno).</div>
+    </div></div>
+    {% endif %}
+</div>
+
+<div class="col-lg-5">
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <b>Recorrido</b>
+        <div class="rh-paso"><div class="bola" style="background:#0B3D91;"><i class="bi bi-send"></i></div>
+            <div><div class="fw-bold small">Solicitado</div><div class="small text-muted">{{ p.registrado_por_nombre or t.nombre }} · {{ p.creado_en.strftime('%d/%m/%Y %H:%M') if p.creado_en }}</div></div></div>
+        <div class="rh-paso">
+            {% if p.estado == 'PENDIENTE_JEFE' %}<div class="bola" style="background:#b45309;"><i class="bi bi-hourglass-split"></i></div><div><div class="fw-bold small">Jefe del área</div><div class="small text-muted">Esperando: {{ jefes_txt }}</div></div>
+            {% elif p.estado == 'RECHAZADO' and not p.rrhh_fecha %}<div class="bola" style="background:#b91c1c;"><i class="bi bi-x-lg"></i></div><div><div class="fw-bold small">Rechazado por el jefe</div><div class="small text-muted">{{ p.jefe_resuelto_por }} · {{ p.jefe_fecha.strftime('%d/%m/%Y %H:%M') if p.jefe_fecha }}</div>{% if p.jefe_comentario %}<div class="small">“{{ p.jefe_comentario }}”</div>{% endif %}</div>
+            {% elif p.jefe_fecha or p.jefe_comentario %}<div class="bola" style="background:#15803d;"><i class="bi bi-check-lg"></i></div><div><div class="fw-bold small">Jefe del área</div><div class="small text-muted">{{ p.jefe_resuelto_por or '' }} {{ ('· ' ~ p.jefe_fecha.strftime('%d/%m/%Y %H:%M')) if p.jefe_fecha }}</div>{% if p.jefe_comentario %}<div class="small">“{{ p.jefe_comentario }}”</div>{% endif %}</div>
+            {% else %}<div class="bola" style="background:#94a3b8;"><i class="bi bi-dash"></i></div><div class="small text-muted">Jefe del área</div>{% endif %}
+        </div>
+        <div class="rh-paso">
+            {% if p.estado == 'PENDIENTE_RRHH' %}<div class="bola" style="background:#0369a1;"><i class="bi bi-hourglass-bottom"></i></div><div><div class="fw-bold small">Contabilidad / RRHH</div><div class="small text-muted">Esperando la validación{{ ' · sugerido: ' ~ TRATAMIENTOS_RH[p.tratamiento_sugerido].nombre if p.tratamiento_sugerido in TRATAMIENTOS_RH }}</div></div>
+            {% elif p.rrhh_fecha %}<div class="bola" style="background: {{ '#15803d' if p.estado == 'APROBADO' else '#b91c1c' }};"><i class="bi {{ 'bi-check-lg' if p.estado == 'APROBADO' else 'bi-x-lg' }}"></i></div><div><div class="fw-bold small">{{ 'Validado' if p.estado == 'APROBADO' else 'Rechazado' }} por Contabilidad / RRHH</div><div class="small text-muted">{{ p.rrhh_resuelto_por }} · {{ p.rrhh_fecha.strftime('%d/%m/%Y %H:%M') }}</div>{% if p.rrhh_comentario %}<div class="small">“{{ p.rrhh_comentario }}”</div>{% endif %}</div>
+            {% else %}<div class="bola" style="background:#94a3b8;"><i class="bi bi-dash"></i></div><div class="small text-muted">Contabilidad / RRHH</div>{% endif %}
+        </div>
+        {% if p.estado == 'ANULADO' %}<div class="rh-paso"><div class="bola" style="background:#64748b;"><i class="bi bi-slash-circle"></i></div><div><div class="fw-bold small">Anulado</div><div class="small text-muted">{{ p.anulado_por }} · {{ p.anulado_fecha.strftime('%d/%m/%Y %H:%M') if p.anulado_fecha }}</div><div class="small">“{{ p.anulado_motivo }}”</div></div></div>{% endif %}
+    </div></div>
+
+    {% if puede_jefe %}
+    <div class="card border-0 shadow-sm mb-3 border-start border-4 border-warning"><div class="card-body">
+        <b><i class="bi bi-person-raised-hand"></i> Tu aprobación como jefe</b>
+        <form method="POST" action="{{ url_for('rh_permiso_accion', permiso_id=p.id) }}" class="mt-2">
+            <textarea name="comentario" class="form-control form-control-sm mb-2" rows="2" maxlength="300" placeholder="Comentario (obligatorio si rechazas)"></textarea>
+            <div class="d-flex gap-2"><button name="accion" value="jefe_aprobar" class="btn btn-success fw-bold flex-fill"><i class="bi bi-check-lg"></i> Aprobar</button>
+                <button name="accion" value="jefe_rechazar" class="btn btn-outline-danger fw-bold">Rechazar</button></div>
+        </form>
+    </div></div>
+    {% endif %}
+
+    {% if puede_validar %}
+    <div class="card border-0 shadow-sm mb-3 border-start border-4 border-primary"><div class="card-body">
+        <b><i class="bi bi-calculator"></i> Validación de Contabilidad / RRHH</b>
+        <form method="POST" action="{{ url_for('rh_permiso_accion', permiso_id=p.id) }}" class="mt-2 rh-ops">
+            {% for k, tr in TRATAMIENTOS_RH.items() %}
+            <label><input type="radio" name="tratamiento" value="{{ k }}" {{ 'checked' if k == p.tratamiento_sugerido }} class="form-check-input me-1">
+                <b style="color: {{ tr.color }};">{{ tr.largo }}</b>{% if k == p.tratamiento_sugerido %} <span class="badge bg-light text-dark border">sugerido</span>{% endif %}</label>
+            {% endfor %}
+            {% if info.get('sustento') == 'OBLIGATORIO' and not p.docs %}
+            <div class="form-check small my-2"><input class="form-check-input" type="checkbox" name="doc_fisico" value="1" id="dFis">
+                <label class="form-check-label text-danger" for="dFis">No hay documento adjunto: <b>recibí el documento en físico</b></label></div>
+            {% endif %}
+            <textarea name="comentario" class="form-control form-control-sm my-2" rows="2" maxlength="300" placeholder="Comentario (obligatorio si rechazas)"></textarea>
+            <div class="d-flex gap-2"><button name="accion" value="validar" class="btn btn-primary fw-bold flex-fill"><i class="bi bi-check2-all"></i> Validar</button>
+                <button name="accion" value="rrhh_rechazar" class="btn btn-outline-danger fw-bold">Rechazar</button></div>
+        </form>
+    </div></div>
+    {% endif %}
+
+    {% if es_rrhh and p.estado == 'APROBADO' %}
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+        <a class="small fw-bold" data-bs-toggle="collapse" href="#cTrat"><i class="bi bi-pencil"></i> Cambiar el tratamiento</a>
+        <form method="POST" action="{{ url_for('rh_permiso_accion', permiso_id=p.id) }}" class="collapse mt-2" id="cTrat">
+            <input type="hidden" name="accion" value="tratamiento">
+            <select name="tratamiento" class="form-select form-select-sm mb-2">{% for k, tr in TRATAMIENTOS_RH.items() %}<option value="{{ k }}" {{ 'selected' if k == p.tratamiento }}>{{ tr.largo }}</option>{% endfor %}</select>
+            <input name="comentario" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Por qué se cambia (queda en el historial)" required minlength="5">
+            <button class="btn btn-sm btn-outline-primary fw-bold">Guardar cambio</button>
+        </form>
+    </div></div>
+    {% endif %}
+
+    {% if puede_anular %}
+    <form method="POST" action="{{ url_for('rh_permiso_accion', permiso_id=p.id) }}" id="fAnular"><input type="hidden" name="accion" value="anular"><input type="hidden" name="comentario" id="fAnularC"></form>
+    <button type="button" class="btn btn-sm btn-link text-danger mb-3" onclick="rhAnular()"><i class="bi bi-slash-circle"></i> Anular este permiso</button>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm"><div class="card-body">
+        <b><i class="bi bi-clock-history"></i> Historial</b>
+        <ul class="list-unstyled rh-hist mt-2 mb-0">
+            {% for ev in p.eventos|reverse %}<li><span class="text-muted num">{{ ev.fecha.strftime('%d/%m/%Y %H:%M') if ev.fecha }}</span> · <b>{{ ev.usuario }}</b><div>{{ ev.detalle }}</div></li>{% endfor %}
+        </ul>
+    </div></div>
+</div>
+</div>
+<script>
+function rhAnular() {
+    Swal.fire({ icon: 'warning', title: 'Anular {{ p.numero }}', input: 'text', inputPlaceholder: 'Por qué se anula', showCancelButton: true,
+                confirmButtonText: 'Anular', cancelButtonText: 'Volver', confirmButtonColor: '#b91c1c',
+                inputValidator: v => (!v || v.trim().length < 5) ? 'Escribe el motivo (mín. 5 letras)' : undefined })
+    .then(r => { if (!r.isConfirmed) return; document.getElementById('fAnularC').value = r.value; document.getElementById('fAnular').submit(); });
+}
+</script>
+{% endblock %}

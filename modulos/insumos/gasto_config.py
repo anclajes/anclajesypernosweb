@@ -212,8 +212,9 @@ def insumos_config_trabajador():
         n = InsumoSalida.query.filter(or_(InsumoSalida.solicitado_por_id == t.id, InsumoSalida.recibido_por_id == t.id,
                                           InsumoSalida.autorizado_por_id == t.id, InsumoSalida.a_cuenta_de_id == t.id)).count()
         n += InsumoPedido.query.filter(InsumoPedido.trabajador_id == t.id).count()
+        n += RhPermiso.query.filter(RhPermiso.trabajador_id == t.id).count() if 'RhPermiso' in globals() else 0   # v40: sus permisos (Personal)
         if n:
-            return {'status': 'error', 'msg': f'{t.nombre} figura en {n} salida(s) o pedido(s) de la tableta (solicitó, recibió, autorizó o fue a su cuenta): '
+            return {'status': 'error', 'msg': f'{t.nombre} figura en {n} salida(s), pedido(s) de la tableta o permiso(s) de Personal: '
                                               f'si se borra, esas salidas quedarían sin nombre. Desactívalo para que ya no aparezca.'}
         registrar_log(f"Borró al trabajador de insumos {t.nombre}", 'bi-trash', 'text-danger')
         db.session.delete(t)

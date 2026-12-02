@@ -37,6 +37,14 @@ class InsumoTrabajador(db.Model):
     pin_hash = db.Column(db.String(200), nullable=True)
     pin_fallos = db.Column(db.Integer, default=0)
     pin_bloqueo_hasta = db.Column(db.DateTime, nullable=True)
+    # v40 · PERSONAL (modulos/personal): esta misma tabla es la lista ÚNICA de trabajadores (tableta de insumos y permisos)
+    codigo_marcador = db.Column(db.String(10), nullable=True, index=True)   # código en el reloj ZKBio Time (101...)
+    dni = db.Column(db.String(15), nullable=True)
+    fecha_ingreso = db.Column(db.Date, nullable=True)
+    turno = db.Column(db.String(20), nullable=True)                          # clave de TURNOS_RH (personal/base.py)
+    rh_area_id = db.Column(db.Integer, nullable=True)                        # área de planilla (rh_area), con su jefe que aprueba
+    user_id = db.Column(db.Integer, nullable=True)                           # su usuario del sistema, si tiene (pide permisos desde su sesión)
+    celular = db.Column(db.String(20), nullable=True)
 
     area = db.relationship('InsumoArea')
 

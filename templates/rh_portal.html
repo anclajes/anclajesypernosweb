@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permisos · Anclajes y Pernos</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+{#- v40 · PORTAL DEL TRABAJADOR (modulos/personal/base.py → rh_portal): sin usuario del sistema; código del marcador (o DNI) + PIN.
+    No es la tableta de insumos. Se cierra solo a los {{ minutos }} min sin uso. -#}
+<style>
+    body { background: #f1f5f9; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .caja { max-width: 560px; margin: 0 auto; padding: 16px; }
+    .cab { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .cab img { height: 38px; }
+    .tarjeta { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); padding: 18px; margin-bottom: 14px; }
+    .grande { font-size: 1.15rem; padding: 12px 14px; border-radius: 12px; }
+    .btn-gr { font-size: 1.05rem; font-weight: 800; padding: 12px; border-radius: 12px; }
+    .tipos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tipos label { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; cursor: pointer; font-size: .86rem; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+    .tipos input { display: none; }
+    .tipos label:has(input:checked) { border-color: #0B3D91; background: #eff6ff; color: #0B3D91; box-shadow: 0 0 0 2px #bfdbfe; }
+    .tipos i { font-size: 1.2rem; }
+    .est { display: inline-block; font-size: .72rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; color: #fff; }
+    .per { border-bottom: 1px solid #f1f5f9; padding: 10px 0; }
+    .per:last-child { border-bottom: 0; }
+    .ayuda { font-size: .8rem; color: #64748b; }
+</style>
+</head>
+<body>
+<div class="caja">
+    <div class="cab"><img src="{{ url_for('static', filename='img/logo.png') }}" alt=""><div><div class="fw-bold">Permisos del personal</div><div class="small text-muted">Anclajes y Pernos</div></div>
+        {% if t %}<a href="{{ url_for('rh_portal_salir') }}" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-box-arrow-right"></i> Salir</a>{% endif %}</div>
+
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="alert {{ 'alert-danger' if cat == 'error' else 'alert-success' }} fw-bold">{{ msg }}</div>
+    {% endfor %}
+
+    {% if modo == 'entrar' %}
+    <form method="POST" action="{{ url_for('rh_portal_entrar') }}" class="tarjeta" autocomplete="off">
+        <h5 class="fw-bold mb-3"><i class="bi bi-person-badge"></i> Ingresa</h5>
+        <label class="form-label fw-bold">Tu código del marcador o tu DNI</label>
+        <input name="codigo" class="form-control grande mb-3" inputmode="numeric" maxlength="15" required autofocus placeholder="Ej. 133">
+        <label class="form-label fw-bold">Tu PIN (4 números)</label>
+        <input name="pin" type="password" class="form-control grande mb-3" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="••••">
+        <button class="btn btn-primary w-100 btn-gr">Entrar</button>
+        <div class="ayuda mt-3">Es el mismo PIN de la tableta de almacén. Si no lo tienes o lo olvidaste, pídelo a Contabilidad / RRHH.</div>
+    </form>
+
+    {% elif modo == 'inicio' %}
+    <div class="tarjeta">
+        <div class="small text-muted">Hola,</div>
+        <div class="fs-5 fw-bold">{{ t.nombre }}</div>
+        <div class="small text-muted">{{ ('Código ' ~ t.codigo_marcador ~ ' · ') if t.codigo_marcador }}{{ area.nombre if area else 'Sin área' }} · {{ turno.nombre }}</div>
+        <a href="{{ url_for('rh_portal', nuevo=1) }}" class="btn btn-success w-100 btn-gr mt-3"><i class="bi bi-plus-circle"></i> Pedir un permiso</a>
+    </div>
+    <div class="tarjeta">
+        <div class="fw-bold mb-1">Mis permisos</div>
+        {% for p in permisos %}{% set e = ESTADOS_PERMISO[p.estado] %}
+        <div class="per">
+            <div class="d-flex justify-content-between gap-2"><b>{{ tipos.get(p.tipo, {}).get('nombre', p.tipo) }}</b><span class="est" style="background: {{ e.color }};">{{ e.nombre }}</span></div>
+            <div class="small">{% if p.modalidad == 'HORAS' %}{{ p.fecha_desde.strftime('%d/%m/%Y') }} de {{ p.hora_desde }} a {{ p.hora_hasta }}{% elif p.fecha_desde == p.fecha_hasta %}{{ p.fecha_desde.strftime('%d/%m/%Y') }}{% else %}Del {{ p.fecha_desde.strftime('%d/%m/%Y') }} al {{ p.fecha_hasta.strftime('%d/%m/%Y') }}{% endif %}
+                · <span class="text-muted">{{ p.numero }}</span></div>
+            {% if p.estado == 'APROBADO' and p.tratamiento in TRATAMIENTOS_RH %}<div class="small fw-bold" style="color: {{ TRATAMIENTOS_RH[p.tratamiento].color }};">{{ TRATAMIENTOS_RH[p.tratamiento].largo }}</div>{% endif %}
+            {% if p.estado == 'RECHAZADO' %}<div class="small text-danger">Motivo: {{ p.rrhh_comentario or p.jefe_comentario or '-' }}</div>{% endif %}
+            {% for d in p.docs %}<a class="small me-2" href="{{ url_for('rh_portal_doc', doc_id=d.id) }}" target="_blank"><i class="bi bi-paperclip"></i> {{ d.nombre }}</a>{% endfor %}
+            {% if p.estado == 'PENDIENTE_JEFE' %}
+            <form method="POST" action="{{ url_for('rh_portal_anular', permiso_id=p.id) }}" onsubmit="return confirm('¿Anular este permiso?');" class="mt-1">
+                <button class="btn btn-sm btn-link text-danger p-0">Anular</button></form>
+            {% endif %}
+        </div>
+        {% else %}<div class="text-muted small">Todavía no tienes permisos registrados.</div>{% endfor %}
+    </div>
+
+    {% elif modo == 'nuevo' %}
+    <form method="POST" action="{{ url_for('rh_portal_solicitar') }}" enctype="multipart/form-data" class="tarjeta" id="fP">
+        <div class="d-flex align-items-center mb-2"><a href="{{ url_for('rh_portal') }}" class="btn btn-sm btn-light me-2"><i class="bi bi-arrow-left"></i></a><h5 class="fw-bold mb-0">Pedir un permiso</h5></div>
+        <div class="small text-muted mb-3">{{ t.nombre }} · {{ turno.nombre }}</div>
+        <label class="form-label fw-bold">¿Qué necesitas?</label>
+        <div class="tipos mb-2">
+            {% for k, ti in tipos.items() %}
+            <label><input type="radio" name="tipo" value="{{ k }}" required {{ 'checked' if form.get('tipo') == k }} data-mod="{{ ti.modalidad }}" data-lugar="{{ 1 if ti.get('lugar') else 0 }}" data-ayuda="{{ ti.ayuda }}" data-sus="{{ ti.sustento or '' }}">
+                <i class="bi {{ ti.icono }}"></i><span>{{ ti.nombre }}</span></label>
+            {% endfor %}
+        </div>
+        <div class="ayuda mb-3" id="ayuda"></div>
+        <div id="bMod" class="mb-3" style="display:none;">
+            <input type="hidden" name="modalidad" id="modalidad" value="{{ form.get('modalidad', 'DIAS') }}">
+            <div class="btn-group w-100"><button type="button" class="btn btn-outline-primary fw-bold" data-m="DIAS">Día(s) completo(s)</button><button type="button" class="btn btn-outline-primary fw-bold" data-m="HORAS">Unas horas</button></div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label fw-bold small" id="lDesde">Desde</label><input type="date" name="fecha_desde" id="fDesde" class="form-control grande" required value="{{ form.get('fecha_desde', hoy.isoformat()) }}"></div>
+            <div class="col-6 sDias"><label class="form-label fw-bold small">Hasta</label><input type="date" name="fecha_hasta" id="fHasta" class="form-control grande" value="{{ form.get('fecha_hasta', '') }}"></div>
+            <div class="col-6 sHoras" style="display:none;"><label class="form-label fw-bold small">De</label><input type="time" name="hora_desde" class="form-control grande" value="{{ form.get('hora_desde', '') }}"></div>
+            <div class="col-6 sHoras" style="display:none;"><label class="form-label fw-bold small">Hasta</label><input type="time" name="hora_hasta" class="form-control grande" value="{{ form.get('hora_hasta', '') }}"></div>
+        </div>
+        <div id="bLugar" class="mb-3" style="display:none;"><label class="form-label fw-bold">¿Dónde? (cliente, obra o dirección)</label><input name="lugar" class="form-control grande" maxlength="200" value="{{ form.get('lugar', '') }}"></div>
+        <label class="form-label fw-bold">Motivo</label>
+        <textarea name="motivo" class="form-control mb-3" rows="3" required minlength="5" maxlength="1000" placeholder="Cuéntanos brevemente por qué">{{ form.get('motivo', '') }}</textarea>
+        <label class="form-label fw-bold">Foto o PDF de sustento <span class="ayuda" id="sus">(opcional)</span></label>
+        <input type="file" name="documentos" class="form-control mb-1" accept=".pdf,image/*" multiple>
+        <div class="ayuda mb-3">Certificado médico, constancia, citación… Puedes tomarle una foto. Máximo 5 MB.</div>
+        <button class="btn btn-primary w-100 btn-gr" id="bEnv"><i class="bi bi-send"></i> Enviar solicitud</button>
+        <div class="ayuda mt-2">Puedes pedir permisos de hasta {{ atras }} días atrás (si ya pasó).</div>
+    </form>
+    {% endif %}
+    <div class="text-center ayuda">Por tu seguridad, esta página se cierra sola a los {{ minutos }} minutos sin uso.</div>
+</div>
+{% if modo == 'nuevo' %}
+<script>
+(function () {
+    const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s), mod = $('#modalidad');
+    function ponerMod(m) {
+        mod.value = m;
+        $$('#bMod [data-m]').forEach(b => b.classList.toggle('active', b.dataset.m === m));
+        $$('.sDias').forEach(e => e.style.display = m === 'DIAS' ? '' : 'none');
+        $$('.sHoras').forEach(e => { e.style.display = m === 'HORAS' ? '' : 'none'; e.querySelector('input').required = m === 'HORAS'; });
+        $('#lDesde').textContent = m === 'DIAS' ? 'Desde' : 'Fecha';
+    }
+    function tipo() {
+        const t = document.querySelector('input[name=tipo]:checked'); if (!t) return;
+        const m = t.dataset.mod;
+        $('#bMod').style.display = m === 'AMBAS' ? '' : 'none';
+        ponerMod(m === 'AMBAS' ? (mod.value || 'DIAS') : m);
+        $('#bLugar').style.display = t.dataset.lugar === '1' ? '' : 'none';
+        $('#ayuda').textContent = t.dataset.ayuda;
+        $('#sus').textContent = t.dataset.sus === 'OBLIGATORIO' ? '(obligatorio: adjúntalo o entrégalo a Contabilidad)' : (t.dataset.sus === 'RECOMENDADO' ? '(recomendado)' : '(opcional)');
+    }
+    $$('input[name=tipo]').forEach(r => r.addEventListener('change', tipo));
+    $$('#bMod [data-m]').forEach(b => b.addEventListener('click', () => ponerMod(b.dataset.m)));
+    $('#fDesde').addEventListener('change', () => { if (!$('#fHasta').value || $('#fHasta').value < $('#fDesde').value) $('#fHasta').value = $('#fDesde').value; });
+    $('#fP').addEventListener('submit', () => { $('#bEnv').disabled = true; $('#bEnv').textContent = 'Enviando…'; });
+    tipo();
+})();
+</script>
+{% endif %}
+</body>
+</html>

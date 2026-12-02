@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Nuevo permiso{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_permiso_nuevo). El jefe lo registra a nombre de su gente (queda aprobado por él);
+    el trabajador con usuario lo pide para sí (pasa por su jefe); Contabilidad / RRHH lo registra para cualquiera. -#}
+<style>
+    .rh-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+    .rh-tipos label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; background: #fff; }
+    .rh-tipos label:hover { border-color: #93c5fd; }
+    .rh-tipos input { display: none; }
+    .rh-tipos input:checked + .rh-ti { color: #0B3D91; }
+    .rh-tipos label:has(input:checked) { border-color: #0B3D91; background: #eff6ff; box-shadow: 0 0 0 2px #bfdbfe; }
+    .rh-ti i { font-size: 1.2rem; }
+    .rh-ti b { display: block; font-size: .86rem; line-height: 1.2; }
+    .rh-ti small { color: #64748b; font-size: .72rem; }
+    .rh-prev { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 8px 12px; font-size: .86rem; }
+    .rh-mod .btn { font-weight: 700; }
+</style>
+{% if not opciones %}
+<div class="alert alert-warning border"><i class="bi bi-person-exclamation"></i> Tu usuario todavía <b>no está vinculado a un trabajador</b> ni eres
+    <b>jefe de un área</b>. Pide a Contabilidad / RRHH que te vincule (Personal → Trabajadores → "Usuario del sistema") o que te ponga como jefe
+    (Personal → Áreas y jefes). Los trabajadores sin usuario piden su permiso en el <a href="{{ url_for('rh_portal') }}" target="_blank">Portal del trabajador</a>.</div>
+{% else %}
+<form method="POST" enctype="multipart/form-data" id="fPer" class="card border-0 shadow-sm">
+<div class="card-body">
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label fw-bold small">Trabajador</label>
+            {% set sel = (form.get('trabajador_id')|int if form.get('trabajador_id') else (propio.id if propio else 0)) %}
+            <select name="trabajador_id" id="selT" class="form-select filtro-s2" required>
+                {% if opciones|length > 1 %}<option value="">— Elige —</option>{% endif %}
+                {% for t in opciones %}<option value="{{ t.id }}" {{ 'selected' if t.id == sel }}>{{ (t.codigo_marcador ~ ' · ') if t.codigo_marcador }}{{ t.nombre }}{{ ' (yo)' if propio and t.id == propio.id }}{{ (' · ' ~ areas[t.rh_area_id].nombre) if t.rh_area_id in areas }}</option>{% endfor %}
+            </select>
+            <div class="small text-muted mt-1" id="tInfo"></div>
+        </div>
+        <div class="col-md-6">
+            <div class="alert alert-light border small mb-0 py-2">
+                <b>¿Quién lo aprueba?</b> Si es tu propio permiso, tu <b>jefe de área</b> (o su suplente) y luego Contabilidad. Si lo registras para alguien de tu área
+                como jefe, queda <b>aprobado por ti</b> y pasa directo a Contabilidad, que decide si se descuenta.
+                Descanso médico, maternidad y paternidad van directo a Contabilidad (con su documento).
+            </div>
+        </div>
+        <div class="col-12">
+            <label class="form-label fw-bold small">Tipo de permiso</label>
+            <div class="rh-tipos">
+                {% for k, ti in TIPOS_PERMISO.items() %}
+                <label><input type="radio" name="tipo" value="{{ k }}" {{ 'checked' if form.get('tipo') == k }} data-mod="{{ ti.modalidad }}" data-lugar="{{ 1 if ti.get('lugar') else 0 }}" data-sus="{{ ti.sustento or '' }}" data-ayuda="{{ ti.ayuda }}" required>
+                    <span class="rh-ti"><i class="bi {{ ti.icono }}"></i></span><span class="rh-ti"><b>{{ ti.nombre }}</b><small>{{ ti.ayuda }}</small></span></label>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="col-12 rh-mod" id="bMod" style="display:none;">
+            <label class="form-label fw-bold small d-block">¿Es por días completos o por unas horas?</label>
+            <input type="hidden" name="modalidad" id="modalidad" value="{{ form.get('modalidad', 'DIAS') }}">
+            <div class="btn-group">
+                <button type="button" class="btn btn-outline-primary" data-m="DIAS"><i class="bi bi-calendar-week"></i> Día(s) completo(s)</button>
+                <button type="button" class="btn btn-outline-primary" data-m="HORAS"><i class="bi bi-clock"></i> Por horas</button>
+            </div>
+        </div>
+        <div class="col-6 col-md-3"><label class="form-label fw-bold small" id="lDesde">Desde</label>
+            <input type="date" name="fecha_desde" id="fDesde" class="form-control" value="{{ form.get('fecha_desde', hoy.isoformat()) }}" required></div>
+        <div class="col-6 col-md-3 sDias"><label class="form-label fw-bold small">Hasta</label>
+            <input type="date" name="fecha_hasta" id="fHasta" class="form-control" value="{{ form.get('fecha_hasta', '') }}"></div>
+        <div class="col-6 col-md-3 sHoras" style="display:none;"><label class="form-label fw-bold small">De (hora)</label>
+            <input type="time" name="hora_desde" id="hDesde" class="form-control" value="{{ form.get('hora_desde', '') }}"></div>
+        <div class="col-6 col-md-3 sHoras" style="display:none;"><label class="form-label fw-bold small">Hasta (hora)</label>
+            <input type="time" name="hora_hasta" id="hHasta" class="form-control" value="{{ form.get('hora_hasta', '') }}"></div>
+        <div class="col-12"><div class="rh-prev" id="prev"><i class="bi bi-calculator"></i> Elige el trabajador, el tipo y las fechas para ver cuánto de su jornada toca.</div></div>
+        <div class="col-12" id="bLugar" style="display:none;"><label class="form-label fw-bold small">¿Dónde? (cliente, obra o dirección)</label>
+            <input name="lugar" class="form-control" maxlength="200" value="{{ form.get('lugar', '') }}" placeholder="Ej. Obra Los Olivos · entrega a cliente Ferreyros"></div>
+        <div class="col-12"><label class="form-label fw-bold small">Motivo</label>
+            <textarea name="motivo" class="form-control" rows="2" maxlength="1000" required minlength="5" placeholder="Explica brevemente el motivo">{{ form.get('motivo', '') }}</textarea></div>
+        <div class="col-md-6"><label class="form-label fw-bold small">Documento de sustento <span class="text-muted fw-normal" id="susTxt">(opcional)</span></label>
+            <input type="file" name="documentos" class="form-control" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*">
+            <div class="form-text">PDF o foto (certificado médico, constancia, citación…). Máximo 5 MB en total. También se puede adjuntar después.</div></div>
+        {% if es_rrhh %}
+        <div class="col-md-6 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="jefe_ok" value="1" id="jOk" {{ 'checked' if form.get('jefe_ok') == '1' }}>
+            <label class="form-check-label small" for="jOk">El jefe ya lo autorizó (no esperar su aprobación en el sistema)</label></div></div>
+        {% endif %}
+    </div>
+</div>
+<div class="card-footer bg-white d-flex justify-content-end gap-2">
+    <a href="{{ url_for('rh_permisos') }}" class="btn btn-light">Cancelar</a>
+    <button class="btn btn-primary fw-bold" id="bGuardar"><i class="bi bi-send"></i> Registrar permiso</button>
+</div>
+</form>
+<script>
+(function () {
+    const URL_CALC = {{ url_for('rh_permiso_calcular')|tojson }};
+    const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+    const mod = $('#modalidad');
+    function tipoSel() { return document.querySelector('input[name=tipo]:checked'); }
+    function ponerMod(m) {
+        mod.value = m;
+        $$('#bMod [data-m]').forEach(b => b.classList.toggle('active', b.dataset.m === m));
+        $$('.sDias').forEach(e => e.style.display = m === 'DIAS' ? '' : 'none');
+        $$('.sHoras').forEach(e => e.style.display = m === 'HORAS' ? '' : 'none');
+        $('#lDesde').textContent = m === 'DIAS' ? 'Desde' : 'Fecha';
+        $('#hDesde').required = $('#hHasta').required = (m === 'HORAS');
+        calcular();
+    }
+    function alCambiarTipo() {
+        const t = tipoSel(); if (!t) return;
+        const m = t.dataset.mod;
+        $('#bMod').style.display = m === 'AMBAS' ? '' : 'none';
+        ponerMod(m === 'AMBAS' ? (mod.value || 'DIAS') : m);
+        $('#bLugar').style.display = t.dataset.lugar === '1' ? '' : 'none';
+        $('#susTxt').textContent = t.dataset.sus === 'OBLIGATORIO' ? '(obligatorio para validar)' : (t.dataset.sus === 'RECOMENDADO' ? '(recomendado)' : '(opcional)');
+        $('#susTxt').className = t.dataset.sus === 'OBLIGATORIO' ? 'text-danger fw-bold' : 'text-muted fw-normal';
+    }
+    let tmr;
+    function calcular() {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => {
+            const tid = $('#selT').value, d = $('#fDesde').value;
+            if (!tid || !d) return;
+            const p = new URLSearchParams({ trabajador_id: tid, desde: d, hasta: $('#fHasta').value || d, modalidad: mod.value,
+                                            hd: $('#hDesde').value, hh: $('#hHasta').value });
+            fetch(URL_CALC + '?' + p).then(r => r.json()).then(j => {
+                $('#tInfo').innerHTML = j.turno ? ('Turno: <b>' + j.turno + '</b>' + (j.sin_turno ? ' <span class="text-warning">(aún sin turno asignado: se calcula con 9 h L–V y 3 h el sábado)</span>' : '')) : '';
+                if (j.txt) $('#prev').innerHTML = '<i class="bi bi-calculator"></i> ' + j.txt;
+            }).catch(() => {});
+        }, 250);
+    }
+    $$('input[name=tipo]').forEach(r => r.addEventListener('change', alCambiarTipo));
+    $$('#bMod [data-m]').forEach(b => b.addEventListener('click', () => ponerMod(b.dataset.m)));
+    ['#fDesde', '#fHasta', '#hDesde', '#hHasta'].forEach(s => $(s).addEventListener('change', calcular));
+    $('#fDesde').addEventListener('change', () => { if (!$('#fHasta').value || $('#fHasta').value < $('#fDesde').value) $('#fHasta').value = $('#fDesde').value; calcular(); });
+    $('#selT').addEventListener('change', calcular);
+    if (window.jQuery && jQuery.fn.select2) jQuery('#selT').on('select2:select', calcular);
+    $('#fPer').addEventListener('submit', () => { $('#bGuardar').disabled = true; $('#bGuardar').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando…'; });
+    alCambiarTipo(); calcular();
+})();
+</script>
+{% endif %}
+{% endblock %}

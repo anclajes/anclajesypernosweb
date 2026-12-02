@@ -1,0 +1,35 @@
+{#- v40 · Barra común de PERSONAL (modulos/personal/base.py). Espera: seccion -#}
+{% set rm = rh_menu() if rh_menu is defined else None %}
+<style>
+    .rh-nav { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: thin; }
+    .rh-nav a { white-space: nowrap; font-size: .82rem; font-weight: 600; color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0;
+                border-radius: 8px; padding: 6px 11px; text-decoration: none; }
+    .rh-nav a:hover { background: #e2e8f0; color: #0f172a; }
+    .rh-nav a.activa { background: var(--theme-primary, #0F172A); border-color: var(--theme-primary, #0F172A); color: #fff; }
+    .rh-nav a.accion { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .rh-nav a.accion.activa { color: #fff; background: #047857; border-color: #047857; }
+    .rh-nav .cnt { background: #d97706; color: #fff; border-radius: 10px; font-size: .66rem; padding: 0 6px; font-weight: 800; }
+    .rh-nav .cnt.azul { background: #0369a1; }
+    .rh-est { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 800; border-radius: 999px; padding: 2px 9px; color: #fff; white-space: nowrap; }
+    .rh-trat { display: inline-block; font-size: .72rem; font-weight: 800; border-radius: 6px; padding: 1px 7px; border: 1px solid currentColor; white-space: nowrap; background: #fff; }
+    .rh-tipo { font-weight: 700; color: #0f172a; }
+    .rh-cod { font-variant-numeric: tabular-nums; font-weight: 800; color: #0B3D91; }
+    .num { font-variant-numeric: tabular-nums; }
+    .rh-dato { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 700; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h4 class="fw-bold mb-0"><i class="bi bi-people"></i> Personal y permisos</h4>
+    <span class="text-muted small">Solicitudes de permiso · aprobación del jefe · validación de Contabilidad</span>
+</div>
+<nav class="rh-nav">
+    {% if rm and rm.nuevo %}<a href="{{ url_for('rh_permiso_nuevo') }}" class="accion {{ 'activa' if seccion == 'nuevo' }}"><i class="bi bi-plus-circle"></i> Nuevo permiso</a>{% endif %}
+    <a href="{{ url_for('rh_permisos') }}" class="{{ 'activa' if seccion == 'permisos' }}"><i class="bi bi-ticket-perforated"></i> Permisos
+        {% if rm and rm.aprobar %}<span class="cnt" title="Por aprobar">{{ rm.aprobar }}</span>{% endif %}
+        {% if rm and rm.validar %}<span class="cnt azul" title="Por validar">{{ rm.validar }}</span>{% endif %}</a>
+    {% if rm and rm.rrhh %}
+    <a href="{{ url_for('rh_contabilidad') }}" class="{{ 'activa' if seccion == 'contabilidad' }}"><i class="bi bi-calculator"></i> Contabilidad del mes</a>
+    <a href="{{ url_for('rh_trabajadores') }}" class="{{ 'activa' if seccion == 'trabajadores' }}"><i class="bi bi-person-vcard"></i> Trabajadores</a>
+    <a href="{{ url_for('rh_areas') }}" class="{{ 'activa' if seccion == 'areas' }}"><i class="bi bi-diagram-3"></i> Áreas, jefes y portal</a>
+    {% endif %}
+    <a href="{{ url_for('rh_portal') }}" target="_blank" title="Página donde el trabajador pide su permiso con su código y PIN (sin usuario del sistema)"><i class="bi bi-phone"></i> Portal del trabajador <i class="bi bi-box-arrow-up-right small"></i></a>
+</nav>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Cargar trabajadores del marcador{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_trabajadores_cargar): los 44 del marcador (código, área y turno). Primero se revisa, luego se carga. -#}
+<div class="alert alert-info border small"><i class="bi bi-info-circle"></i> Estos son los <b>44 trabajadores del marcador</b> (código 101 al 144, área y turno, según la
+    configuración de ZKBio Time del 02/12/2026). Si alguno <b>ya existe</b> (por ejemplo, lo creó Almacén para la tableta), se <b>vincula</b> con él para no repetirlo:
+    solo se le pone el código, y el área y el turno si no los tenía. Revisa la columna "Qué hacer" antes de cargar.</div>
+<form method="POST" class="card border-0 shadow-sm">
+<div class="table-responsive"><table class="table table-sm table-hover mb-0" style="font-size: .84rem;">
+    <thead class="table-light"><tr><th class="ps-3">Cód.</th><th>Nombre (marcador)</th><th>Área</th><th>Turno</th><th class="pe-3" style="min-width: 300px;">Qué hacer</th></tr></thead>
+    <tbody>
+    {% for f in filas %}
+    <tr><td class="ps-3 rh-cod">{{ f.cod }}</td><td class="fw-bold">{{ f.nombre }}</td><td>{{ f.area }}</td><td class="small">{{ turnos[f.turno].nombre }}</td>
+        <td class="pe-3">
+            {% if f.t and f.t.codigo_marcador == f.cod %}<span class="badge bg-success">Ya cargado</span> <span class="small">{{ f.t.nombre }}</span><input type="hidden" name="c_{{ f.cod }}" value="no">
+            {% else %}
+            <select name="c_{{ f.cod }}" class="form-select form-select-sm {{ 'border-warning' if f.t }}">
+                <option value="nuevo" {{ 'selected' if not f.t }}>➕ Crear nuevo</option>
+                {% if f.t %}<option value="{{ f.t.id }}" selected>🔗 Vincular con: {{ f.t.nombre }} ({{ f.como }})</option>{% endif %}
+                <optgroup label="Vincular con otro que ya existe">
+                {% for x in existentes %}{% if not x.codigo_marcador and (not f.t or x.id != f.t.id) %}<option value="{{ x.id }}">{{ x.nombre }}{{ ' · ' ~ x.codigo if x.codigo }}</option>{% endif %}{% endfor %}
+                </optgroup>
+                <option value="no">No cargar</option>
+            </select>
+            {% endif %}
+        </td></tr>
+    {% endfor %}
+    </tbody>
+</table></div>
+<div class="card-footer bg-white d-flex justify-content-end gap-2">
+    <a href="{{ url_for('rh_trabajadores') }}" class="btn btn-light">Cancelar</a>
+    <button class="btn btn-primary fw-bold"><i class="bi bi-cloud-download"></i> Cargar</button>
+</div>
+</form>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Personal{% endblock %}
+{% block subtitle %}Trabajadores{% endblock %}
+{% block content %}
+{% include '_rh_nav.html' %}
+{#- v40 · modulos/personal/base.py (rh_trabajadores): la LISTA ÚNICA de trabajadores (la misma tabla de Insumos y de la tableta). -#}
+<style>
+    .rh-tt td { font-size: .82rem; vertical-align: middle; }
+    .rh-tt tr.inactivo td { opacity: .5; }
+    .rh-falta { color: #b45309; font-size: .72rem; font-weight: 700; }
+    .rh-sec { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: #0B3D91; font-weight: 800; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; margin: 8px 0 4px; }
+</style>
+<div class="alert alert-light border small py-2"><i class="bi bi-link-45deg"></i> <b>Una sola lista para todo el sistema.</b> Quien se crea aquí aparece también en
+    Insumos internos y en la tableta de almacén, y al revés. El <b>PIN</b> es el mismo para el portal de permisos y para la tableta
+    (si no tiene uno propio, son los 4 primeros números de su DNI).</div>
+<div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <input id="bus" class="form-control form-control-sm" placeholder="Buscar nombre, código o DNI" style="width: 240px;">
+    <select id="fArea" class="form-select form-select-sm" style="width:auto;"><option value="">Todas las áreas</option>
+        {% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}<option value="0">Sin área</option></select>
+    <div class="form-check form-switch small"><input class="form-check-input" type="checkbox" id="vInact"><label class="form-check-label" for="vInact">Ver inactivos</label></div>
+    <span class="text-muted small" id="cuenta"></span>
+    <a href="{{ url_for('rh_trabajadores_cargar') }}" class="btn btn-sm btn-outline-primary fw-bold ms-auto"><i class="bi bi-cloud-download"></i> Cargar los 44 del marcador</a>
+    <button class="btn btn-sm btn-primary fw-bold" onclick="editar(null)"><i class="bi bi-person-plus"></i> Nuevo trabajador</button>
+</div>
+<div class="card border-0 shadow-sm"><div class="table-responsive">
+<table class="table table-hover table-sm mb-0 rh-tt">
+    <thead class="table-light"><tr><th class="ps-3">Cód.</th><th>Trabajador</th><th>DNI</th><th>Área · turno</th><th>Ingreso</th><th>Usuario del sistema</th><th>PIN</th><th>Insumos</th><th class="pe-3"></th></tr></thead>
+    <tbody>
+    {% for t in trabajadores %}{% set a = areas_por_id.get(t.rh_area_id) %}{% set u = usuarios_por_id.get(t.user_id) %}{% set pt = pin_tipo(t) %}
+    <tr class="{{ '' if t.activo else 'inactivo' }}" data-area="{{ t.rh_area_id or 0 }}" data-activo="{{ 1 if t.activo else 0 }}" data-txt="{{ (t.nombre ~ ' ' ~ (t.codigo_marcador or '') ~ ' ' ~ (t.dni or '') ~ ' ' ~ (t.codigo or ''))|lower }}">
+        <td class="ps-3 rh-cod">{{ t.codigo_marcador or '' }}{% if not t.codigo_marcador %}<span class="rh-falta">falta</span>{% endif %}</td>
+        <td><b>{{ t.nombre }}</b>{% if t.cargo %}<div class="text-muted small">{{ t.cargo }}</div>{% endif %}{% if not t.activo %}<span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
+        <td class="num">{{ t.dni or '' }}{% if not t.dni %}<span class="rh-falta">falta</span>{% endif %}</td>
+        <td>{{ a.nombre if a else '' }}{% if not a %}<span class="rh-falta">sin área</span>{% endif %}
+            <div class="text-muted small">{{ turnos[t.turno].nombre if t.turno in turnos else '' }}{% if t.turno not in turnos %}<span class="rh-falta">sin turno</span>{% endif %}</div></td>
+        <td class="num">{{ t.fecha_ingreso.strftime('%d/%m/%Y') if t.fecha_ingreso else '' }}{% if not t.fecha_ingreso %}<span class="rh-falta">falta</span>{% endif %}</td>
+        <td class="small">{{ u.nombre_completo if u else '—' }}</td>
+        <td>{% if pt == 'PROPIO' %}<span class="badge bg-success">Propio</span>{% elif pt == 'DNI' %}<span class="badge bg-light text-dark border">De su DNI</span>{% else %}<span class="badge bg-warning text-dark">Sin PIN</span>{% endif %}</td>
+        <td class="small text-muted">{{ t.area.nombre if t.area else '' }}{{ ' · autoriza salidas' if t.es_jefe }}</td>
+        <td class="pe-3 text-nowrap"><button class="btn btn-sm btn-outline-primary" onclick='editar({{ {"id": t.id, "nombre": t.nombre, "codigo_marcador": t.codigo_marcador or "", "dni": t.dni or "", "cargo": t.cargo or "", "celular": t.celular or "", "fecha_ingreso": t.fecha_ingreso.isoformat() if t.fecha_ingreso else "", "rh_area_id": t.rh_area_id or "", "turno": t.turno or "", "user_id": t.user_id or "", "area_id": t.area_id or "", "empresa": t.empresa or "AMBAS", "es_jefe": t.es_jefe, "pin": pt or ""}|tojson }})'><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-sm btn-link text-muted" onclick="toggle({{ t.id }})" title="{{ 'Desactivar (ya no aparece en ningún lado)' if t.activo else 'Activar' }}"><i class="bi {{ 'bi-person-dash' if t.activo else 'bi-person-check' }}"></i></button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table></div></div>
+
+<div class="modal fade" id="mT" tabindex="-1"><div class="modal-dialog modal-lg"><form class="modal-content" id="fT">
+    <div class="modal-header"><h5 class="modal-title fw-bold" id="mTit">Trabajador</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><input type="hidden" name="id">
+        <div class="rh-sec">Datos personales</div>
+        <div class="row g-2">
+            <div class="col-md-8"><label class="form-label small fw-bold">Nombre completo</label><input name="nombre" class="form-control" required maxlength="150"></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">DNI</label><input name="dni" class="form-control" maxlength="15" inputmode="numeric"></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">Cargo</label><input name="cargo" class="form-control" maxlength="100"></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">Celular</label><input name="celular" class="form-control" maxlength="20" inputmode="tel"></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">Fecha de ingreso</label><input type="date" name="fecha_ingreso" class="form-control"></div>
+        </div>
+        <div class="rh-sec mt-3">Asistencia y permisos</div>
+        <div class="row g-2">
+            <div class="col-md-3"><label class="form-label small fw-bold">Código del marcador</label><input name="codigo_marcador" class="form-control" maxlength="10" inputmode="numeric" placeholder="Ej. 101">
+                <div class="form-text">El mismo de ZKBio Time.</div></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">Área (planilla)</label><select name="rh_area_id" class="form-select"><option value="">—</option>
+                {% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select><div class="form-text">Su jefe aprueba sus permisos.</div></div>
+            <div class="col-md-5"><label class="form-label small fw-bold">Turno</label><select name="turno" class="form-select"><option value="">—</option>
+                {% for k, tu in turnos.items() %}<option value="{{ k }}">{{ tu.nombre }}</option>{% endfor %}</select></div>
+            <div class="col-md-7"><label class="form-label small fw-bold">Usuario del sistema (opcional)</label><select name="user_id" class="form-select"><option value="">— No tiene —</option>
+                {% for u in usuarios %}<option value="{{ u.id }}">{{ u.nombre_completo }} ({{ u.username }})</option>{% endfor %}</select>
+                <div class="form-text">Si tiene usuario, pide sus permisos desde su sesión.</div></div>
+            <div class="col-md-5"><label class="form-label small fw-bold">PIN (portal y tableta) <span class="text-muted fw-normal" id="pinAct"></span></label>
+                <input name="pin" class="form-control" maxlength="4" inputmode="numeric" pattern="\d{4}" placeholder="4 números (vacío = no cambiar)" autocomplete="off">
+                <div class="form-check small mt-1"><input class="form-check-input" type="checkbox" name="pin_quitar" value="1" id="pinQ"><label class="form-check-label" for="pinQ">Volver al PIN de su DNI</label></div></div>
+        </div>
+        <div class="rh-sec mt-3">Insumos internos</div>
+        <div class="row g-2">
+            <div class="col-md-5"><label class="form-label small fw-bold">Área de gasto (insumos)</label><select name="area_id" class="form-select"><option value="">—</option>
+                {% for a in areas_gasto %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select></div>
+            <div class="col-md-4"><label class="form-label small fw-bold">Empresa</label><select name="empresa" class="form-select">
+                <option value="AMBAS">Ambas</option><option value="ANCLAJES">Anclajes</option><option value="IMPORTBOLTS">Import Bolts</option></select></div>
+            <div class="col-md-3 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="es_jefe" value="1" id="eJ"><label class="form-check-label small" for="eJ">Autoriza salidas de insumos</label></div></div>
+        </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary fw-bold">Guardar</button></div>
+</form></div></div>
+<script>
+const URL_G = {{ url_for('rh_trabajador_guardar')|tojson }};
+function filtrar() {
+    const q = document.getElementById('bus').value.toLowerCase().trim(), a = document.getElementById('fArea').value, vi = document.getElementById('vInact').checked;
+    let n = 0;
+    document.querySelectorAll('.rh-tt tbody tr').forEach(tr => {
+        const ok = (!q || tr.dataset.txt.includes(q)) && (!a || tr.dataset.area === a) && (vi || tr.dataset.activo === '1');
+        tr.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    document.getElementById('cuenta').textContent = n + ' trabajador(es)';
+}
+['bus', 'fArea', 'vInact'].forEach(id => document.getElementById(id).addEventListener('input', filtrar));
+filtrar();
+const modal = new bootstrap.Modal(document.getElementById('mT')), fT = document.getElementById('fT');
+function editar(d) {
+    fT.reset();
+    d = d || {id: '', empresa: 'AMBAS'};
+    document.getElementById('mTit').textContent = d.id ? 'Editar trabajador' : 'Nuevo trabajador';
+    for (const k of ['id', 'nombre', 'codigo_marcador', 'dni', 'cargo', 'celular', 'fecha_ingreso', 'rh_area_id', 'turno', 'user_id', 'area_id', 'empresa'])
+        if (fT.elements[k]) fT.elements[k].value = d[k] == null ? '' : d[k];
+    fT.elements['es_jefe'].checked = !!d.es_jefe;
+    document.getElementById('pinAct').textContent = d.pin === 'PROPIO' ? '· tiene PIN propio' : (d.pin === 'DNI' ? '· usa el de su DNI' : (d.id ? '· sin PIN' : ''));
+    modal.show();
+}
+fT.addEventListener('submit', e => {
+    e.preventDefault();
+    fetch(URL_G, {method: 'POST', body: new FormData(fT)}).then(r => r.json()).then(j => {
+        if (j.status === 'success') location.reload();
+        else Swal.fire({icon: 'error', title: 'No se guardó', text: j.msg || 'Error'});
+    }).catch(() => Swal.fire({icon: 'error', title: 'Sin conexión'}));
+});
+function toggle(id) {
+    const fd = new FormData(); fd.append('id', id); fd.append('accion', 'toggle');
+    fetch(URL_G, {method: 'POST', body: fd}).then(r => r.json()).then(j => { if (j.status === 'success') location.reload(); else Swal.fire({icon: 'error', text: j.msg}); });
+}
+</script>
+{% endblock %}
