@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}{{ 'Cotizaciones de todos los vendedores' if ve_todo else 'Mis cotizaciones' }}{% endblock %}
+{% block content %}
+{#- v41 · modulos/cotizaciones/base.py (cot_lista): cotizaciones del vendedor (Gerencia ve las de todos), por estado. -#}
+<style>
+    .cot-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .cot-tabs a { font-size: .84rem; font-weight: 700; padding: 6px 12px; border-radius: 10px; border: 1px solid #e2e8f0; color: #334155; text-decoration: none; background: #fff; }
+    .cot-tabs a.activa { background: #0B3D91; border-color: #0B3D91; color: #fff; }
+    .cot-tabs .n { background: #e2e8f0; color: #334155; border-radius: 10px; font-size: .7rem; padding: 0 7px; margin-left: 4px; }
+    .cot-tabs a.activa .n { background: #f59e0b; color: #fff; }
+    .cot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .cot-t td { vertical-align: middle; font-size: .86rem; }
+    .cot-num { font-weight: 800; color: #0B3D91; text-decoration: none; white-space: nowrap; }
+    .cot-sub { color: #64748b; font-size: .76rem; }
+    .cot-monto { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cot-resumen .card-body { padding: 10px 14px; }
+    .cot-resumen .v { font-weight: 800; font-variant-numeric: tabular-nums; }
+    @media (max-width: 768px) {
+        .cot-t thead { display: none; }
+        .cot-t tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 10px 12px; }
+        .cot-t td { display: block; border: 0; padding: 2px 0 !important; text-align: left !important; }
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h5 class="mb-0 fw-bold" style="color:#0B3D91"><i class="bi bi-file-earmark-text"></i> {{ 'Cotizaciones' if ve_todo else 'Mis cotizaciones' }}</h5>
+    <a href="{{ url_for('cot_nueva') }}" class="btn btn-warning fw-bold shadow-sm"><i class="bi bi-plus-lg"></i> Nueva cotización</a>
+</div>
+
+<div class="cot-tabs">
+    {% for k, nombre in pestanas %}
+    <a href="{{ url_for('cot_lista', vista=k, q=texto or None, vendedor=vendedor_f or None, desde=desde or None, hasta=hasta or None) }}" class="{{ 'activa' if vista == k }}">
+        {% if k in ESTADOS_COT %}<i class="bi {{ ESTADOS_COT[k].icono }}"></i> {% endif %}{{ nombre }}<span class="n">{{ conteo.get(k, 0) }}</span></a>
+    {% endfor %}
+</div>
+
+<form class="card border-0 shadow-sm mb-3" method="GET">
+    <input type="hidden" name="vista" value="{{ vista }}">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+        <div><label class="small text-muted d-block">Buscar</label>
+            <input name="q" value="{{ texto }}" class="form-control form-control-sm" placeholder="N°, cliente, RUC, contacto, OC" style="width: 240px;"></div>
+        <div><label class="small text-muted d-block">Desde</label><input type="date" name="desde" value="{{ desde }}" class="form-control form-control-sm"></div>
+        <div><label class="small text-muted d-block">Hasta</label><input type="date" name="hasta" value="{{ hasta }}" class="form-control form-control-sm"></div>
+        {% if ve_todo %}
+        <div><label class="small text-muted d-block">Vendedor</label>
+            <select name="vendedor" class="form-select form-select-sm" style="min-width: 200px;">
+                <option value="">Todos</option>
+                {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor_f == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}
+            </select></div>
+        {% endif %}
+        <button class="btn btn-sm btn-primary fw-bold"><i class="bi bi-funnel"></i> Filtrar</button>
+        <a href="{{ url_for('cot_lista', vista=vista) }}" class="btn btn-sm btn-link">Limpiar</a>
+    </div>
+</form>
+
+{% if montos %}
+<div class="row g-2 mb-3 cot-resumen">
+    {% for mon, por_estado in montos.items() %}{% set sim = 'S/' if mon == 'PEN' else '$' %}
+    <div class="col-12 col-md-6"><div class="card border-0 shadow-sm"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+        <span class="badge bg-light text-dark border">{{ 'Soles' if mon == 'PEN' else 'Dólares' }}</span>
+        {% for k in ['BORRADOR', 'ENVIADA', 'APROBADA', 'VENTA', 'PERDIDA'] %}{% if por_estado.get(k) %}
+        <div><div class="cot-sub">{{ ESTADOS_COT[k].nombre }}</div><div class="v" style="color: {{ ESTADOS_COT[k].color }}">{{ sim }} {{ '{:,.2f}'.format(por_estado[k]) }}</div></div>
+        {% endif %}{% endfor %}
+    </div></div></div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if not cotizaciones %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5">
+    <i class="bi bi-inbox fs-1"></i>
+    <div class="mt-2">No hay cotizaciones aquí.</div>
+    <a href="{{ url_for('cot_nueva') }}" class="btn btn-sm btn-warning fw-bold mt-3"><i class="bi bi-plus-lg"></i> Crear una</a>
+</div></div>
+{% else %}
+<div class="card border-0 shadow-sm"><div class="table-responsive" style="overflow: visible;">
+<table class="table table-hover mb-0 cot-t">
+    <thead class="table-light"><tr>
+        <th class="ps-3">N° / Fecha</th><th>Cliente</th>{% if ve_todo %}<th>Vendedor</th>{% endif %}
+        <th class="text-end">Total</th><th>Estado</th><th>OC cliente</th><th class="pe-3 text-end"></th>
+    </tr></thead>
+    <tbody>
+    {% for c in cotizaciones %}{% set e = ESTADOS_COT[c.estado] %}{% set mia = c.vendedor_id == session.get('user_id') %}
+    <tr>
+        <td class="ps-3">
+            <a class="cot-num" href="{{ url_for('cot_detalle', cot_id=c.id) }}">{{ c.numero_visual }}</a>
+            <div class="cot-sub">{{ c.fecha.strftime('%d/%m/%Y %H:%M') if c.fecha }}</div>
+        </td>
+        <td>
+            <div class="fw-bold">{{ c.cliente.nombre }}</div>
+            <div class="cot-sub">{{ c.cliente.documento }}{% if c.atencion %} · Atte. {{ c.atencion }}{% endif %}</div>
+        </td>
+        {% if ve_todo %}<td class="small">{{ c.vendedor.nombre_completo if c.vendedor }}</td>{% endif %}
+        <td class="text-end"><span class="cot-monto">{{ 'S/' if c.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(c.total or 0) }}</span>
+            <div class="cot-sub">{{ c.items|length }} ítem(s)</div></td>
+        <td>
+            <span class="cot-badge" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
+            {% if c.estado in ['BORRADOR', 'ENVIADA'] and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
+            <div class="cot-sub {{ 'text-danger fw-bold' if dv < 0 else ('text-warning fw-bold' if dv <= 2 else '') }}">
+                {% if dv < 0 %}Vencida hace {{ -dv }} d{% elif dv == 0 %}Vence hoy{% elif dv <= 2 %}Vence en {{ dv }} d{% else %}Vence {{ c.fecha_vence.strftime('%d/%m') }}{% endif %}
+            </div>
+            {% elif c.estado in ['PERDIDA', 'ANULADA'] and c.motivo_categoria %}
+            <div class="cot-sub">{{ c.motivo_categoria }}</div>
+            {% endif %}
+        </td>
+        <td class="small">
+            {% set doc = c.oc_vigente %}
+            {% if doc %}<a href="{{ url_for('cot_doc_ver', doc_id=doc.id) }}" target="_blank" class="text-decoration-none"><i class="bi bi-paperclip"></i> {{ c.orden_compra or 'Ver OC' }}</a>
+            {% elif c.orden_compra %}{{ c.orden_compra }}{% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td class="pe-3 text-end text-nowrap">
+            <div class="btn-group btn-group-sm">
+                <a href="{{ url_for('cot_pdf', cot_id=c.id) }}" class="btn btn-light border text-danger" title="Descargar PDF"><i class="bi bi-file-earmark-pdf-fill"></i></a>
+                {% if mia and c.estado in EDITABLES %}
+                <a href="{{ url_for('cot_editar', cot_id=c.id) }}" class="btn btn-light border text-primary" title="Editar"><i class="bi bi-pencil-square"></i></a>
+                {% endif %}
+                <button type="button" class="btn btn-light border" title="Duplicar" onclick="cotDuplicar({{ c.id }}, '{{ c.numero_visual }}')"><i class="bi bi-copy"></i></button>
+                {% if mia %}
+                <button type="button" class="btn btn-light border fw-bold dropdown-toggle" data-bs-toggle="dropdown" title="Cambiar estado">Estado</button>
+                <ul class="dropdown-menu dropdown-menu-end shadow">{% include '_cot_menu_estado.html' %}</ul>
+                {% endif %}
+            </div>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+
+{% if paginas > 1 %}
+<nav class="mt-3 d-flex justify-content-between align-items-center">
+    <span class="small text-muted">{{ total_filas }} cotizaciones · página {{ pagina }} de {{ paginas }}</span>
+    <ul class="pagination pagination-sm mb-0">
+        {% if pagina > 1 %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_lista', vista=vista, q=texto or None, vendedor=vendedor_f or None, desde=desde or None, hasta=hasta or None, pagina=pagina-1) }}">Anterior</a></li>{% endif %}
+        {% if pagina < paginas %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_lista', vista=vista, q=texto or None, vendedor=vendedor_f or None, desde=desde or None, hasta=hasta or None, pagina=pagina+1) }}">Siguiente</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endif %}
+
+{% include '_cot_acciones.html' %}
+{% endblock %}

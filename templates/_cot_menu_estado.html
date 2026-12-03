@@ -1,0 +1,13 @@
+{#- v41 · Menú "Cambiar estado" de una cotización (c). Lo usan cot_lista.html y cot_detalle.html. -#}
+{% if c.estado == 'ANULADA' %}
+<li><a class="dropdown-item" href="#" onclick="cotCambiarEstado({{ c.id }}, '{{ c.numero_visual }}', 'RESTAURAR', ''); return false;"><i class="bi bi-arrow-counterclockwise text-success"></i> Restaurar</a></li>
+{% else %}
+{% for k in ['BORRADOR', 'ENVIADA', 'APROBADA', 'VENTA', 'PERDIDA'] %}{% if k != c.estado %}{% set e = ESTADOS_COT[k] %}
+<li><a class="dropdown-item" href="#" onclick="cotCambiarEstado({{ c.id }}, '{{ c.numero_visual }}', '{{ k }}', {{ (c.orden_compra or '') | tojson | forceescape }}); return false;"><i class="bi {{ e.icono }}" style="color: {{ e.color }}"></i> {{ e.nombre }}</a></li>
+{% endif %}{% endfor %}
+{% if c.estado == 'APROBADA' %}
+<li><a class="dropdown-item" href="#" onclick="cotSubirOC({{ c.id }}, '{{ c.numero_visual }}', {{ (c.orden_compra or '') | tojson | forceescape }}); return false;"><i class="bi bi-paperclip"></i> Adjuntar / cambiar OC</a></li>
+{% endif %}
+<li><hr class="dropdown-divider"></li>
+<li><a class="dropdown-item text-secondary" href="#" onclick="cotCambiarEstado({{ c.id }}, '{{ c.numero_visual }}', 'ANULADA', ''); return false;"><i class="bi bi-slash-circle"></i> Anular</a></li>
+{% endif %}

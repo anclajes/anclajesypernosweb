@@ -79,6 +79,9 @@ modulos/
     modelos.py           tablas: RhArea (área + jefe + suplente), RhPermiso, RhPermisoEvento, RhPermisoDoc
     base.py              turnos, tipos de permiso, flujo jefe → Contabilidad, portal del trabajador (/permisos), Contabilidad del mes,
                          lista única de trabajadores (insumo_trabajador) y áreas/jefes. Se carga AL FINAL de MODULOS_EN_ARCHIVOS.
+  cotizaciones/        v41 · COTIZACIONES RÁPIDAS por vendedor (ver "## Cotizaciones")
+    modelos.py           tablas: Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja
+    base.py              lista / formulario / guardar / detalle / PDF / estados / OC del cliente / duplicar / notas / contactos
 templates/             plantillas (todas en una carpeta; prefijos: oc_*, insumos_*, notificaciones, _campana...)
                        _en_camino.html: panel, botones por producto y ventana de "En camino" (inventarios de Anclajes,
                        Import Bolts, Insumos y el Inventario General con los dos: `script_varios([ec1, ec2])`)
@@ -659,6 +662,40 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
 - Menú: `_rh_menu.html` (en base.html, para todos los roles salvo tableta/visor/auditor; contadores de "por aprobar" y "por validar") y `_rh_nav.html`.
 - **Siguiente (Fase 2)**: importar las marcaciones de ZKBio Time (Excel o su API) por `codigo_marcador`, cruzarlas con los tickets: asistió /
   tardanza / falta justificada / falta SIN ticket. Fase 3: cierre del mes (descuentos y horas extra 25 %). Fase 4: saldo de vacaciones.
+
+## Cotizaciones (v41, modulos/cotizaciones/)
+
+Reemplaza EN EL MENÚ a "Nueva Cotización" (/nueva_venta) y "Gestión Comercial" (/historial_ventas). El módulo antiguo sigue
+intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió del menú; Gerencia puede entrar por su dirección.
+
+- **Para qué**: que cada vendedor arme rápido SUS cotizaciones y las ordene, SIN revisión de Gerencia y SIN Picking.
+  Pasar a VENTA es solo un estado comercial: **no mueve stock** (las salidas siguen siendo de Almacén en el Kardex).
+- **Quién**: `ROLES_COT` = vendedor, admin, administracion (cada uno arma las suyas). `ROLES_COT_VEN_TODO` = admin: Gerencia ve las de
+  todos (filtro por vendedor) en solo lectura; solo el dueño edita, cambia el estado, adjunta la OC o anota.
+- **Tablas propias** (se crean solas al arrancar, `_asegurar_cot`): `cotizacion`, `cotizacion_item`, `cotizacion_kit_comp`,
+  `cotizacion_evento`, `cotizacion_doc`, `cot_contacto_baja`. Los nombres de columnas son los de Order/OrderDetail (el formulario y el PDF
+  funcionan igual). Cliente (`client`), contactos (`client_contact`) y productos son los de siempre. Los ítems guardan copia de código,
+  descripción y U.M. (el PDF no cambia si luego editan el producto).
+- **Número**: único de la empresa por año, `COT-2026-0001` (`_cot_numerar`, con reintento si dos guardan a la vez). Se pone al guardar
+  la primera vez (borrador). Como nada se borra, no quedan huecos. Si se corrige una que ya no es borrador → `revision` +1 y se muestra
+  `COT-2026-0001-R1` (`numero_visual`); la versión anterior queda en el historial (evento EDITADA con su copia en JSON, "Ver versión anterior").
+  No choca con los números viejos `COT-000NN` (= Order.id).
+- **Estados** (`ESTADOS_COT`): BORRADOR → ENVIADA → APROBADA (el cliente aceptó; N° y archivo de su OC opcionales) → VENTA, o PERDIDA
+  (motivo obligatorio) / ANULADA (motivo obligatorio; **Restaurar** vuelve a `estado_previo`). El vendedor los cambia libremente
+  (`cot_estado`); todo queda en `cotizacion_evento`. Se edita en BORRADOR, ENVIADA y APROBADA (`ESTADOS_COT_EDITABLES`).
+  Motivos (`MOTIVOS_COT`): los mismos grupos que usaba Gestión Comercial.
+- **Nada se borra**: no hay botón de eliminar cotizaciones. La OC del cliente se reemplaza y la anterior queda NO vigente
+  (`cotizacion_doc.vigente`, S3 `cotizaciones/<N°>/`). Los contactos se **desactivan** / reactivan desde el formulario
+  (`cot_contacto_baja`, sin tocar `client_contact`; queda en ClientContactLog como DESACTIVADO / REACTIVADO).
+- **Formulario** `templates/cot_form.html`: COPIA de `nueva_venta.html` (cliente + SUNAT, directorio, contactos, inventario Anclajes /
+  Import Bolts, fabricación, armados, descuentos, moneda y T.C.) que guarda en `/cotizaciones/guardar` (`cotGuardar`; el servidor
+  recalcula todos los montos). Botón "GUARDAR COTIZACIÓN" guarda directo; "Ver resumen antes de guardar" abre el resumen de siempre.
+  Contactos: `/cotizaciones/api/contactos/<ruc>` (activos e inactivos) y `/cotizaciones/api/contacto/<id>/desactivar|reactivar`.
+- **PDF**: la MISMA plantilla `pdf_cotizacion.html` (xhtml2pdf), ruta `cot_pdf` (`?ver=1` para verlo en el navegador).
+- **Pantallas**: `cot_lista.html` (pestañas por estado con contadores, búsqueda, fechas, vendedor para Gerencia, montos por moneda,
+  "Vence en / Vencida" según la validez, menú de estado), `cot_detalle.html` (datos, ítems, OC, historial y notas de seguimiento),
+  `_cot_acciones.html` (JS de estado / OC / duplicar) y `_cot_menu_estado.html`. **Duplicar** crea un borrador nuevo con su número.
+- Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)
 

@@ -2871,7 +2871,7 @@ def exportar_directorio_clientes():
     
     if not filas_directorio:
         flash('No hay clientes para exportar con este filtro.')
-        return redirect(url_for('nueva_venta'))
+        return redirect(request.referrer or url_for('cot_lista'))
     
     # --- HOJA 1: BILLETERA (una fila por cliente-vendedor) ---
     data_billetera = []
@@ -15828,6 +15828,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/avisos/push.py',
     'modulos/avisos/agente.py',
     'modulos/personal/base.py',          # v40: PERSONAL y TICKETS DE PERMISO (va al final: usa los avisos y el PIN de la tableta)
+    'modulos/cotizaciones/base.py',      # v41: COTIZACIONES RÁPIDAS por vendedor (reemplaza en el menú a Nueva Venta / Gestión Comercial)
 ]
 
 

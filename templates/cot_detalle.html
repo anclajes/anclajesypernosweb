@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}{{ c.numero_visual }}{% endblock %}
+{% block content %}
+{#- v41 · modulos/cotizaciones/base.py (cot_detalle): cotización, OC del cliente e historial (versiones anteriores, estados, notas). -#}
+{% set e = ESTADOS_COT[c.estado] %}{% set sim = 'S/' if c.moneda == 'PEN' else '$' %}
+<style>
+    .cot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; }
+    .cot-dato { color: #64748b; font-size: .74rem; text-transform: uppercase; font-weight: 700; letter-spacing: .02em; }
+    .cot-val { font-size: .9rem; }
+    .cot-items td, .cot-items th { font-size: .85rem; vertical-align: top; }
+    .cot-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cot-ev { border-left: 3px solid #e2e8f0; padding: 4px 0 10px 12px; position: relative; }
+    .cot-ev::before { content: ''; position: absolute; left: -7px; top: 8px; width: 11px; height: 11px; border-radius: 50%; background: #cbd5e1; }
+    .cot-ev.ESTADO::before { background: #0B3D91; } .cot-ev.EDITADA::before { background: #f59e0b; } .cot-ev.OC::before { background: #4338ca; }
+    .cot-ev.NOTA::before { background: #16a34a; } .cot-ev.CREADA::before { background: #0ea5e9; }
+</style>
+
+<div class="card border-0 shadow-sm mb-3" style="border-left: 6px solid #0B3D91 !important;">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h4 class="mb-1 fw-bold" style="color:#0B3D91">{{ c.numero_visual }}
+                <span class="cot-badge align-middle" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span></h4>
+            <div class="small text-muted">
+                {{ c.fecha.strftime('%d/%m/%Y %H:%M') if c.fecha }} · {{ c.vendedor.nombre_completo if c.vendedor }}
+                {% if c.revision %}· Revisión {{ c.revision }} (original {{ c.numero }}){% endif %}
+                {% if duplicada_de %}· Copia de <a href="{{ url_for('cot_detalle', cot_id=duplicada_de.id) }}">{{ duplicada_de.numero_visual }}</a>{% endif %}
+            </div>
+            {% if c.estado in ['PERDIDA', 'ANULADA'] and c.motivo_categoria %}
+            <div class="small mt-1" style="color: {{ e.color }}"><i class="bi bi-chat-left-text"></i> Motivo: <b>{{ c.motivo_categoria }}</b>{% if c.motivo_detalle %} — {{ c.motivo_detalle }}{% endif %}</div>
+            {% elif c.estado in ['BORRADOR', 'ENVIADA'] and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
+            <div class="small mt-1 {{ 'text-danger fw-bold' if dv < 0 else ('text-warning fw-bold' if dv <= 2 else 'text-muted') }}">
+                <i class="bi bi-hourglass-split"></i> {% if dv < 0 %}Vencida hace {{ -dv }} día(s){% elif dv == 0 %}Vence hoy{% else %}Vence el {{ c.fecha_vence.strftime('%d/%m/%Y') }} ({{ dv }} día(s)){% endif %}
+            </div>
+            {% endif %}
+            {% if not es_mia %}<div class="small text-muted mt-1"><i class="bi bi-eye"></i> Solo lectura: la cotización es de {{ c.vendedor.nombre_completo if c.vendedor }}.</div>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ url_for('cot_lista') }}" class="btn btn-sm btn-outline-secondary fw-bold"><i class="bi bi-list-ul"></i> Lista</a>
+            <a href="{{ url_for('cot_pdf', cot_id=c.id, ver=1) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-bold"><i class="bi bi-eye"></i> Ver PDF</a>
+            <a href="{{ url_for('cot_pdf', cot_id=c.id) }}" class="btn btn-sm btn-danger fw-bold"><i class="bi bi-file-earmark-pdf-fill"></i> Descargar PDF</a>
+            {% if es_mia and c.estado in EDITABLES %}
+            <a href="{{ url_for('cot_editar', cot_id=c.id) }}" class="btn btn-sm btn-primary fw-bold"><i class="bi bi-pencil-square"></i> Editar</a>
+            {% endif %}
+            <button class="btn btn-sm btn-outline-primary fw-bold" onclick="cotDuplicar({{ c.id }}, '{{ c.numero_visual }}')"><i class="bi bi-copy"></i> Duplicar</button>
+            {% if es_mia %}
+            <div class="dropdown">
+                <button class="btn btn-sm btn-warning fw-bold dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-arrow-left-right"></i> Cambiar estado</button>
+                <ul class="dropdown-menu dropdown-menu-end shadow">{% include '_cot_menu_estado.html' %}</ul>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="cot-dato">Cliente</div>
+                    <div class="cot-val fw-bold">{{ c.cliente.nombre }}</div>
+                    <div class="small text-muted">{{ c.cliente.documento }} · {{ c.cliente.direccion or '' }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="cot-dato">Atención</div>
+                    <div class="cot-val">{{ c.atencion or '—' }}{% if c.contacto_area %} · {{ c.contacto_area }}{% endif %}</div>
+                    <div class="small text-muted">{{ c.contacto_telefono or '' }}{% if c.contacto_correo %} · {{ c.contacto_correo }}{% endif %}</div>
+                </div>
+                <div class="col-6 col-md-3"><div class="cot-dato">Condición de pago</div><div class="cot-val">{{ c.condicion_pago or '—' }}</div></div>
+                <div class="col-6 col-md-3"><div class="cot-dato">Validez</div><div class="cot-val">{{ c.validez_oferta or '—' }}</div></div>
+                <div class="col-6 col-md-3"><div class="cot-dato">Entrega</div><div class="cot-val">{{ texto_entrega }}</div></div>
+                <div class="col-6 col-md-3"><div class="cot-dato">Moneda</div><div class="cot-val">{{ c.moneda }}{% if c.moneda == 'PEN' %} · T.C. {{ '%.3f'|format(c.tipo_cambio or 0) }}{% endif %}</div></div>
+                <div class="col-md-6"><div class="cot-dato">Lugar de entrega</div><div class="cot-val">{{ c.direccion_envio or '—' }}</div></div>
+                <div class="col-4 col-md-2"><div class="cot-dato">Certificado</div><div class="cot-val">{{ c.control_calidad }}</div></div>
+                <div class="col-4 col-md-2"><div class="cot-dato">Penalidad</div><div class="cot-val">{{ c.penalidad }}</div></div>
+                <div class="col-4 col-md-2"><div class="cot-dato">Agencia</div><div class="cot-val">{{ c.agencia or 'NO REQUIERE' }}</div></div>
+                {% if c.observacion %}<div class="col-12"><div class="cot-dato">Observaciones</div><div class="cot-val" style="white-space: pre-line">{{ c.observacion }}</div></div>{% endif %}
+            </div>
+        </div></div>
+
+        <div class="card border-0 shadow-sm mb-3"><div class="table-responsive">
+            <table class="table mb-0 cot-items">
+                <thead class="table-light"><tr><th class="ps-3">#</th><th>Código</th><th>Descripción</th><th class="text-center">U.M.</th>
+                    <th class="text-end">Cant.</th><th class="text-end">P. Unit</th><th class="text-end pe-3">Total</th></tr></thead>
+                <tbody>
+                {% for i in c.items %}
+                <tr>
+                    <td class="ps-3 text-muted">{{ loop.index }}</td>
+                    <td class="cot-num fw-bold">{{ i.sku }}{% if i.item_type == 'PRODUCTO' %}<div class="small text-muted fw-normal">{{ 'Import Bolts' if i.origen_inventario == 'IMPORTBOLTS' else 'Anclajes' }}</div>{% endif %}</td>
+                    <td>{% if i.item_type == 'PRODUCTO' %}{{ i.descripcion }}{% else %}<b>{{ i.nombre_personalizado_titulo or '' }}</b> {{ i.nombre_personalizado or '' }}{% endif %}
+                        {% if i.kit_components %}<div class="small text-muted mt-1">{% for k in i.kit_components %}↳ {{ k.cantidad_requerida }} × {{ k.nombre }}<br>{% endfor %}</div>{% endif %}
+                        {% if i.desc_label %}<div class="small text-danger">{{ i.desc_label }}</div>{% endif %}</td>
+                    <td class="text-center">{{ i.um }}</td>
+                    <td class="text-end cot-num">{{ i.cantidad }}</td>
+                    <td class="text-end cot-num">{{ '{:,.2f}'.format(i.precio_aplicado or 0) }}</td>
+                    <td class="text-end cot-num pe-3 fw-bold">{{ '{:,.2f}'.format(i.subtotal or 0) }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr><td colspan="6" class="text-end">Subtotal</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal_bruto) }}</td></tr>
+                    {% if c.descuento_total %}<tr class="text-danger"><td colspan="6" class="text-end">Descuento{% if c.descuento_tipo == 'PORCENTAJE' %} ({{ '%g'|format(c.descuento_valor) }}%){% endif %}</td><td class="text-end cot-num pe-3">- {{ '{:,.2f}'.format(c.descuento_total) }}</td></tr>{% endif %}
+                    <tr><td colspan="6" class="text-end">Valor de venta</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal or 0) }}</td></tr>
+                    <tr><td colspan="6" class="text-end">IGV (18%)</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.igv or 0) }}</td></tr>
+                    <tr><td colspan="6" class="text-end fw-bold">TOTAL</td><td class="text-end cot-num pe-3 fw-bold fs-6" style="color:#0B3D91">{{ sim }} {{ '{:,.2f}'.format(c.total or 0) }}</td></tr>
+                </tfoot>
+            </table>
+        </div></div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="cot-dato mb-0"><i class="bi bi-paperclip"></i> OC del cliente</div>
+                {% if es_mia and c.estado != 'ANULADA' %}<button class="btn btn-sm btn-outline-primary py-0" onclick="cotSubirOC({{ c.id }}, '{{ c.numero_visual }}', {{ (c.orden_compra or '') | tojson | forceescape }})"><i class="bi bi-upload"></i> {{ 'Cambiar' if c.oc_vigente else 'Adjuntar' }}</button>{% endif %}
+            </div>
+            <div class="cot-val fw-bold">{{ c.orden_compra or 'Sin número' }}</div>
+            {% for d in c.docs if d.tipo == 'OC' %}
+            <div class="small mt-1 {{ '' if d.vigente else 'text-muted' }}">
+                <a href="{{ url_for('cot_doc_ver', doc_id=d.id) }}" target="_blank" class="{{ '' if d.vigente else 'text-muted' }}">{% if not d.vigente %}<s>{% endif %}{{ d.nombre }}{% if not d.vigente %}</s>{% endif %}</a>
+                · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}{% if not d.vigente %} (reemplazada){% endif %}
+            </div>
+            {% else %}<div class="small text-muted">Sin archivo. Se adjunta al pasarla a <b>Aprobada</b> o con el botón.</div>{% endfor %}
+            {% if c.fecha_aprobada %}<div class="small text-muted mt-2">Aprobada el {{ c.fecha_aprobada.strftime('%d/%m/%Y') }}</div>{% endif %}
+            {% if c.fecha_venta %}<div class="small text-success fw-bold">Venta el {{ c.fecha_venta.strftime('%d/%m/%Y') }}</div>{% endif %}
+        </div></div>
+
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <div class="cot-dato mb-2"><i class="bi bi-clock-history"></i> Historial</div>
+            {% if es_mia %}
+            <form class="d-flex gap-1 mb-3" onsubmit="cotNota(event)">
+                <input id="cotNotaTxt" class="form-control form-control-sm" maxlength="500" placeholder="Nota de seguimiento (no sale en el PDF)">
+                <button class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i></button>
+            </form>
+            {% endif %}
+            {% for ev, datos in eventos %}
+            <div class="cot-ev {{ ev.accion }}">
+                <div class="small"><b>{{ {'CREADA': 'Creada', 'EDITADA': 'Corregida', 'ESTADO': 'Estado', 'OC': 'OC del cliente', 'NOTA': 'Nota', 'DUPLICADA': 'Duplicada'}.get(ev.accion, ev.accion) }}</b>
+                    <span class="text-muted">· {{ ev.fecha.strftime('%d/%m/%Y %H:%M') if ev.fecha }} · {{ ev.usuario }}</span></div>
+                <div class="small" style="white-space: pre-line">{{ ev.detalle }}</div>
+                {% if datos and datos.get('items') is not none %}
+                <details class="small mt-1"><summary class="text-primary" style="cursor:pointer">Ver versión anterior ({{ datos.numero }})</summary>
+                    <div class="border rounded p-2 mt-1 bg-light">
+                        <div class="text-muted">{{ datos.fecha }} · {{ datos.condicion_pago }} · {{ datos.validez }} · Entrega: {{ datos.entrega }}{% if datos.atencion %} · Atte. {{ datos.atencion }}{% endif %}</div>
+                        <table class="table table-sm mb-1 mt-1"><tbody>
+                        {% for it in datos['items'] %}<tr><td>{{ it.sku }}</td><td>{{ it.desc }}</td><td class="text-end">{{ it.cant }}</td><td class="text-end">{{ '{:,.2f}'.format(it.precio or 0) }}</td><td class="text-end">{{ '{:,.2f}'.format(it.subtotal or 0) }}</td></tr>{% endfor %}
+                        </tbody></table>
+                        <div class="text-end fw-bold">Total {{ 'S/' if datos.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(datos.total or 0) }}</div>
+                    </div>
+                </details>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div></div>
+    </div>
+</div>
+
+{% include '_cot_acciones.html' %}
+<script>
+function cotNota(ev) {
+    ev.preventDefault();
+    const txt = (document.getElementById('cotNotaTxt').value || '').trim();
+    if (!txt) return;
+    const fd = new FormData(); fd.append('nota', txt);
+    fetch('{{ url_for("cot_nota", cot_id=c.id) }}', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
+        .then(r => r.json()).then(d => { if (d.status === 'success') location.reload(); else Swal.fire('Error', d.msg || 'No se pudo', 'error'); })
+        .catch(() => Swal.fire('Error', 'Sin conexión con el servidor.', 'error'));
+}
+</script>
+{% endblock %}

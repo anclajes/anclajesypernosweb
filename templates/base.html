@@ -235,14 +235,15 @@
                 </a>
                 {% endif %}
 
-                {# Comercial: por ahora oculto para el rol Vendedor (solo Gerencia y Administración) #}
-                {% if session.get('role') in ['admin', 'administracion'] %}
+                {# Comercial (v41): COTIZACIONES RÁPIDAS (modulos/cotizaciones). El módulo antiguo (/nueva_venta,
+                   /historial_ventas) sigue en el sistema, solo salió del menú. #}
+                {% if session.get('role') in ['admin', 'administracion', 'vendedor'] %}
                 <div class="nav-title">Comercial</div>
-                <a href="{{ url_for('nueva_venta') }}" class="nav-link {{ 'active' if request.endpoint == 'nueva_venta' }}">
+                <a href="{{ url_for('cot_nueva') }}" class="nav-link {{ 'active' if request.endpoint in ['cot_nueva', 'cot_editar'] }}">
                     <i class="bi bi-cart-plus me-2"></i> <span>Nueva Cotización</span>
                 </a>
-                <a href="{{ url_for('historial_ventas') }}" class="nav-link {{ 'active' if request.endpoint == 'historial_ventas' }}">
-                    <i class="bi bi-receipt me-2"></i> <span>Gestión Comercial</span>
+                <a href="{{ url_for('cot_lista') }}" class="nav-link {{ 'active' if request.endpoint in ['cot_lista', 'cot_detalle'] }}">
+                    <i class="bi bi-receipt me-2"></i> <span>{{ 'Cotizaciones' if session.get('role') == 'admin' else 'Mis Cotizaciones' }}</span>
                 </a>
                 {% endif %}
 

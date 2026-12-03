@@ -1,0 +1,102 @@
+{#- v41 · Acciones de Cotizaciones (lista y detalle): cambiar estado, adjuntar OC del cliente, duplicar. modulos/cotizaciones/base.py -#}
+<script>
+window.COT_MOTIVOS = {{ MOTIVOS_COT | tojson }};
+window.COT_ESTADOS = {{ ESTADOS_COT | tojson }};
+
+function _cotEsc(t) { const d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
+
+function _cotPost(url, fd) {
+    return fetch(url, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(d => { if (d.status !== 'success') { Swal.showValidationMessage(d.msg || 'No se pudo guardar.'); return false; } return d; })
+        .catch(() => { Swal.showValidationMessage('No hay conexión con el servidor. Inténtalo de nuevo.'); return false; });
+}
+
+function _cotListo(r) {
+    if (r.isConfirmed && r.value) {
+        Swal.fire({ icon: 'success', title: r.value.msg || 'Listo', toast: true, position: 'top-end', showConfirmButton: false, timer: 1500 });
+        setTimeout(() => location.reload(), 600);
+    }
+}
+
+function _cotHtmlOC(ocActual, texto) {
+    return `<div class="text-start small mb-2">${texto}</div>
+        <input id="cotOcNum" class="form-control mb-2" maxlength="50" placeholder="N° de OC del cliente" value="${_cotEsc(ocActual)}">
+        <input id="cotOcArch" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.webp">
+        <div class="small text-muted mt-1 text-start">PDF o foto, hasta 10 MB. Si ya había una, la anterior queda guardada en el historial.</div>`;
+}
+
+function _cotLeerOC(fd) {
+    fd.append('orden_compra', (document.getElementById('cotOcNum').value || '').trim());
+    const f = document.getElementById('cotOcArch').files[0];
+    if (f) {
+        if (f.size > 10 * 1024 * 1024) { Swal.showValidationMessage('El archivo pesa más de 10 MB.'); return false; }
+        fd.append('archivo', f);
+    }
+    return true;
+}
+
+function cotCambiarEstado(id, numero, nuevo, ocActual) {
+    const url = `/cotizaciones/${id}/estado`;
+    const est = COT_ESTADOS[nuevo] || { nombre: 'Restaurar' };
+    let html = '';
+    if (nuevo === 'PERDIDA' || nuevo === 'ANULADA') {
+        const opciones = COT_MOTIVOS[nuevo].map(g => `<optgroup label="${_cotEsc(g.titulo)}">` +
+            g.opciones.map(o => `<option value="${_cotEsc(o)}">${_cotEsc(o)}</option>`).join('') + '</optgroup>').join('');
+        html = `<select id="cotMotivo" class="form-select mb-2"><option value="">-- Elige el motivo --</option>${opciones}</select>
+                <textarea id="cotMotivoDet" class="form-control" rows="2" maxlength="300" placeholder="Detalle (opcional; obligatorio si eliges Otro)"></textarea>
+                ${nuevo === 'ANULADA' ? '<div class="small text-muted mt-2 text-start"><i class="bi bi-info-circle"></i> No se borra: queda en "Anuladas" con su número y la puedes restaurar.</div>' : ''}`;
+    } else if (nuevo === 'APROBADA') {
+        html = _cotHtmlOC(ocActual, '<i class="bi bi-hand-thumbs-up"></i> El cliente aceptó la cotización. Si te mandó su orden de compra, regístrala (opcional):');
+    } else if (nuevo === 'VENTA') {
+        html = '<div class="small">Se marca como <b>venta concretada</b>.<br><span class="text-muted">No mueve stock: la salida la registra Almacén en el Kardex.</span></div>';
+    } else if (nuevo === 'RESTAURAR') {
+        html = '<div class="small">Vuelve al estado que tenía antes de anularla.</div>';
+    } else if (nuevo === 'ENVIADA') {
+        html = '<div class="small text-muted">Ya se la mandaste al cliente.</div>';
+    } else if (nuevo === 'BORRADOR') {
+        html = '<div class="small text-muted">Vuelve a borrador (para seguir trabajándola).</div>';
+    }
+    Swal.fire({
+        title: `${numero} → ${est.nombre}`, html: html, showCancelButton: true, focusConfirm: false,
+        confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: () => {
+            const fd = new FormData();
+            fd.append('estado', nuevo);
+            if (nuevo === 'PERDIDA' || nuevo === 'ANULADA') {
+                const cat = document.getElementById('cotMotivo').value;
+                const det = (document.getElementById('cotMotivoDet').value || '').trim();
+                if (!cat) { Swal.showValidationMessage('Elige el motivo.'); return false; }
+                if (cat === 'Otro' && !det) { Swal.showValidationMessage('Escribe el motivo.'); return false; }
+                fd.append('motivo_categoria', cat); fd.append('motivo_detalle', det);
+            }
+            if (nuevo === 'APROBADA' && !_cotLeerOC(fd)) return false;
+            return _cotPost(url, fd);
+        }
+    }).then(_cotListo);
+}
+
+function cotSubirOC(id, numero, ocActual) {
+    Swal.fire({
+        title: `OC del cliente · ${numero}`, html: _cotHtmlOC(ocActual, 'Número y archivo de la orden de compra del cliente:'),
+        showCancelButton: true, focusConfirm: false, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: () => {
+            const fd = new FormData();
+            if (!_cotLeerOC(fd)) return false;
+            if (!fd.get('orden_compra') && !fd.get('archivo')) { Swal.showValidationMessage('Pon el número o elige el archivo.'); return false; }
+            return _cotPost(`/cotizaciones/${id}/oc`, fd);
+        }
+    }).then(_cotListo);
+}
+
+function cotDuplicar(id, numero) {
+    Swal.fire({
+        title: `¿Duplicar ${numero}?`, html: '<div class="small">Se crea una cotización <b>nueva</b> (borrador, con su propio número) con el mismo cliente, condiciones e ítems.</div>',
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, duplicar', cancelButtonText: 'No', showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: () => _cotPost(`/cotizaciones/${id}/duplicar`, new FormData())
+    }).then(r => { if (r.isConfirmed && r.value) location.href = r.value.url; });
+}
+</script>
