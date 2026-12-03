@@ -245,6 +245,14 @@
                 <a href="{{ url_for('cot_lista') }}" class="nav-link {{ 'active' if request.endpoint in ['cot_lista', 'cot_detalle'] }}">
                     <i class="bi bi-receipt me-2"></i> <span>{{ 'Cotizaciones' if session.get('role') == 'admin' else 'Mis Cotizaciones' }}</span>
                 </a>
+                <a href="{{ url_for('cot_clientes') }}" class="nav-link {{ 'active' if request.endpoint in ['cot_clientes', 'cot_cliente'] }}">
+                    <i class="bi bi-people me-2"></i> <span>Clientes y Contactos</span>
+                </a>
+                {% if session.get('role') == 'admin' %}
+                <a href="{{ url_for('cot_config') }}" class="nav-link {{ 'active' if request.endpoint == 'cot_config' }}">
+                    <i class="bi bi-sliders me-2"></i> <span>Config. Cotizaciones</span>
+                </a>
+                {% endif %}
                 {% endif %}
 
                 {% if session.get('role') in ['admin', 'administracion', 'almacen'] %}

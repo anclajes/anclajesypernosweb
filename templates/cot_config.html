@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}Configuración{% endblock %}
+{% block content %}
+{#- v41.2 · modulos/cotizaciones/base.py (cot_config): listas, campos adicionales y semáforo. Solo Gerencia. -#}
+{% include '_cot_nav.html' %}
+<style>
+    .cfg-card { border: 0; border-radius: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.08); background: #fff; margin-bottom: 14px; }
+    .cfg-card .h { padding: 10px 14px; border-bottom: 1px solid #eef2f7; font-weight: 800; color: #0f172a; }
+    .cfg-card .b { padding: 12px 14px; }
+    .cfg-lbl { font-size: .7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: .03em; }
+    .cfg-ayuda { font-size: .74rem; color: #64748b; }
+    #tablaCampos td { vertical-align: middle; font-size: .84rem; }
+    #tablaCampos tr.inactivo td { opacity: .5; }
+</style>
+
+{#- Los mensajes (guardado / errores) los muestra base.html como avisos. -#}
+
+<form method="POST" id="formCfg" onsubmit="return cfgEnviar()">
+    <input type="hidden" name="campos_json" id="campos_json">
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="cfg-card">
+                <div class="h"><i class="bi bi-list-ul"></i> Listas del formulario</div>
+                <div class="b">
+                    <p class="cfg-ayuda">Una opción por línea. El orden de aquí es el orden en el formulario. Si quitas una opción, las cotizaciones que ya la usaron la conservan.</p>
+                    <label class="cfg-lbl">Condición de pago</label>
+                    <textarea name="condiciones_pago" class="form-control form-control-sm mb-3" rows="7">{{ cfg.condiciones_pago | join('\n') }}</textarea>
+                    <label class="cfg-lbl">Validez de la oferta</label>
+                    <textarea name="validez" class="form-control form-control-sm" rows="4">{{ cfg.validez | join('\n') }}</textarea>
+                    <div class="cfg-ayuda mb-3">Cada opción debe tener el número de días (ej: "10 días"): con eso se calcula cuándo vence.</div>
+                    <label class="cfg-lbl">Motivos de cotización perdida</label>
+                    <textarea name="motivos_perdida" class="form-control form-control-sm mb-3" rows="6">{{ cfg.motivos_perdida | join('\n') }}</textarea>
+                    <label class="cfg-lbl">Motivos de anulación</label>
+                    <textarea name="motivos_anulacion" class="form-control form-control-sm" rows="4">{{ cfg.motivos_anulacion | join('\n') }}</textarea>
+                    <div class="cfg-ayuda">"Otro" (con detalle) se agrega siempre al final.</div>
+                </div>
+            </div>
+            <div class="cfg-card">
+                <div class="h"><i class="bi bi-traffic-light"></i> Semáforo del stock (fichas por ítem)</div>
+                <div class="b">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6"><label class="cfg-lbl">"Al día" hasta</label>
+                            <div class="input-group input-group-sm"><input type="number" name="dias_reciente" min="1" max="729" class="form-control" value="{{ cfg.semaforo.reciente }}"><span class="input-group-text">días</span></div></div>
+                        <div class="col-6"><label class="cfg-lbl">"Revisar" hasta</label>
+                            <div class="input-group input-group-sm"><input type="number" name="dias_medio" min="2" max="730" class="form-control" value="{{ cfg.semaforo.medio }}"><span class="input-group-text">días</span></div></div>
+                    </div>
+                    <div class="cfg-ayuda mt-2">Se cuenta desde la última entrada o salida real, o desde el último conteo físico (lo más reciente). Pasado "Revisar" sale
+                        <b>Sin movimiento hace tiempo</b>. La carga inicial por Excel y los ajustes de auditoría no cuentan como movimiento.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="cfg-card">
+                <div class="h d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-ui-checks-grid"></i> Campos adicionales del formulario</span>
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="cfgAgregar()"><i class="bi bi-plus-lg"></i> Agregar campo</button>
+                </div>
+                <div class="b">
+                    <p class="cfg-ayuda">Aparecen en la sección elegida del armado de cotización. Ejemplos: "Garantía", "Forma de despacho", "N° de requerimiento del cliente", "¿Incluye flete?".
+                        No se borran: desmarca <b>Activo</b> para ocultar uno (las cotizaciones que ya lo usaron lo conservan).</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle" id="tablaCampos">
+                            <thead class="table-light small"><tr><th>Nombre del campo</th><th>Tipo</th><th>Opciones (si es lista)</th><th>Sección</th>
+                                <th class="text-center" title="Obligatorio">Oblig.</th><th class="text-center" title="Sale en el PDF">PDF</th><th class="text-center">Activo</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div id="sinCampos" class="text-muted small fst-italic">Aún no hay campos adicionales.</div>
+                </div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="cfg-ayuda">{% if ultimo %}Último cambio: {{ ultimo.actualizado_en.strftime('%d/%m/%Y %H:%M') }} · {{ ultimo.actualizado_por }}{% endif %}</span>
+                <button class="btn btn-warning fw-bold px-4"><i class="bi bi-save"></i> Guardar configuración</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<script>
+const CFG_CAMPOS = {{ cfg.campos | tojson }};
+const TIPOS = {{ TIPOS_CAMPO | tojson }};
+const SECCIONES = {{ SECCIONES_CAMPO | tojson }};
+function cfgEsc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+function cfgFila(c) {
+    c = c || { id: '', etiqueta: '', tipo: 'texto', opciones: [], seccion: 'CONDICIONES', obligatorio: false, pdf: true, activo: true };
+    const tr = document.createElement('tr');
+    tr.dataset.id = c.id || '';
+    tr.className = c.activo === false ? 'inactivo' : '';
+    tr.innerHTML = `
+        <td><input class="form-control form-control-sm f-et" maxlength="60" value="${cfgEsc(c.etiqueta)}" placeholder="Ej: Garantía"></td>
+        <td><select class="form-select form-select-sm f-tipo" style="min-width: 140px;">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${k === c.tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td><input class="form-control form-control-sm f-op" value="${cfgEsc((c.opciones || []).join(', '))}" placeholder="A, B, C" ${c.tipo === 'lista' ? '' : 'disabled'}></td>
+        <td><select class="form-select form-select-sm f-sec" style="min-width: 165px;">${Object.entries(SECCIONES).map(([k, v]) => `<option value="${k}" ${k === c.seccion ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td class="text-center"><input type="checkbox" class="form-check-input f-ob" ${c.obligatorio ? 'checked' : ''}></td>
+        <td class="text-center"><input type="checkbox" class="form-check-input f-pdf" ${c.pdf ? 'checked' : ''}></td>
+        <td class="text-center"><input type="checkbox" class="form-check-input f-act" ${c.activo === false ? '' : 'checked'}></td>`;
+    tr.querySelector('.f-tipo').addEventListener('change', e => { tr.querySelector('.f-op').disabled = e.target.value !== 'lista'; });
+    tr.querySelector('.f-act').addEventListener('change', e => { tr.className = e.target.checked ? '' : 'inactivo'; });
+    document.querySelector('#tablaCampos tbody').appendChild(tr);
+    document.getElementById('sinCampos').classList.add('d-none');
+    return tr;
+}
+function cfgAgregar() { cfgFila().querySelector('.f-et').focus(); }
+function cfgEnviar() {
+    const filas = [...document.querySelectorAll('#tablaCampos tbody tr')].map(tr => ({
+        id: tr.dataset.id, etiqueta: tr.querySelector('.f-et').value.trim(), tipo: tr.querySelector('.f-tipo').value,
+        opciones: tr.querySelector('.f-op').value, seccion: tr.querySelector('.f-sec').value,
+        obligatorio: tr.querySelector('.f-ob').checked, pdf: tr.querySelector('.f-pdf').checked, activo: tr.querySelector('.f-act').checked
+    })).filter(f => f.etiqueta);
+    document.getElementById('campos_json').value = JSON.stringify(filas);
+    return true;
+}
+CFG_CAMPOS.forEach(c => cfgFila(c));
+</script>
+{% endblock %}

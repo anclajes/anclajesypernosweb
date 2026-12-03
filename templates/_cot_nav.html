@@ -1,0 +1,16 @@
+{#- v41.2 · Pestañas del módulo de Cotizaciones -#}
+<style>
+    .cot-nav { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 2px solid #e2e8f0; margin-bottom: 14px; }
+    .cot-nav a { font-size: .86rem; font-weight: 700; padding: 8px 14px; color: #475569; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+    .cot-nav a:hover { color: #0B3D91; }
+    .cot-nav a.activa { color: #0B3D91; border-bottom-color: #0B3D91; }
+    .cot-nav .der { margin-left: auto; }
+</style>
+<nav class="cot-nav">
+    <a href="{{ url_for('cot_lista') }}" class="{{ 'activa' if request.endpoint in ['cot_lista', 'cot_detalle'] }}"><i class="bi bi-file-earmark-text"></i> {{ 'Cotizaciones' if session.get('role') == 'admin' else 'Mis cotizaciones' }}</a>
+    <a href="{{ url_for('cot_clientes') }}" class="{{ 'activa' if request.endpoint in ['cot_clientes', 'cot_cliente'] }}"><i class="bi bi-people"></i> Clientes y contactos</a>
+    {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('cot_config') }}" class="{{ 'activa' if request.endpoint == 'cot_config' }}"><i class="bi bi-sliders"></i> Configuración</a>
+    {% endif %}
+    <a href="{{ url_for('cot_nueva') }}" class="der text-warning-emphasis"><i class="bi bi-plus-circle-fill"></i> Nueva cotización</a>
+</nav>

@@ -239,6 +239,7 @@
                     <tr><td class="c-lbl">PLAZO DE ENTREGA</td><td class="c-col">:</td><td class="c-val">{{ plazo_entrega }}</td></tr>
                     <tr><td class="c-lbl">LUGAR DE ENTREGA</td><td class="c-col">:</td><td class="c-val">{{ lugar_entrega }}</td></tr>
                     <tr><td class="c-lbl">OBSERVACION</td><td class="c-col">:</td><td class="c-val">{{ observacion }}</td></tr>
+                    {% for e in campos_extra or [] %}<tr><td class="c-lbl">{{ e.etiqueta | upper }}</td><td class="c-col">:</td><td class="c-val">{{ e.valor }}</td></tr>{% endfor %}
                 </table>
             </td>
         </tr>

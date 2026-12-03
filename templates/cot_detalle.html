@@ -3,6 +3,7 @@
 {% block subtitle %}{{ c.numero_visual }}{% endblock %}
 {% block content %}
 {#- v41 · modulos/cotizaciones/base.py (cot_detalle): cotización, OC del cliente e historial (versiones anteriores, estados, notas). -#}
+{% include '_cot_nav.html' %}
 {% set e = ESTADOS_COT[c.estado] %}{% set sim = 'S/' if c.moneda == 'PEN' else '$' %}
 <style>
     .cot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; }
@@ -75,14 +76,19 @@
                 <div class="col-4 col-md-2"><div class="cot-dato">Certificado</div><div class="cot-val">{{ c.control_calidad }}</div></div>
                 <div class="col-4 col-md-2"><div class="cot-dato">Penalidad</div><div class="cot-val">{{ c.penalidad }}</div></div>
                 <div class="col-4 col-md-2"><div class="cot-dato">Agencia</div><div class="cot-val">{{ c.agencia or 'NO REQUIERE' }}</div></div>
+                {% for e in c.extras %}<div class="col-6 col-md-4"><div class="cot-dato">{{ e.etiqueta }}{% if e.pdf %} <i class="bi bi-file-earmark-pdf text-danger" title="Sale en el PDF"></i>{% endif %}</div><div class="cot-val">{{ e.texto or e.valor }}</div></div>{% endfor %}
                 {% if c.observacion %}<div class="col-12"><div class="cot-dato">Observaciones</div><div class="cot-val" style="white-space: pre-line">{{ c.observacion }}</div></div>{% endif %}
             </div>
         </div></div>
 
+        {% if c.alerta_stock and c.alerta_stock != 'OK' %}{% set al = ALERTAS_STOCK[c.alerta_stock] %}
+        <div class="alert py-2 small mb-2" style="background: #fff; border: 1px solid {{ al.color }}; color: {{ al.color }}">
+            <i class="bi {{ al.icono }}"></i> Al cotizar: <b>{{ al.txt }}</b>. Es informativo: confirma el stock físico con Almacén.</div>
+        {% endif %}
         <div class="card border-0 shadow-sm mb-3"><div class="table-responsive">
             <table class="table mb-0 cot-items">
                 <thead class="table-light"><tr><th class="ps-3">#</th><th>Código</th><th>Descripción</th><th class="text-center">U.M.</th>
-                    <th class="text-end">Cant.</th><th class="text-end">P. Unit</th><th class="text-end pe-3">Total</th></tr></thead>
+                    <th class="text-end">Cant.</th><th class="text-end" title="Stock en su empresa / en la otra, cuando se guardó la cotización">Stock al cotizar</th><th class="text-end">P. Unit</th><th class="text-end pe-3">Total</th></tr></thead>
                 <tbody>
                 {% for i in c.items %}
                 <tr>
@@ -93,20 +99,29 @@
                         {% if i.desc_label %}<div class="small text-danger">{{ i.desc_label }}</div>{% endif %}</td>
                     <td class="text-center">{{ i.um }}</td>
                     <td class="text-end cot-num">{{ i.cantidad }}</td>
+                    <td class="text-end cot-num small">{% if i.item_type == 'PRODUCTO' and i.stock_origen is not none %}
+                        <span class="{{ 'text-danger fw-bold' if i.cantidad > i.stock_origen else '' }}">{{ i.stock_origen }}</span>
+                        <span class="text-muted">/ {{ i.stock_otro if i.stock_otro is not none else '—' }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                     <td class="text-end cot-num">{{ '{:,.2f}'.format(i.precio_aplicado or 0) }}</td>
                     <td class="text-end cot-num pe-3 fw-bold">{{ '{:,.2f}'.format(i.subtotal or 0) }}</td>
                 </tr>
                 {% endfor %}
                 </tbody>
                 <tfoot class="table-light">
-                    <tr><td colspan="6" class="text-end">Subtotal</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal_bruto) }}</td></tr>
-                    {% if c.descuento_total %}<tr class="text-danger"><td colspan="6" class="text-end">Descuento{% if c.descuento_tipo == 'PORCENTAJE' %} ({{ '%g'|format(c.descuento_valor) }}%){% endif %}</td><td class="text-end cot-num pe-3">- {{ '{:,.2f}'.format(c.descuento_total) }}</td></tr>{% endif %}
-                    <tr><td colspan="6" class="text-end">Valor de venta</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal or 0) }}</td></tr>
-                    <tr><td colspan="6" class="text-end">IGV (18%)</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.igv or 0) }}</td></tr>
-                    <tr><td colspan="6" class="text-end fw-bold">TOTAL</td><td class="text-end cot-num pe-3 fw-bold fs-6" style="color:#0B3D91">{{ sim }} {{ '{:,.2f}'.format(c.total or 0) }}</td></tr>
+                    <tr><td colspan="7" class="text-end">Subtotal</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal_bruto) }}</td></tr>
+                    {% if c.descuento_total %}<tr class="text-danger"><td colspan="7" class="text-end">Descuento{% if c.descuento_tipo == 'PORCENTAJE' %} ({{ '%g'|format(c.descuento_valor) }}%){% endif %}</td><td class="text-end cot-num pe-3">- {{ '{:,.2f}'.format(c.descuento_total) }}</td></tr>{% endif %}
+                    <tr><td colspan="7" class="text-end">Valor de venta</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.subtotal or 0) }}</td></tr>
+                    <tr><td colspan="7" class="text-end">IGV (18%)</td><td class="text-end cot-num pe-3">{{ sim }} {{ '{:,.2f}'.format(c.igv or 0) }}</td></tr>
+                    <tr><td colspan="7" class="text-end fw-bold">TOTAL</td><td class="text-end cot-num pe-3 fw-bold fs-6" style="color:#0B3D91">{{ sim }} {{ '{:,.2f}'.format(c.total or 0) }}</td></tr>
                 </tfoot>
             </table>
         </div></div>
+    {% if c.items | selectattr('item_type', 'equalto', 'PRODUCTO') | list %}
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <div class="cot-dato mb-2"><i class="bi bi-clipboard-data"></i> Stock ACTUAL de los ítems en las dos empresas · toca un ítem para ver su Kardex</div>
+            <div id="cotFichasDetalle"></div>
+        </div></div>
+    {% endif %}
     </div>
 
     <div class="col-lg-4">
@@ -157,7 +172,12 @@
 </div>
 
 {% include '_cot_acciones.html' %}
+{% include '_cot_stock_fichas.html' %}
 <script>
+document.addEventListener('DOMContentLoaded', () => {
+    const lineas = [{% for i in c.items if i.item_type == 'PRODUCTO' %}{ sku: {{ i.sku | tojson }}, nombre: {{ i.descripcion | tojson }}, origen: {{ i.origen_inventario | tojson }}, cantidad: {{ i.cantidad }} },{% endfor %}];
+    if (document.getElementById('cotFichasDetalle')) CotFichas.render(document.getElementById('cotFichasDetalle'), lineas, {});
+});
 function cotNota(ev) {
     ev.preventDefault();
     const txt = (document.getElementById('cotNotaTxt').value || '').trim();

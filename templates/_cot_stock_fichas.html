@@ -1,0 +1,181 @@
+{#- v41.1 · Fichas de stock por ítem (armado y detalle de cotización): cuánto hay en Anclajes e Import Bolts, si alcanza,
+    y del Kardex de cada empresa: carga inicial (Excel), última entrada / salida, último conteo físico y desde cuándo no se
+    mueve. Servicio: /cotizaciones/api/movimientos?skus=&n=  (modulos/cotizaciones/base.py). Solo informativo. -#}
+<style>
+    .czf { border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 8px; background: #fff; }
+    .czf > summary { list-style: none; cursor: pointer; padding: 8px 10px; display: grid; gap: 4px 10px; align-items: center;
+        grid-template-columns: minmax(170px, 2.2fr) 1fr 1fr minmax(150px, 1.6fr) 18px; }
+    .czf > summary::-webkit-details-marker { display: none; }
+    .czf[open] > summary { border-bottom: 1px solid #eef2f7; background: #f8fafc; border-radius: 10px 10px 0 0; }
+    .czf .rot { transition: transform .15s; color: #94a3b8; }
+    .czf[open] .rot { transform: rotate(90deg); }
+    .czf .stk { text-align: center; font-size: .78rem; line-height: 1.15; }
+    .czf .stk b { font-size: .95rem; font-variant-numeric: tabular-nums; }
+    .czf .cob { font-size: .74rem; font-weight: 700; border-radius: 8px; padding: 3px 8px; line-height: 1.25; }
+    .czf .cob.OK { background: #dcfce7; color: #166534; } .czf .cob.COMPLETA { background: #fef3c7; color: #92400e; }
+    .czf .cob.FALTA { background: #fee2e2; color: #991b1b; }
+    .czf-cuerpo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+    .czf-emp { border-radius: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid #eef2f7; font-size: .76rem; }
+    .czf-emp.cotizada { border-color: #94a3b8; background: #fff; }
+    .czf-emp h6 { font-size: .74rem; font-weight: 800; margin: 0 0 6px; display: flex; justify-content: space-between; gap: 6px; }
+    .czf-dl { display: grid; grid-template-columns: 138px 1fr; gap: 2px 8px; margin: 0 0 6px; }
+    .czf-dl dt { color: #64748b; font-weight: 600; } .czf-dl dd { margin: 0; color: #0f172a; }
+    .czf-fr { display: inline-flex; align-items: center; gap: 4px; font-size: .68rem; font-weight: 800; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+    .czf-fr.RECIENTE { background: #dcfce7; color: #166534; } .czf-fr.MEDIA { background: #fef3c7; color: #92400e; }
+    .czf-fr.ANTIGUA { background: #fee2e2; color: #991b1b; } .czf-fr.SIN_MOV { background: #e2e8f0; color: #334155; }
+    .czf-nota { font-size: .72rem; color: #475569; background: #f1f5f9; border-radius: 8px; padding: 6px 10px; }
+    .czf-chip { display: inline-block; font-size: .6rem; font-weight: 800; border-radius: 4px; padding: 0 5px; color: #fff; vertical-align: middle; }
+    .czf-chip.ANCLAJES { background: #0B3D91; } .czf-chip.IMPORTBOLTS { background: #1B5E20; }
+    .czf-mov { display: flex; gap: 6px; align-items: baseline; padding: 1px 0; }
+    .czf-mov .f { color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .czf-mov .q { font-weight: 800; white-space: nowrap; } .czf-mov .q.in { color: #15803d; } .czf-mov .q.out { color: #b91c1c; }
+    .czf-mov .m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 768px) {
+        .czf > summary { grid-template-columns: 1fr 1fr; }
+        .czf > summary .rot { display: none; }
+        .czf-cuerpo { grid-template-columns: 1fr; }
+    }
+</style>
+<script>
+window.CotFichas = (function () {
+    const NOMBRE = { ANCLAJES: 'Anclajes', IMPORTBOLTS: 'Import Bolts' };
+    const CORTO = { ANCLAJES: 'ANC', IMPORTBOLTS: 'IB' };
+    const FRESCURA = { RECIENTE: 'Al día', MEDIA: 'Revisar', ANTIGUA: 'Sin movimiento hace tiempo', SIN_MOV: 'Sin movimientos' };
+    const otroDe = (inv) => inv === 'IMPORTBOLTS' ? 'ANCLAJES' : 'IMPORTBOLTS';
+    const esc = (t) => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+    const fmt = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('es-PE'));
+    const chip = (inv) => `<span class="czf-chip ${inv}">${CORTO[inv]}</span>`;
+    const cache = {};
+    let hora = '';
+    let umbral = { reciente: 30, medio: 90 };
+
+    function pedir(skus, n) {
+        const faltan = [...new Set(skus)].filter(s => !cache[s + '|' + n]);
+        if (!faltan.length) return Promise.resolve();
+        return fetch(`/cotizaciones/api/movimientos?n=${n}&skus=${encodeURIComponent(faltan.join(','))}`, { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(d => { hora = d.hora || hora; umbral = d.umbral || umbral; Object.entries(d.datos || {}).forEach(([sku, v]) => { cache[sku + '|' + n] = v; }); });
+    }
+    const dato = (sku, n) => cache[sku + '|' + n];
+
+    function movHtml(m, inv) {
+        if (!m) return '';
+        const ent = m.tipo === 'ENTRADA', sal = m.tipo === 'SALIDA';
+        const q = ent ? `+${fmt(m.cantidad)}` : (sal ? `−${fmt(m.cantidad)}` : `${esc(m.tipo)} ${fmt(m.cantidad)}`);
+        const det = [m.motivo, m.quien, m.ref].filter(Boolean).join(' · ');
+        const hace = m.dias == null ? '' : (m.dias === 0 ? 'hoy' : `hace ${m.dias} d`);
+        return `<div class="czf-mov" title="${esc(det)}">${inv ? chip(inv) : ''}<span class="f">${esc(m.fecha)}</span>
+                <span class="q ${ent ? 'in' : (sal ? 'out' : '')}">${q}</span><span class="m">${esc(det) || '—'}</span><span class="f ms-auto">${hace}</span></div>`;
+    }
+
+    function frescura(res) {
+        if (!res) return '';
+        const ic = { RECIENTE: 'bi-check-circle', MEDIA: 'bi-clock-history', ANTIGUA: 'bi-exclamation-triangle', SIN_MOV: 'bi-dash-circle' }[res.frescura];
+        return `<span class="czf-fr ${res.frescura}" title="${esc(res.texto + ' · ' + textoLeyenda())}"><i class="bi ${ic}"></i> ${FRESCURA[res.frescura]}</span>`;
+    }
+
+    // Qué significa cada color (los días los configura Gerencia)
+    function leyenda() {
+        const b = (k) => `<span class="czf-fr ${k}">${FRESCURA[k]}</span>`;
+        return `<div class="mt-1"><b>¿Qué significa?</b> ${b('RECIENTE')} se movió o se contó en los últimos ${umbral.reciente} días ·
+            ${b('MEDIA')} su último movimiento o conteo fue hace ${umbral.reciente + 1} a ${umbral.medio} días ·
+            ${b('ANTIGUA')} más de ${umbral.medio} días: el stock del sistema puede no ser real ·
+            ${b('SIN_MOV')} solo tiene la carga inicial por Excel (o nada) y nunca se contó.
+            <span class="d-block mt-1">La carga inicial por Excel y los ajustes de auditoría <b>no</b> cuentan como movimiento; el <b>último conteo físico sí</b> cuenta.</span></div>`;
+    }
+    const textoLeyenda = () => `Al día: movido o contado en los últimos ${umbral.reciente} días. Revisar: hace ${umbral.reciente + 1}–${umbral.medio} días. ` +
+        `Sin movimiento hace tiempo: más de ${umbral.medio} días. Sin movimientos: solo carga inicial por Excel o nada.`;
+
+    // pedido = { ANCLAJES: qty, IMPORTBOLTS: qty }
+    function cobertura(pedido, d) {
+        const st = { ANCLAJES: d.ANCLAJES.existe ? (d.ANCLAJES.stock || 0) : null, IMPORTBOLTS: d.IMPORTBOLTS.existe ? (d.IMPORTBOLTS.stock || 0) : null };
+        const total = Object.values(pedido).reduce((a, b) => a + b, 0);
+        const suma = (st.ANCLAJES || 0) + (st.IMPORTBOLTS || 0);
+        const origenes = Object.keys(pedido);
+        if (origenes.every(o => pedido[o] <= (st[o] || 0)))
+            return { nivel: 'OK', texto: origenes.length > 1 ? 'Alcanza en cada empresa' : `Alcanza en ${NOMBRE[origenes[0]]}` };
+        if (total <= suma) {
+            const falta = origenes.find(o => pedido[o] > (st[o] || 0));
+            return { nivel: 'COMPLETA', texto: `No alcanza en ${NOMBRE[falta]}; sumando las dos sí (${fmt(st.ANCLAJES || 0)} + ${fmt(st.IMPORTBOLTS || 0)})`,
+                     falta, completarCon: otroDe(falta) };
+        }
+        return { nivel: 'FALTA', texto: `Ni sumando las dos empresas alcanza: faltan ${fmt(total - suma)}` };
+    }
+
+    function bloqueEmpresa(inv, x, pedidoAqui) {
+        if (!x || !x.existe) return `<div class="czf-emp"><h6><span>${chip(inv)} ${NOMBRE[inv]}</span></h6><div class="text-muted">Este código no existe en ${NOMBRE[inv]}.</div></div>`;
+        const r = x.resumen || {};
+        const fila = (dt, dd) => `<dt>${dt}</dt><dd>${dd}</dd>`;
+        const mv = (m) => m ? `${esc(m.fecha)} · <b>${fmt(m.cantidad)}</b> · ${esc([m.motivo, m.quien].filter(Boolean).join(' · ') || '—')}${m.dias != null ? ` <span class="text-muted">(${m.dias === 0 ? 'hoy' : 'hace ' + m.dias + ' d'})</span>` : ''}` : '<span class="text-muted">—</span>';
+        return `<div class="czf-emp ${pedidoAqui ? 'cotizada' : ''}">
+            <h6><span>${chip(inv)} ${NOMBRE[inv]}${pedidoAqui ? ` <span class="badge bg-light text-dark border">cotizas ${fmt(pedidoAqui)}</span>` : ''}</span>${frescura(r)}</h6>
+            <dl class="czf-dl">
+                ${fila('Stock (sistema)', `<b class="${(x.stock || 0) > 0 ? '' : 'text-danger'}">${fmt(x.stock)}</b> und${pedidoAqui && pedidoAqui > (x.stock || 0) ? ` <span class="text-danger fw-bold">· faltan ${fmt(pedidoAqui - (x.stock || 0))}</span>` : ''}`)}
+                ${x.ubicacion ? fila('Ubicación', esc(x.ubicacion)) : ''}
+                ${fila('Estado', esc(r.texto || '—'))}
+                ${fila('Último conteo físico', r.conteo ? `${esc(r.conteo.fecha)} <span class="text-muted">(hace ${r.conteo.dias} d${r.conteo.por ? ' · ' + esc(r.conteo.por) : ''})</span>` : '<span class="text-muted">Nunca se ha contado</span>')}
+                ${fila('Carga inicial (Excel)', r.carga_inicial ? `${esc(r.carga_inicial.fecha)} · ${fmt(r.carga_inicial.cantidad)} und` : '<span class="text-muted">—</span>')}
+                ${fila('Última entrada', mv(r.ultima_entrada))}
+                ${fila('Última salida', mv(r.ultima_salida))}
+                ${fila('Movimientos', `${fmt(r.n_movs || 0)} entradas/salidas reales`)}
+            </dl>
+            <div class="text-muted fw-bold mb-1" style="font-size:.68rem">ÚLTIMOS MOVIMIENTOS</div>
+            ${(x.movs || []).length ? x.movs.map(m => movHtml(m)).join('') : '<div class="text-muted">Sin movimientos.</div>'}
+        </div>`;
+    }
+
+    // lineas = [{sku, nombre, origen, cantidad}] ; opts = {onCompletar(sku, origenQueFalta, origenQueCompleta), titulo}
+    function render(el, lineas, opts) {
+        opts = opts || {};
+        if (!el) return;
+        const prods = (lineas || []).filter(l => l.sku);
+        if (!prods.length) {
+            el.innerHTML = `<div class="text-muted small fst-italic">${opts.vacio || 'Cuando agregues productos, aquí verás por cada uno el stock de las dos empresas y su historial en el Kardex.'}</div>`;
+            return Promise.resolve();
+        }
+        const grupos = [];
+        prods.forEach(l => {
+            const sku = String(l.sku);
+            let g = grupos.find(x => x.sku === sku);
+            if (!g) { g = { sku, nombre: l.nombre, pedido: {} }; grupos.push(g); }
+            g.pedido[l.origen] = (g.pedido[l.origen] || 0) + (Number(l.cantidad) || 0);
+        });
+        if (grupos.some(g => !dato(g.sku, 5))) el.innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo el Kardex de las dos empresas...</div>';
+        return pedir(grupos.map(g => g.sku), 5).then(() => {
+            let html = '';
+            grupos.forEach((g, idx) => {
+                const d = dato(g.sku, 5);
+                if (!d) return;
+                const cob = cobertura(g.pedido, d);
+                const stk = (inv) => d[inv].existe
+                    ? `<div class="stk">${chip(inv)}<br><b class="${(d[inv].stock || 0) > 0 ? '' : 'text-danger'}">${fmt(d[inv].stock)}</b>${g.pedido[inv] ? `<div class="text-muted" style="font-size:.66rem">cotizas ${fmt(g.pedido[inv])}</div>` : ''}</div>`
+                    : `<div class="stk">${chip(inv)}<br><span class="text-muted">no existe</span></div>`;
+                const fr = ['ANCLAJES', 'IMPORTBOLTS'].filter(i => d[i].existe).map(i => `${chip(i)} ${frescura(d[i].resumen)}`).join(' ');
+                const unico = Object.keys(g.pedido).length === 1;
+                const btn = (opts.onCompletar && cob.nivel === 'COMPLETA' && unico)
+                    ? `<button type="button" class="btn btn-sm btn-outline-dark py-0 mt-1 fw-bold" data-czf-completar="${esc(g.sku)}|${cob.falta}|${cob.completarCon}"
+                         onclick="event.preventDefault(); event.stopPropagation();">Completar con ${NOMBRE[cob.completarCon]}</button>` : '';
+                html += `<details class="czf" ${opts.abrirPrimero && idx === 0 ? 'open' : ''}>
+                    <summary>
+                        <div><b class="text-primary">${esc(g.sku)}</b> <span class="d-block text-truncate" style="max-width: 320px; font-size:.78rem" title="${esc(d.nombre || g.nombre)}">${esc(d.nombre || g.nombre)}</span>
+                             <div class="mt-1">${fr}</div></div>
+                        ${stk('ANCLAJES')}
+                        ${stk('IMPORTBOLTS')}
+                        <div><div class="cob ${cob.nivel}">${esc(cob.texto)}</div>${btn}</div>
+                        <i class="bi bi-chevron-right rot"></i>
+                    </summary>
+                    <div class="czf-cuerpo">${bloqueEmpresa('ANCLAJES', d.ANCLAJES, g.pedido.ANCLAJES)}${bloqueEmpresa('IMPORTBOLTS', d.IMPORTBOLTS, g.pedido.IMPORTBOLTS)}</div>
+                </details>`;
+            });
+            html += `<div class="czf-nota"><i class="bi bi-info-circle"></i> Stock según el sistema al ${esc(hora)}. Es informativo: <b>antes de comprometer la entrega, confirma el stock físico con Almacén</b>, sobre todo en los ítems sin movimiento hace tiempo o que nunca se han contado.${leyenda()}</div>`;
+            el.innerHTML = html;
+            el.querySelectorAll('[data-czf-completar]').forEach(b => b.addEventListener('click', () => {
+                const [sku, falta, con] = b.getAttribute('data-czf-completar').split('|');
+                opts.onCompletar(sku, falta, con);
+            }));
+        }).catch(() => { el.innerHTML = '<div class="text-danger small">No se pudo leer el Kardex. Intenta de nuevo.</div>'; });
+    }
+
+    return { pedir, dato, render, cobertura, frescura, movHtml, leyenda, textoLeyenda, NOMBRE, otroDe };
+})();
+</script>

@@ -13,6 +13,7 @@
     .cot-t td { vertical-align: middle; font-size: .86rem; }
     .cot-num { font-weight: 800; color: #0B3D91; text-decoration: none; white-space: nowrap; }
     .cot-sub { color: #64748b; font-size: .76rem; }
+    .cot-emp { display: inline-block; font-size: .6rem; font-weight: 800; color: #fff; border-radius: 4px; padding: 0 5px; margin-left: 2px; }
     .cot-monto { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .cot-resumen .card-body { padding: 10px 14px; }
     .cot-resumen .v { font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -23,10 +24,7 @@
     }
 </style>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h5 class="mb-0 fw-bold" style="color:#0B3D91"><i class="bi bi-file-earmark-text"></i> {{ 'Cotizaciones' if ve_todo else 'Mis cotizaciones' }}</h5>
-    <a href="{{ url_for('cot_nueva') }}" class="btn btn-warning fw-bold shadow-sm"><i class="bi bi-plus-lg"></i> Nueva cotización</a>
-</div>
+{% include '_cot_nav.html' %}
 
 <div class="cot-tabs">
     {% for k, nombre in pestanas %}
@@ -93,7 +91,12 @@
         </td>
         {% if ve_todo %}<td class="small">{{ c.vendedor.nombre_completo if c.vendedor }}</td>{% endif %}
         <td class="text-end"><span class="cot-monto">{{ 'S/' if c.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(c.total or 0) }}</span>
-            <div class="cot-sub">{{ c.items|length }} ítem(s)</div></td>
+            <div class="cot-sub">{{ c.items|length }} ítem(s)
+                {% if c.origen_inventario == 'MIXTO' %}<span class="cot-emp" style="background:#475569">ANC+IB</span>
+                {% elif c.origen_inventario == 'IMPORTBOLTS' %}<span class="cot-emp" style="background:#1B5E20">IB</span>
+                {% else %}<span class="cot-emp" style="background:#0B3D91">ANC</span>{% endif %}
+                {% if c.alerta_stock and c.alerta_stock != 'OK' %}{% set al = ALERTAS_STOCK[c.alerta_stock] %}<i class="bi {{ al.icono }}" style="color: {{ al.color }}" title="Al cotizar: {{ al.txt }}"></i>{% endif %}
+            </div></td>
         <td>
             <span class="cot-badge" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
             {% if c.estado in ['BORRADOR', 'ENVIADA'] and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}

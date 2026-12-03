@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}Clientes y contactos{% endblock %}
+{% block content %}
+{#- v41.2 · modulos/cotizaciones/base.py (cot_clientes): cartera con lo cotizado y vendido por cliente, filtros por estado y Excel. -#}
+{% include '_cot_nav.html' %}
+{% macro montos(m) %}{% if m %}{% for mon, v in m.items() %}{% if v %}<span class="text-nowrap">{{ 'S/' if mon == 'PEN' else '$' }} {{ '{:,.2f}'.format(v) }}</span>{% if not loop.last %}<br>{% endif %}{% endif %}{% endfor %}{% else %}<span class="text-muted">—</span>{% endif %}{% endmacro %}
+<style>
+    .cc-t td { vertical-align: middle; font-size: .85rem; }
+    .cc-num { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .cc-mini { display: inline-block; font-size: .64rem; font-weight: 800; border-radius: 999px; padding: 1px 7px; margin: 1px; white-space: nowrap; }
+    .cc-kpi .card-body { padding: 10px 14px; }
+    .cc-kpi .v { font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; color: #0f172a; }
+    .cc-kpi .l { font-size: .7rem; font-weight: 800; color: #64748b; text-transform: uppercase; }
+    @media (max-width: 768px) {
+        .cc-t thead { display: none; }
+        .cc-t tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 8px 12px; }
+        .cc-t td { display: block; border: 0; padding: 2px 0 !important; text-align: left !important; }
+    }
+</style>
+
+<form class="card border-0 shadow-sm mb-3" method="GET">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+        <div><label class="small text-muted d-block">Buscar</label>
+            <input name="q" value="{{ fx.texto }}" class="form-control form-control-sm" placeholder="Cliente, RUC, rubro o contacto" style="width: 230px;"></div>
+        <div><label class="small text-muted d-block">Estado de cotización</label>
+            <select name="estado" class="form-select form-select-sm">
+                <option value="">Todas (sin anuladas)</option>
+                {% for k, e in ESTADOS_COT.items() %}<option value="{{ k }}" {{ 'selected' if fx.estado == k }}>{{ e.nombre }}</option>{% endfor %}
+            </select></div>
+        <div><label class="small text-muted d-block">Desde</label><input type="date" name="desde" value="{{ args.get('desde', '') }}" class="form-control form-control-sm"></div>
+        <div><label class="small text-muted d-block">Hasta</label><input type="date" name="hasta" value="{{ args.get('hasta', '') }}" class="form-control form-control-sm"></div>
+        {% if fx.ve_todo %}
+        <div><label class="small text-muted d-block">Vendedor</label>
+            <select name="vendedor" class="form-select form-select-sm" style="min-width: 180px;">
+                <option value="">Todos</option>
+                {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if fx.vend == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}
+            </select></div>
+        {% endif %}
+        <div><label class="small text-muted d-block">Ordenar por</label>
+            <select name="orden" class="form-select form-select-sm">
+                {% for k, n in [('vendido', 'Más vendido'), ('cotizado', 'Más cotizado'), ('reciente', 'Cotizado recientemente'), ('nombre', 'Nombre')] %}
+                <option value="{{ k }}" {{ 'selected' if fx.orden == k }}>{{ n }}</option>{% endfor %}
+            </select></div>
+        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="con_cot" value="1" id="conCot" {{ 'checked' if args.get('con_cot') == '1' }}>
+            <label class="form-check-label small" for="conCot">Solo con cotizaciones</label></div>
+        <button class="btn btn-sm btn-primary fw-bold"><i class="bi bi-funnel"></i> Filtrar</button>
+        <a href="{{ url_for('cot_clientes') }}" class="btn btn-sm btn-link">Limpiar</a>
+        <a href="{{ url_for('cot_clientes_excel', **args) }}" class="btn btn-sm btn-success fw-bold ms-auto"><i class="bi bi-file-earmark-excel"></i> Descargar Excel</a>
+    </div>
+</form>
+
+<div class="row g-2 mb-3 cc-kpi">
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Clientes</div><div class="v">{{ '{:,}'.format(tot.clientes) }}</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones {{ '(' ~ ESTADOS_COT[fx.estado].nombre ~ ')' if fx.estado }}</div><div class="v">{{ '{:,}'.format(tot.n_filtro) }}</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (equiv. USD)</div><div class="v">$ {{ '{:,.0f}'.format(tot.usd_filtro) }}</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido (equiv. USD)</div><div class="v text-success">$ {{ '{:,.0f}'.format(tot.usd_venta) }}</div></div></div></div>
+</div>
+
+{% if not filas %}
+<div class="card border-0 shadow-sm"><div class="card-body text-center text-muted py-5"><i class="bi bi-people fs-1"></i><div class="mt-2">No hay clientes con estos filtros.</div></div></div>
+{% else %}
+<div class="card border-0 shadow-sm"><div class="table-responsive">
+<table class="table table-hover mb-0 cc-t">
+    <thead class="table-light"><tr>
+        <th class="ps-3">Cliente</th><th class="text-center">Contactos</th><th>Cotizaciones</th>
+        <th class="text-end">{{ 'Cotizado (' ~ ESTADOS_COT[fx.estado].nombre ~ ')' if fx.estado else 'Cotizado' }}</th>
+        <th class="text-end">Vendido</th><th>Última</th><th class="pe-3"></th>
+    </tr></thead>
+    <tbody>
+    {% for f in filas %}{% set c = f.c %}
+    <tr>
+        <td class="ps-3"><a href="{{ url_for('cot_cliente', cliente_id=c.id) }}" class="fw-bold text-decoration-none">{{ c.nombre }}</a>
+            <div class="small text-muted">{{ c.documento }}{% if c.rubro %} · {{ c.rubro }}{% endif %}{% if c.distrito %} · {{ c.distrito }}{% endif %}</div></td>
+        <td class="text-center cc-num">{{ n_contactos.get(c.id, 0) }}</td>
+        <td>{% if f.m %}{% for k, e in ESTADOS_COT.items() %}{% if f.m.n.get(k) %}<span class="cc-mini" style="background: {{ e.fondo }}; color: {{ e.color }}">{{ e.nombre }} {{ f.m.n[k] }}</span>{% endif %}{% endfor %}
+            {% else %}<span class="text-muted small">Sin cotizaciones</span>{% endif %}</td>
+        <td class="text-end cc-num">{{ montos(f.monto_filtro) }}</td>
+        <td class="text-end cc-num text-success">{{ montos(f.monto_venta) }}</td>
+        <td class="small text-nowrap">{{ f.ultima.strftime('%d/%m/%Y') if f.ultima else '—' }}</td>
+        <td class="pe-3 text-end"><a href="{{ url_for('cot_cliente', cliente_id=c.id) }}" class="btn btn-sm btn-light border">Ver ficha</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% if paginas > 1 %}
+<nav class="mt-3 d-flex justify-content-between align-items-center">
+    <span class="small text-muted">Página {{ pagina }} de {{ paginas }}</span>
+    <ul class="pagination pagination-sm mb-0">
+        {% if pagina > 1 %}{% set a = dict(args, pagina=pagina-1) %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_clientes', **a) }}">Anterior</a></li>{% endif %}
+        {% if pagina < paginas %}{% set a = dict(args, pagina=pagina+1) %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_clientes', **a) }}">Siguiente</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endif %}
+<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Los montos salen de las cotizaciones de este módulo, en su moneda; el "equiv. USD" convierte los soles con el T.C. de cada cotización.
+    {% if not fx.ve_todo %}Ves tus clientes: los que cotizaste o donde guardaste contactos.{% endif %}</div>
+{% endblock %}

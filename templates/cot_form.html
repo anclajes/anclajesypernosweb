@@ -58,6 +58,15 @@
     }
 </style>
 
+{% macro campos_extra(seccion) %}{% for cf in campos_extra_cfg if cf.seccion == seccion %}
+                    <div class="{{ 'col-12' if cf.tipo == 'texto' else 'col-6' }}">
+                        <label class="cz-lbl">{{ cf.etiqueta }}{% if cf.obligatorio %} *{% endif %}{% if cf.pdf %} <i class="bi bi-file-earmark-pdf text-danger" title="Sale en el PDF"></i>{% endif %}</label>
+                        {% if cf.tipo == 'lista' %}<select class="form-select form-select-sm cot-extra" data-id="{{ cf.id }}" data-et="{{ cf.etiqueta }}" data-ob="{{ 1 if cf.obligatorio else 0 }}"><option value="">-- Elegir --</option>{% for op in cf.opciones %}<option value="{{ op }}">{{ op }}</option>{% endfor %}</select>
+                        {% elif cf.tipo == 'sino' %}<select class="form-select form-select-sm cot-extra" data-id="{{ cf.id }}" data-et="{{ cf.etiqueta }}" data-ob="{{ 1 if cf.obligatorio else 0 }}"><option value="">-- Elegir --</option><option value="SI">Sí</option><option value="NO">No</option></select>
+                        {% elif cf.tipo == 'numero' %}<input type="number" step="any" class="form-control form-control-sm cot-extra" data-id="{{ cf.id }}" data-et="{{ cf.etiqueta }}" data-ob="{{ 1 if cf.obligatorio else 0 }}">
+                        {% elif cf.tipo == 'fecha' %}<input type="date" class="form-control form-control-sm cot-extra" data-id="{{ cf.id }}" data-et="{{ cf.etiqueta }}" data-ob="{{ 1 if cf.obligatorio else 0 }}">
+                        {% else %}<input type="text" maxlength="300" class="form-control form-control-sm cot-extra" data-id="{{ cf.id }}" data-et="{{ cf.etiqueta }}" data-ob="{{ 1 if cf.obligatorio else 0 }}">{% endif %}
+                    </div>{% endfor %}{% endmacro %}
 <!-- ===================== v41.1 · DISEÑO COMPACTO DEL ARMADO DE COTIZACIÓN ===================== -->
 <style>
     .cz-card { border: 0; border-radius: 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04); background: #fff; }
@@ -285,6 +294,7 @@
                             <input type="text" id="inputDireccionEntrega" class="form-control" placeholder="Confirme o edite la dirección...">
                         </div>
                     </div>
+                    {{ campos_extra('ENTREGA') }}
                 </div>
 
                 <div class="cz-sub mt-3"><i class="bi bi-sliders"></i> Condiciones comerciales</div>
@@ -292,22 +302,13 @@
                     <div class="col-6">
                         <label class="cz-lbl">Condición de pago</label>
                         <select id="inputCondicionPago" class="form-select form-select-sm">
-                            <option value="Contado">Contado</option>
-                            <option value="Contra-entrega">Contra-entrega</option>
-                            <option value="Crédito 7 días">Crédito 7 días</option>
-                            <option value="Crédito 15 días">Crédito 15 días</option>
-                            <option value="Crédito 30 días">Crédito 30 días</option>
-                            <option value="Factura Negociable">Factura Negociable</option>
-                            <option value="Adelanto">Adelanto</option>
+                            {% for op in cfg.condiciones_pago %}<option value="{{ op }}">{{ op }}</option>{% endfor %}
                         </select>
                     </div>
                     <div class="col-6">
                         <label class="cz-lbl">Validez de la oferta</label>
                         <select id="inputValidez" class="form-select form-select-sm">
-                            <option value="5 días">5 días</option>
-                            <option value="7 días">7 días</option>
-                            <option value="15 días">15 días</option>
-                            <option value="30 días">30 días</option>
+                            {% for op in cfg.validez %}<option value="{{ op }}">{{ op }}</option>{% endfor %}
                         </select>
                     </div>
                     <div class="col-6">
@@ -330,6 +331,7 @@
                         <label class="cz-lbl">Observaciones (indicar si requiere adelanto)</label>
                         <textarea id="inputObservacion" class="form-control form-control-sm" rows="2" placeholder="Ej: Mercadería puesta en almacén..."></textarea>
                     </div>
+                    {{ campos_extra('CONDICIONES') }}
                 </div>
             </div>
         </div>
@@ -526,8 +528,8 @@
         <!-- ÚLTIMOS MOVIMIENTOS DE LOS ÍTEMS DEL CARRITO (reemplaza los avisos de "inventario actualizado") -->
         <div class="cz-card" id="cotMovsCard">
             <div class="cz-h">
-                <h6><i class="bi bi-clock-history" style="color: var(--theme-primary);"></i> Stock y últimos movimientos de los ítems</h6>
-                <small class="text-muted" style="font-size: .7rem;">Kardex de Anclajes e Import Bolts</small>
+                <h6><i class="bi bi-clipboard-data" style="color: var(--theme-primary);"></i> Stock de los ítems en las dos empresas</h6>
+                <small class="text-muted" style="font-size: .7rem;">Toca un ítem para ver su ficha del Kardex (Anclajes e Import Bolts)</small>
             </div>
             <div id="cotMovsPanel" class="cz-b">
                 <div class="text-muted small fst-italic">Cuando agregues productos, aquí verás cuánto hay en cada empresa y sus últimas entradas y salidas con fecha.</div>
@@ -1147,9 +1149,17 @@ window.aplicarDescuentoItem = function(index) {
             $('#selectReqAgencia').val('NO'); $('#divNombreAgencia').hide(); $('#inputAgencia').val('');
         }
 
-        // Condiciones comerciales
-        $('#inputCondicionPago').val(dc.condicion);
-        $('#inputValidez').val(dc.validez);
+        // Condiciones comerciales (si la opción guardada ya no está en la lista, se agrega para no perderla)
+        [['#inputCondicionPago', dc.condicion], ['#inputValidez', dc.validez]].forEach(([sel, v]) => {
+            if (v && !$(sel + ' option').filter((i, o) => o.value === v).length) $(sel).append(new Option(v, v));
+            $(sel).val(v);
+        });
+        document.querySelectorAll('.cot-extra').forEach(el => {
+            const v = (dc.extras || {})[el.dataset.id];
+            if (v == null) return;
+            if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) el.appendChild(new Option(v, v));
+            el.value = v;
+        });
         $('#inputObservacion').val(dc.obs);
         $('#inputCalidad').val(dc.control_calidad);
         $('#inputPenalidad').val(dc.penalidad);
@@ -3860,7 +3870,8 @@ function recalcularCarritoPorMoneda() {
 
         // C. SI HAY PROBLEMAS DE STOCK, MOSTRAR ADVERTENCIA INTERMEDIA
 
-        if (itemsSinStock.length > 0) {
+        // v41.1: el stock es SOLO informativo (fichas por ítem): ya no se pregunta al guardar
+        if (false && itemsSinStock.length > 0) {
 
             let htmlTabla = `
 
@@ -4197,6 +4208,20 @@ function mostrarModalResumen() {
             penalidad: $('#inputPenalidad').val() || ''
         };
 
+        // v41.2: campos adicionales (configurados por Gerencia)
+        const camposExtra = {};
+        let faltaCampo = null;
+        document.querySelectorAll('.cot-extra').forEach(el => {
+            const v = (el.value || '').trim();
+            if (v) camposExtra[el.dataset.id] = v;
+            else if (el.dataset.ob === '1' && !faltaCampo) faltaCampo = el;
+        });
+        if (faltaCampo) {
+            faltaCampo.classList.add('is-invalid'); faltaCampo.focus();
+            return Swal.fire('Falta un dato', `Completa el campo "${faltaCampo.dataset.et}".`, 'warning');
+        }
+        payload.campos_extra = camposExtra;
+
         window.cotGuardando = true;
         Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => { Swal.showLoading() } });
         fetch('{{ url_for("cot_guardar") }}', {
@@ -4209,8 +4234,10 @@ function mostrarModalResumen() {
             window.cotGuardando = false;
             if (data.status !== 'success') { Swal.fire('No se guardó', data.msg || 'Error', 'error'); return; }
             const titulo = data.nueva ? `${data.numero} guardada` : `${data.numero} actualizada`;
-            const texto = data.nueva ? 'Quedó como <b>Borrador</b> en tus cotizaciones. Cambia su estado cuando la envíes al cliente.'
+            let texto = data.nueva ? 'Quedó como <b>Borrador</b> en tus cotizaciones. Cambia su estado cuando la envíes al cliente.'
                                      : 'Los cambios quedaron guardados (la versión anterior está en el historial).';
+            if (data.alerta_stock === 'COMPLETA') texto += '<div class="alert alert-warning py-1 px-2 mt-2 mb-0 small"><i class="bi bi-info-circle"></i> Hay ítems que solo alcanzan <b>sumando Anclajes + Import Bolts</b>. Confirma el stock físico con Almacén.</div>';
+            if (data.alerta_stock === 'FALTA') texto += '<div class="alert alert-danger py-1 px-2 mt-2 mb-0 small"><i class="bi bi-info-circle"></i> Hay ítems <b>sin stock suficiente</b> ni sumando las dos empresas (informativo). Coordina con Almacén / Logística.</div>';
             Swal.fire({
                 title: titulo, icon: 'success', showConfirmButton: false, allowOutsideClick: false,
                 html: `<p class="mb-3 small">${texto}</p>
@@ -5047,8 +5074,9 @@ function verHistorialContactos(ruc) {
 }
 
 function obtenerInventarioBloqueado() {
-    const itemProducto = carrito.find(item => item.tipo === 'PRODUCTO');
-    return itemProducto ? itemProducto.origen_inventario : null;
+    // v41.1: las cotizaciones no mueven inventario, así que se pueden MEZCLAR productos de Anclajes e Import Bolts.
+    // (Cada ítem guarda su empresa de origen.) Devolver null desactiva el bloqueo antiguo en todo el formulario.
+    return null;
 }
 
 function nombreInventario(origen) {
@@ -5092,6 +5120,7 @@ function setCampoConTooltip(idCampo, valor) {
 
 </script>
 
+{% include '_cot_stock_fichas.html' %}
 <script>
 // =====================================================================================
 // v41.1 · ARMADO RÁPIDO: catálogo completo en memoria (búsqueda al instante por palabras, sin tildes), familia y calidad
@@ -5110,7 +5139,6 @@ function setCampoConTooltip(idCampo, valor) {
     const chip = (inv) => `<span class="cz-chip ${inv}">${CORTO[inv]}</span>`;
     let ultimoTermino = '';
     let optActual = null;
-    const movsCache = {};
 
     // ---------------- catálogo ----------------
     function cargarCatalogo(inv) {
@@ -5216,26 +5244,6 @@ function setCampoConTooltip(idCampo, valor) {
     // ---------------- stock en las dos empresas del producto elegido ----------------
     function ocultarDual() { optActual = null; $('#cotStockDual').addClass('d-none').empty(); }
 
-    function htmlMovs(lista, max) {
-        if (!lista || !lista.length) return '<div class="u">Sin movimientos registrados.</div>';
-        return lista.slice(0, max).map(m => {
-            const ent = m.tipo === 'ENTRADA', sal = m.tipo === 'SALIDA';
-            const q = ent ? `+${fmt(m.cantidad)}` : (sal ? `−${fmt(m.cantidad)}` : `${esc(m.tipo)} ${fmt(m.cantidad)}`);
-            const detalle = [m.motivo, m.quien, m.ref].filter(Boolean).join(' · ');
-            const hace = m.dias == null ? '' : (m.dias === 0 ? 'hoy' : `hace ${m.dias} d`);
-            return `<div class="cz-mov" title="${esc(detalle)}"><span class="f">${esc(m.fecha)}</span><span class="q ${ent ? 'in' : (sal ? 'out' : '')}">${q}</span>
-                    <span class="m">${esc(detalle) || '—'}</span><span class="f ms-auto">${hace}</span></div>`;
-        }).join('');
-    }
-
-    function pedirMovs(skus, n) {
-        const faltan = skus.filter(s => !movsCache[s + '|' + n]);
-        if (!faltan.length) return Promise.resolve();
-        return fetch(`/cotizaciones/api/movimientos?n=${n}&skus=${encodeURIComponent(faltan.join(','))}`, { headers: { 'Accept': 'application/json' } })
-            .then(r => r.json())
-            .then(d => { Object.entries(d.datos || {}).forEach(([sku, v]) => { movsCache[sku + '|' + n] = v; }); });
-    }
-
     function mostrarDual(opt) {
         if (!opt || !opt.value || modoActual !== 'PRODUCTO') return ocultarDual();
         optActual = opt;
@@ -5254,13 +5262,17 @@ function setCampoConTooltip(idCampo, valor) {
         $('#cotStockDual').html(tile(inv, stock, true) + tile(otro, stockOtro, stockOtro !== null) + '<div id="czHint" class="cz-hint d-none"></div>')
             .removeClass('d-none');
         actualizarHint();
-        pedirMovs([sku], 3).then(() => {
+        CotFichas.pedir([sku], 5).then(() => {
             if (optActual !== opt) return;
-            const d = movsCache[sku + '|3'];
+            const d = CotFichas.dato(sku, 5);
             if (!d) return;
             ['ANCLAJES', 'IMPORTBOLTS'].forEach(i => {
                 if (!d[i].existe) return;
-                $(`#cotStockDual .cz-movs-${i}`).html(htmlMovs(d[i].movs, 3));
+                const r = d[i].resumen || {};
+                $(`#cotStockDual .cz-movs-${i}`).html(
+                    `<div class="mb-1">${CotFichas.frescura(r)} <i class="bi bi-question-circle text-muted" style="cursor:help" title="${esc(CotFichas.textoLeyenda())}"></i> <span class="u">${esc(r.texto || '')}</span></div>` +
+                    `<div class="u mb-1"><i class="bi bi-clipboard-check"></i> Último conteo físico: ${r.conteo ? `<b>${esc(r.conteo.fecha)}</b> (hace ${r.conteo.dias} d)` : '<b>nunca</b>'}</div>` +
+                    (d[i].movs || []).slice(0, 3).map(m => CotFichas.movHtml(m)).join(''));
                 if (d[i].ubicacion) $(`#cotStockDual .cz-ubi-${i}`).text(`Ubic. ${d[i].ubicacion}`);
             });
         }).catch(() => $('#cotStockDual [class^="cz-movs-"]').html('<span class="u">No se pudieron leer los movimientos.</span>'));
@@ -5277,18 +5289,15 @@ function setCampoConTooltip(idCampo, valor) {
         const stockOtro = (otroRaw === '' || otroRaw == null) ? 0 : Number(otroRaw);
         const cant = parseFloat($('#cantidadInput').val()) || 0;
         if (!(stockOtro > 0 && (cant > stock || stock <= 0))) { h.addClass('d-none'); return; }
-        const bloqueado = obtenerInventarioBloqueado();
-        const base = `<i class="bi bi-lightbulb"></i> ${cant > stock && stock > 0 ? `En ${NOMBRE[inv]} solo hay ${fmt(stock)}.` : `En ${NOMBRE[inv]} no hay stock.`}
-                      <b>${NOMBRE[otro]}</b> tiene <b>${fmt(stockOtro)}</b> und.`;
-        h.html(bloqueado && bloqueado !== otro
-            ? `${base} Esta cotización ya tiene productos de ${NOMBRE[bloqueado]} (no se mezclan inventarios): para ${NOMBRE[otro]} haz otra cotización.`
-            : `${base} <button type="button" class="btn btn-sm btn-outline-dark py-0 ms-1 fw-bold" onclick="cotUsarOtro('${esc(sku)}', '${otro}')">Cotizar desde ${NOMBRE[otro]}</button>`)
+        const suma = Math.max(stock, 0) + stockOtro;
+        h.html(`<i class="bi bi-lightbulb"></i> ${cant > stock && stock > 0 ? `En ${NOMBRE[inv]} solo hay ${fmt(stock)}.` : `En ${NOMBRE[inv]} no hay stock.`}
+                 <b>${NOMBRE[otro]}</b> tiene <b>${fmt(stockOtro)}</b> und.
+                 ${cant <= suma ? `<b>Sumando las dos sí alcanza</b> (${fmt(suma)}): agrégalo y usa "Completar con ${NOMBRE[otro]}" en la lista de abajo, o` : `<b>Ni sumando las dos alcanza</b> (${fmt(suma)}). Puedes cotizarlo igual, o`}
+                 <button type="button" class="btn btn-sm btn-outline-dark py-0 ms-1 fw-bold" onclick="cotUsarOtro('${esc(sku)}', '${otro}')">Tomarlo de ${NOMBRE[otro]}</button>`)
          .removeClass('d-none');
     }
 
     window.cotUsarOtro = function (sku, inv) {
-        const bloqueado = obtenerInventarioBloqueado();
-        if (bloqueado && bloqueado !== inv) return;
         document.getElementById(inv === 'IMPORTBOLTS' ? 'invImportBolts' : 'invAnclajes').checked = true;
         const p = window.cambiarInventario(inv);
         Promise.resolve(p).then(() => {
@@ -5357,48 +5366,45 @@ function setCampoConTooltip(idCampo, valor) {
         return resultados.map((r, i) => [peso(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]).slice(0, 300);
     }
 
-    // ---------------- movimientos de los ítems del carrito ----------------
+    // ---------------- fichas de stock de los ítems del carrito ----------------
     let tMovs = null;
     function refrescarMovs() {
-        const panel = $('#cotMovsPanel');
-        const prods = (carrito || []).filter(i => i.tipo === 'PRODUCTO' && i.sku);
-        if (!prods.length) {
-            panel.html('<div class="text-muted small fst-italic">Cuando agregues productos, aquí verás cuánto hay en cada empresa y sus últimas entradas y salidas con fecha.</div>');
-            return;
-        }
-        const skus = [...new Set(prods.map(i => String(i.sku)))];
-        if (skus.some(s => !movsCache[s + '|4'])) panel.html('<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo el Kardex...</div>');
-        pedirMovs(skus, 4).then(() => {
-            let filas = '';
-            prods.forEach(it => {
-                const d = movsCache[String(it.sku) + '|4'];
-                if (!d) return;
-                const origen = it.origen_inventario || 'ANCLAJES';
-                const celda = (i) => {
-                    const x = d[i];
-                    if (!x.existe) return '<span class="text-muted">—</span>';
-                    const falta = (i === origen && it.cantidad > (x.stock || 0)) ? `<div class="text-danger fw-bold" style="font-size:.7rem">faltan ${fmt(it.cantidad - (x.stock || 0))}</div>` : '';
-                    return `<b class="${(x.stock || 0) > 0 ? '' : 'text-danger'}">${fmt(x.stock)}</b>${i === origen ? ' <span class="badge bg-light text-dark border" style="font-size:.6rem">cotizado</span>' : ''}${falta}`;
-                };
-                const movs = [].concat(
-                    (d.ANCLAJES.movs || []).map(m => Object.assign({ inv: 'ANCLAJES' }, m)),
-                    (d.IMPORTBOLTS.movs || []).map(m => Object.assign({ inv: 'IMPORTBOLTS' }, m))
-                ).sort((a, b) => (a.dias ?? 99999) - (b.dias ?? 99999)).slice(0, 4);
-                const movsHtml = movs.length ? movs.map(m => htmlMovs([m], 1).replace('<span class="f">', `${chip(m.inv)} <span class="f">`)).join('')
-                                             : '<span class="text-muted">Sin movimientos.</span>';
-                filas += `<tr>
-                    <td class="ps-0" style="min-width: 180px;"><b class="text-primary">${esc(it.sku)}</b> <span class="text-muted">· cotizas ${fmt(it.cantidad)}</span>
-                        <div class="text-truncate" style="max-width: 260px;" title="${esc(d.nombre)}">${esc(d.nombre)}</div></td>
-                    <td class="text-center">${celda('ANCLAJES')}</td>
-                    <td class="text-center">${celda('IMPORTBOLTS')}</td>
-                    <td style="min-width: 260px;">${movsHtml}</td>
-                </tr>`;
-            });
-            panel.html(`<div class="table-responsive"><table class="table table-sm mb-0 cz-movs-t">
-                <thead><tr class="text-muted"><th class="ps-0">Producto</th><th class="text-center">${chip('ANCLAJES')} Anclajes</th>
-                <th class="text-center">${chip('IMPORTBOLTS')} Import Bolts</th><th>Últimos movimientos (fecha · cantidad · motivo)</th></tr></thead>
-                <tbody>${filas}</tbody></table></div>`);
-        }).catch(() => panel.html('<div class="text-danger small">No se pudieron leer los movimientos del Kardex.</div>'));
+        const lineas = (carrito || []).filter(i => i.tipo === 'PRODUCTO' && i.sku)
+            .map(i => ({ sku: i.sku, nombre: i.nombre, origen: i.origen_inventario || 'ANCLAJES', cantidad: i.cantidad }));
+        CotFichas.render(document.getElementById('cotMovsPanel'), lineas, { onCompletar: completarCon });
+    }
+
+    // "Completar con la otra empresa": lo que no alcanza en una empresa pasa a otra línea de la otra (mismo precio)
+    function completarCon(sku, falta, con) {
+        const linea = carrito.find(i => i.tipo === 'PRODUCTO' && String(i.sku) === String(sku) && (i.origen_inventario || 'ANCLAJES') === falta);
+        const d = CotFichas.dato(String(sku), 5);
+        if (!linea || !d) return;
+        cargarCatalogo(con).then(lista => {
+            const p = lista.find(x => String(x.sku) === String(sku));
+            if (!p) return Swal.fire('No disponible', `El código ${sku} no existe en ${NOMBRE[con]}.`, 'warning');
+            const stockAqui = Math.max(d[falta].stock || 0, 0);
+            const total = linea.cantidad;
+            const resto = stockAqui > 0 ? total - stockAqui : total;
+            if (stockAqui > 0) {
+                linea.cantidad = stockAqui;
+                linea.subtotal = parseFloat((stockAqui * linea.precio).toFixed(2));
+            } else {
+                carrito.splice(carrito.indexOf(linea), 1);
+            }
+            const ya = carrito.find(i => i.tipo === 'PRODUCTO' && String(i.sku) === String(sku) && i.origen_inventario === con);
+            if (ya) {
+                ya.cantidad += resto;
+                ya.subtotal = parseFloat((ya.cantidad * ya.precio).toFixed(2));
+            } else {
+                carrito.push(Object.assign({}, linea, {
+                    id: p.id, origen_inventario: con, stock: p.stock, estado: p.estado || '', cantidad: resto,
+                    subtotal: parseFloat((resto * linea.precio).toFixed(2))
+                }));
+            }
+            renderizarTabla();
+            Swal.fire({ icon: 'success', toast: true, position: 'top-end', showConfirmButton: false, timer: 2500,
+                        title: stockAqui > 0 ? `${sku}: ${fmt(stockAqui)} de ${NOMBRE[falta]} + ${fmt(resto)} de ${NOMBRE[con]}` : `${sku}: pasó a ${NOMBRE[con]}` });
+        });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -5423,6 +5429,7 @@ function setCampoConTooltip(idCampo, valor) {
             if (e.key === 'Enter') { e.preventDefault(); const b = document.getElementById('btnAgregar'); if (!b.disabled) b.click(); }
         });
         $('#cantidadInput').on('input', actualizarHint);
+        document.addEventListener('input', (e) => { if (e.target.classList && e.target.classList.contains('cot-extra')) e.target.classList.remove('is-invalid'); });
         document.addEventListener('keydown', (e) => {
             if (e.key === 'F2' && modoActual === 'PRODUCTO') { e.preventDefault(); $('#productoSelect').select2('open'); }
         });

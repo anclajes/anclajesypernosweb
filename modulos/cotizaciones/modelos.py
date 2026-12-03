@@ -6,9 +6,10 @@ Son tablas PROPIAS (no usan Order / OrderDetail): el módulo antiguo de Nueva Ve
 toneladas no se tocan. Los clientes, contactos y productos son los mismos de siempre.
 Los nombres de las columnas son los mismos que en Order / OrderDetail para que el formulario y el PDF funcionen igual.
 NADA se borra: una cotización se ANULA (y se puede restaurar) y un contacto se DESACTIVA (y se puede reactivar)."""
+import json
 from models import db, hora_peru
 
-__all__ = ['Cotizacion', 'CotizacionItem', 'CotizacionKitComp', 'CotizacionEvento', 'CotizacionDoc', 'CotContactoBaja']
+__all__ = ['Cotizacion', 'CotizacionItem', 'CotizacionKitComp', 'CotizacionEvento', 'CotizacionDoc', 'CotContactoBaja', 'CotConfig']
 
 
 class Cotizacion(db.Model):
@@ -72,6 +73,8 @@ class Cotizacion(db.Model):
     fecha_venta = db.Column(db.DateTime, nullable=True)
 
     duplicada_de_id = db.Column(db.Integer, nullable=True)                  # si nació con "Duplicar"
+    alerta_stock = db.Column(db.String(10))                                 # v41.1: OK / COMPLETA / FALTA (foto al guardar, informativo)
+    campos_extra = db.Column(db.Text)                                       # v41.2: JSON [{id, etiqueta, tipo, valor, pdf, seccion}] (copia al guardar)
     creado_en = db.Column(db.DateTime, default=hora_peru)
     actualizado_en = db.Column(db.DateTime, default=hora_peru, onupdate=hora_peru)
 
@@ -96,6 +99,14 @@ class Cotizacion(db.Model):
     @property
     def subtotal_bruto(self):
         return round((self.subtotal or 0) + (self.descuento_total or 0), 2)
+
+    @property
+    def extras(self):
+        """Campos adicionales (configurables por Gerencia) con su valor al guardar."""
+        try:
+            return json.loads(self.campos_extra) if self.campos_extra else []
+        except ValueError:
+            return []
 
     @property
     def oc_vigente(self):
@@ -131,6 +142,8 @@ class CotizacionItem(db.Model):
     desc_tipo = db.Column(db.String(10), default='')
     desc_valor = db.Column(db.Float, default=0.0)
     desc_label = db.Column(db.String(100), default='')
+    stock_origen = db.Column(db.Integer, nullable=True)                     # v41.1: stock en su empresa al cotizar
+    stock_otro = db.Column(db.Integer, nullable=True)                       # v41.1: stock en la otra empresa al cotizar (None = no existe)
 
     product = db.relationship('Product')
     product_importbolts = db.relationship('ProductImportBolts')
@@ -192,3 +205,14 @@ class CotContactoBaja(db.Model):
     inactivo = db.Column(db.Boolean, default=True)
     fecha = db.Column(db.DateTime, default=hora_peru)
     por = db.Column(db.String(150))
+
+
+class CotConfig(db.Model):
+    """v41.2 · Configuración del módulo que edita Gerencia (clave → JSON): listas de condiciones de pago, validez, motivos,
+    campos adicionales del formulario y días del semáforo de stock."""
+    __tablename__ = 'cot_config'
+    id = db.Column(db.Integer, primary_key=True)
+    clave = db.Column(db.String(40), unique=True, nullable=False)
+    valor = db.Column(db.Text)
+    actualizado_por = db.Column(db.String(150))
+    actualizado_en = db.Column(db.DateTime, default=hora_peru)

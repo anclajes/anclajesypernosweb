@@ -17,7 +17,7 @@
 # Este archivo NO se importa: app.py lo carga (lista MODULOS_EN_ARCHIVOS). Ver MAPA.md.
 # =====================================================================================
 from functools import wraps as _wraps_cot
-from models import Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja
+from models import Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja, CotConfig
 
 ROLES_COT = ['vendedor', 'admin', 'administracion']     # arman sus propias cotizaciones
 ROLES_COT_VEN_TODO = ['admin']                          # Gerencia: ve las de todos (por ahora solo Gerencia)
@@ -64,7 +64,93 @@ NOMBRES_PAGINA.update({
     'cot_editar': ('Cotizaciones', 'Editar cotización'),
     'cot_detalle': ('Cotizaciones', 'Ver cotización'),
     'cot_pdf': ('Cotizaciones', 'PDF de cotización'),
+    'cot_clientes': ('Cotizaciones', 'Clientes y contactos'),
+    'cot_cliente': ('Cotizaciones', 'Ficha de cliente'),
+    'cot_clientes_excel': ('Cotizaciones', 'Excel de clientes y contactos'),
+    'cot_config': ('Cotizaciones', 'Configuración'),
 })
+
+# ------------------------------------------------ configuración (Gerencia) ------------------------------------------------
+TIPOS_CAMPO = {'texto': 'Texto', 'numero': 'Número', 'lista': 'Lista de opciones', 'sino': 'Sí / No', 'fecha': 'Fecha'}
+SECCIONES_CAMPO = {'CONDICIONES': 'Condiciones comerciales', 'ENTREGA': 'Entrega'}
+COT_CFG_DEFECTO = {
+    'condiciones_pago': ['Contado', 'Contra-entrega', 'Crédito 7 días', 'Crédito 15 días', 'Crédito 30 días', 'Factura Negociable', 'Adelanto'],
+    'validez': ['5 días', '7 días', '15 días', '30 días'],
+    'motivos_perdida': [o for g in MOTIVOS_COT['PERDIDA'] for o in g['opciones'] if o != 'Otro'],
+    'motivos_anulacion': [o for g in MOTIVOS_COT['ANULADA'] for o in g['opciones'] if o != 'Otro'],
+    'campos': [],                                   # [{id, etiqueta, tipo, opciones, obligatorio, pdf, seccion, activo}]
+    'semaforo': {'reciente': 30, 'medio': 90},
+}
+
+
+def _cot_cfg():
+    """Configuración vigente (lo guardado por Gerencia sobre los valores por defecto). Se lee una vez por petición."""
+    if 'cot_cfg' in g:
+        return g.cot_cfg
+    cfg = json.loads(json.dumps(COT_CFG_DEFECTO))
+    try:
+        for r in CotConfig.query.all():
+            try:
+                cfg[r.clave] = json.loads(r.valor)
+            except (TypeError, ValueError):
+                pass
+    except Exception:
+        db.session.rollback()
+    g.cot_cfg = cfg
+    return cfg
+
+
+def _cot_motivos():
+    cfg = _cot_cfg()
+    return {'PERDIDA': [{'titulo': 'Motivos', 'opciones': cfg['motivos_perdida'] + ['Otro']}],
+            'ANULADA': [{'titulo': 'Motivos', 'opciones': cfg['motivos_anulacion'] + ['Otro']}]}
+
+
+def _cot_campos_activos():
+    return [c for c in _cot_cfg().get('campos', []) if c.get('activo', True)]
+
+
+def _cot_valor_campo(cf, v):
+    """Texto para mostrar el valor de un campo adicional (PDF y detalle)."""
+    if cf.get('tipo') == 'sino':
+        return {'SI': 'Sí', 'NO': 'No'}.get(v, v)
+    if cf.get('tipo') == 'fecha':
+        try:
+            return datetime.strptime(v, '%Y-%m-%d').strftime('%d/%m/%Y')
+        except (TypeError, ValueError):
+            return v
+    return v
+
+
+def _cot_leer_campos(extra_in):
+    """Valida los campos adicionales del formulario. Devuelve (lista_para_guardar, error)."""
+    extra_in = extra_in if isinstance(extra_in, dict) else {}
+    salida = []
+    for cf in _cot_campos_activos():
+        v = str(extra_in.get(cf['id'], '') or '').strip()[:300]
+        et = cf.get('etiqueta', 'campo')
+        if v:
+            if cf['tipo'] == 'numero':
+                try:
+                    float(v.replace(',', '.'))
+                except ValueError:
+                    return None, f'"{et}" debe ser un número.'
+            elif cf['tipo'] == 'lista' and v not in (cf.get('opciones') or []):
+                return None, f'Elige una opción válida en "{et}".'
+            elif cf['tipo'] == 'sino' and v not in ('SI', 'NO'):
+                return None, f'Elige Sí o No en "{et}".'
+            elif cf['tipo'] == 'fecha':
+                try:
+                    datetime.strptime(v, '%Y-%m-%d')
+                except ValueError:
+                    return None, f'"{et}" debe ser una fecha.'
+        if cf.get('obligatorio') and not v:
+            return None, f'Completa el campo "{et}".'
+        if v:
+            salida.append({'id': cf['id'], 'etiqueta': et, 'tipo': cf['tipo'], 'valor': v, 'texto': _cot_valor_campo(cf, v),
+                           'pdf': bool(cf.get('pdf')), 'seccion': cf.get('seccion', 'CONDICIONES')})
+    return salida, None
+
 
 # ------------------------------------------------ tablas ------------------------------------------------
 _cot_ok = False
@@ -76,8 +162,11 @@ def _asegurar_cot():
     if _cot_ok:
         return True
     try:
-        for modelo in (Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja):
+        for modelo in (Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja, CotConfig):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
+        # v41.1: foto del stock al cotizar (informativo)
+        _agregar_columnas_si_faltan('cotizacion', [('alerta_stock', 'VARCHAR(10)'), ('campos_extra', 'TEXT')])
+        _agregar_columnas_si_faltan('cotizacion_item', [('stock_origen', 'INTEGER'), ('stock_otro', 'INTEGER')])
         _cot_ok = True
     except Exception as e:
         db.session.rollback()
@@ -154,6 +243,7 @@ def _cot_snapshot(c):
         'moneda': c.moneda, 'tc': c.tipo_cambio, 'subtotal_bruto': c.subtotal_bruto, 'descuento': c.descuento_total,
         'subtotal': c.subtotal, 'igv': c.igv, 'total': c.total, 'atencion': c.atencion, 'orden_compra': c.orden_compra,
         'condicion_pago': c.condicion_pago, 'validez': c.validez_oferta, 'entrega': _cot_texto_entrega(c),
+        'campos': [f"{e['etiqueta']}: {e.get('texto', e['valor'])}" for e in c.extras],
         'items': [{'sku': i.sku, 'desc': i.descripcion, 'um': i.um, 'cant': i.cantidad, 'precio': i.precio_aplicado,
                    'subtotal': i.subtotal} for i in c.items],
     }
@@ -202,6 +292,39 @@ def _cot_contactos_baja_ids(ids):
         return set()
     return {b.contacto_id for b in CotContactoBaja.query.filter(CotContactoBaja.contacto_id.in_(list(ids)),
                                                                 CotContactoBaja.inactivo.is_(True)).all()}
+
+
+ALERTAS_STOCK = {
+    'OK':       {'txt': 'Hay stock para todo', 'icono': 'bi-check-circle-fill', 'color': '#15803d'},
+    'COMPLETA': {'txt': 'Alcanza sumando Anclajes + Import Bolts', 'icono': 'bi-exclamation-circle-fill', 'color': '#b45309'},
+    'FALTA':    {'txt': 'Falta stock (ni sumando las dos empresas)', 'icono': 'bi-x-circle-fill', 'color': '#b91c1c'},
+}
+
+
+def _cot_alerta_stock(items):
+    """Con la foto del stock al cotizar: OK (cada línea alcanza en su empresa), COMPLETA (no alcanza en la empresa elegida
+    pero sí sumando las dos) o FALTA. Solo informativo: nunca bloquea."""
+    por_sku = {}
+    for i in items:
+        if i.item_type != 'PRODUCTO' or not i.sku:
+            continue
+        g = por_sku.setdefault(i.sku, {'pedido': {}, 'stock': {}})
+        g['pedido'][i.origen_inventario] = g['pedido'].get(i.origen_inventario, 0) + (i.cantidad or 0)
+        otro = 'ANCLAJES' if i.origen_inventario == 'IMPORTBOLTS' else 'IMPORTBOLTS'
+        g['stock'][i.origen_inventario] = i.stock_origen or 0
+        if i.stock_otro is not None:
+            g['stock'].setdefault(otro, i.stock_otro or 0)
+    if not por_sku:
+        return None
+    peor = 'OK'
+    for g in por_sku.values():
+        if all(q <= g['stock'].get(o, 0) for o, q in g['pedido'].items()):
+            continue
+        if sum(g['pedido'].values()) <= sum(max(v, 0) for v in g['stock'].values()):
+            peor = 'COMPLETA' if peor == 'OK' else peor
+        else:
+            peor = 'FALTA'
+    return peor
 
 
 # ------------------------------------------------ LISTA ------------------------------------------------
@@ -272,15 +395,17 @@ def cot_lista():
     return render_template('cot_lista.html', cotizaciones=cotizaciones, conteo=conteo, pestanas=pestanas, vista=vista,
                            texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, vendedores=vendedores,
                            ve_todo=ve_todo, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
-                           total_filas=total_filas, hoy=hora_peru().date(), MOTIVOS_COT=MOTIVOS_COT,
-                           EDITABLES=ESTADOS_COT_EDITABLES)
+                           total_filas=total_filas, hoy=hora_peru().date(), MOTIVOS_COT=_cot_motivos(),
+                           EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK)
 
 
 # ------------------------------------------------ FORMULARIO ------------------------------------------------
 def _cot_datos_formulario():
-    """Lo mismo que necesita la pantalla de Nueva Venta."""
+    """Lo mismo que necesita la pantalla de Nueva Venta + la configuración del módulo."""
     config_tc = SystemConfig.query.get('tipo_cambio')
+    cfg = _cot_cfg()
     return dict(
+        cfg=cfg, campos_extra_cfg=_cot_campos_activos(), SECCIONES_CAMPO=SECCIONES_CAMPO,
         categorias=Category.query.filter(Category.nombre != 'TRASLADO IMPORTBOLTS').all(),
         categorias_importbolts=CategoryImportBolts.query.all(),
         updated_at=config_tc.updated_at.strftime('%d/%m %H:%M') if config_tc and config_tc.updated_at else None,
@@ -355,7 +480,8 @@ def cot_editar(cot_id):
         'condicion': c.condicion_pago or 'Contado', 'validez': c.validez_oferta or '5 días', 'obs': c.observacion or '',
         'agencia': c.agencia or 'NO REQUIERE', 'control_calidad': c.control_calidad or 'NO', 'penalidad': c.penalidad or 'NO',
         'moneda': c.moneda or 'USD', 'desc_tipo': c.descuento_tipo or 'MONTO', 'desc_valor': c.descuento_valor or 0,
-        'origen': c.origen_inventario or 'ANCLAJES',
+        'origen': 'IMPORTBOLTS' if c.origen_inventario == 'IMPORTBOLTS' else 'ANCLAJES',   # MIXTO → abre en Anclajes
+        'extras': {e['id']: e['valor'] for e in c.extras},
     }
     return render_template('cot_form.html', modo_edicion=True, orden=c, items_json=items_js, datos_cot=datos_cot,
                            tc=c.tipo_cambio or 1.0, **_cot_datos_formulario())
@@ -378,6 +504,9 @@ def cot_guardar():
         return {'status': 'error', 'msg': 'Agrega al menos un producto o servicio.'}
     if data.get('control_calidad') not in ('SI', 'NO') or data.get('penalidad') not in ('SI', 'NO'):
         return {'status': 'error', 'msg': 'Indica si requiere certificado de calidad y si aplica penalidad.'}
+    campos_val, err_campos = _cot_leer_campos(data.get('campos_extra'))
+    if err_campos:
+        return {'status': 'error', 'msg': err_campos}
 
     c = None
     if cot_id:
@@ -462,6 +591,7 @@ def cot_guardar():
         c.observacion = (data.get('observacion') or '').strip()
         c.agencia = ((data.get('agencia') or '').strip() or 'NO REQUIERE')[:150]
         c.control_calidad, c.penalidad = data['control_calidad'], data['penalidad']
+        c.campos_extra = json.dumps(campos_val, ensure_ascii=False) if campos_val else None
         c.tipo_entrega = 'Envio' if data.get('tipo_entrega') == 'Envio' else 'Recojo'
         c.direccion_envio = ('RECOJO EN TIENDA / ALMACÉN' if c.tipo_entrega == 'Recojo'
                              else (data.get('direccion_entrega') or cliente.direccion or ''))[:250]
@@ -476,7 +606,7 @@ def cot_guardar():
         if not nueva:
             c.items = []
             db.session.flush()
-        origen_cab = None
+        origenes = set()
         for n, it, tipo, cant, precio, sub in filas:
             origen = 'IMPORTBOLTS' if (tipo == 'PRODUCTO' and it.get('origen_inventario') == 'IMPORTBOLTS') else 'ANCLAJES'
             item = CotizacionItem(orden=n, item_type=tipo, origen_inventario=origen, cantidad=cant, precio_aplicado=precio,
@@ -496,10 +626,17 @@ def cot_guardar():
                 else:
                     item.product_id = prod.id
                 item.sku, item.descripcion = prod.sku, prod.nombre[:600]
+                item.stock_origen = prod.stock_actual or 0
+                OtroModelo = get_modelo_stock('ANCLAJES' if origen == 'IMPORTBOLTS' else 'IMPORTBOLTS')
+                otro_q = OtroModelo.query.filter(OtroModelo.sku == prod.sku)
+                if OtroModelo is Product:
+                    otro_q = otro_q.filter(Product.es_shadow_importbolts.isnot(True))
+                otro_p = otro_q.first()
+                item.stock_otro = (otro_p.stock_actual or 0) if otro_p else None
                 cat = it.get('precio_catalogo_sistema')
                 item.precio_catalogo_sistema = _cot_float(cat, 0.0) if cat is not None else \
                     round((prod.precio_unidad or 0) * (tc if moneda == 'PEN' else 1), 6)
-                origen_cab = origen_cab or origen
+                origenes.add(origen)
             else:
                 titulo = (it.get('titulo_glb') or '').strip().upper()[:200]
                 cuerpo = (it.get('descripcion_glb') or re.sub(r'<[^>]*>', '', it.get('nombre') or '')).strip().upper()
@@ -521,7 +658,8 @@ def cot_guardar():
                             product_id=p_comp.id if p_comp else None, nombre=((p_comp.nombre if p_comp else comp.get('nombre')) or '')[:500],
                             cantidad_requerida=int(max(1, _cot_float(comp.get('qty'), 1)))))
             c.items.append(item)
-        c.origen_inventario = origen_cab or 'ANCLAJES'
+        c.origen_inventario = 'MIXTO' if len(origenes) > 1 else (origenes.pop() if origenes else 'ANCLAJES')
+        c.alerta_stock = _cot_alerta_stock(c.items)
 
         # 5. NÚMERO / HISTORIAL
         if nueva:
@@ -544,7 +682,7 @@ def cot_guardar():
         app.logger.exception("Error al guardar la cotización")
         return {'status': 'error', 'msg': f'No se pudo guardar: {e}'}, 500
 
-    return {'status': 'success', 'cot_id': c.id, 'numero': c.numero_visual, 'nueva': nueva,
+    return {'status': 'success', 'cot_id': c.id, 'numero': c.numero_visual, 'nueva': nueva, 'alerta_stock': c.alerta_stock,
             'url_pdf': url_for('cot_pdf', cot_id=c.id), 'url_detalle': url_for('cot_detalle', cot_id=c.id),
             'url_editar': url_for('cot_editar', cot_id=c.id), 'url_lista': url_for('cot_lista'),
             'url_nueva': url_for('cot_nueva')}
@@ -565,7 +703,7 @@ def cot_detalle(cot_id):
             datos = None
         eventos.append((e, datos))
     return render_template('cot_detalle.html', c=c, eventos=eventos, es_mia=_cot_es_mia(c), hoy=hora_peru().date(),
-                           MOTIVOS_COT=MOTIVOS_COT, EDITABLES=ESTADOS_COT_EDITABLES, texto_entrega=_cot_texto_entrega(c),
+                           MOTIVOS_COT=_cot_motivos(), EDITABLES=ESTADOS_COT_EDITABLES, texto_entrega=_cot_texto_entrega(c), ALERTAS_STOCK=ALERTAS_STOCK,
                            duplicada_de=Cotizacion.query.get(c.duplicada_de_id) if c.duplicada_de_id else None)
 
 
@@ -622,6 +760,7 @@ def cot_pdf(cot_id):
         'condicion_pago': c.condicion_pago or "Contado",
         'validez': c.validez_oferta or "5 días",
         'observacion': c.observacion or "",
+        'campos_extra': [{'etiqueta': e['etiqueta'], 'valor': e.get('texto', e['valor'])} for e in c.extras if e.get('pdf')],
         'logo_path': os.path.join(app.root_path, 'static', 'img', 'logo.png').replace('\\', '/'),
         'bancos_path': os.path.join(app.root_path, 'static', 'img', 'bancos.png').replace('\\', '/'),
     }
@@ -806,7 +945,7 @@ def cot_duplicar(cot_id):
         for campo in ('cliente_id', 'atencion', 'contacto_telefono', 'contacto_area', 'contacto_correo',
                       'origen_inventario', 'moneda', 'tipo_cambio', 'subtotal', 'igv', 'total', 'descuento_tipo', 'descuento_valor',
                       'descuento_total', 'condicion_pago', 'validez_oferta', 'observacion', 'agencia', 'control_calidad', 'penalidad',
-                      'tipo_entrega', 'direccion_envio', 'fecha_entrega', 'dias_habiles_entrega'):
+                      'tipo_entrega', 'direccion_envio', 'fecha_entrega', 'dias_habiles_entrega', 'campos_extra'):
             setattr(c, campo, getattr(o, campo))
         if o.vendedor_id == c.vendedor_id:
             c.contacto_id = o.contacto_id       # el contacto es del vendedor: solo se copia si es el mismo
@@ -901,13 +1040,65 @@ def cot_api_productos():
         'otro': stock_otro.get(p.sku)} for p in sorted(propios, key=lambda x: x.sku or '')]}
 
 
-def _cot_movs(Modelo, prod_id, n):
-    movs = Modelo.query.filter_by(product_id=prod_id).order_by(Modelo.fecha.desc(), Modelo.id.desc()).limit(n).all()
+def _cot_mov_dict(m, hoy):
+    return {'fecha': _cot_fecha_corta(m.fecha), 'dias': (hoy - m.fecha.date()).days if m.fecha else None,
+            'tipo': (m.tipo or '').upper(), 'cantidad': m.cantidad, 'stock': m.stock_nuevo,
+            'motivo': (m.motivo or '')[:70], 'quien': (m.cliente_razon or m.razon_social_proveedor or '')[:60],
+            'ref': (m.referencia or m.oc_cliente or '')[:40]}
+
+
+COT_DIAS_RECIENTE, COT_DIAS_MEDIO = 30, 90       # semáforo de "qué tan al día está el stock"
+
+
+def _cot_ficha_empresa(Modelo, prod, n):
+    """Stock, últimos movimientos y RESUMEN del Kardex de un producto en una empresa: carga inicial (Excel), última
+    entrada y salida reales (sin saldo inicial ni ajustes de conteo), último conteo físico y desde cuándo no se mueve."""
     hoy = hora_peru().date()
-    return [{'fecha': _cot_fecha_corta(m.fecha), 'dias': (hoy - m.fecha.date()).days if m.fecha else None,
-             'tipo': (m.tipo or '').upper(), 'cantidad': m.cantidad, 'stock': m.stock_nuevo,
-             'motivo': (m.motivo or '')[:60], 'quien': (m.cliente_razon or m.razon_social_proveedor or '')[:60],
-             'ref': (m.referencia or m.oc_cliente or '')[:40]} for m in movs]
+    base = Modelo.query.filter_by(product_id=prod.id)
+    es_inicial = Modelo.motivo.ilike('saldo inicial%')
+    es_conteo = Modelo.motivo.ilike('%conteo f%sico%')
+    reales = base.filter(or_(Modelo.motivo.is_(None), and_(~es_inicial, ~es_conteo)))
+    desc = (Modelo.fecha.desc(), Modelo.id.desc())
+    movs = base.order_by(*desc).limit(n).all()
+    ini = base.filter(es_inicial).order_by(Modelo.fecha.asc(), Modelo.id.asc()).first()
+    ent = reales.filter(Modelo.tipo == 'ENTRADA').order_by(*desc).first()
+    sal = reales.filter(Modelo.tipo == 'SALIDA').order_by(*desc).first()
+    n_reales = reales.count()
+    conteo = None
+    if getattr(prod, 'ultimo_ajuste_auditoria_fecha', None):
+        f = prod.ultimo_ajuste_auditoria_fecha
+        conteo = {'fecha': _cot_fecha_corta(f), 'dias': (hoy - f.date()).days,
+                  'por': prod.ultimo_ajuste_auditoria_conteo_por or prod.ultimo_ajuste_auditoria_por or ''}
+    ult_real = max([m for m in (ent, sal) if m and m.fecha], key=lambda m: m.fecha, default=None)
+    dias_real = (hoy - ult_real.fecha.date()).days if ult_real else None
+    refs = [d for d in (dias_real, conteo['dias'] if conteo else None) if d is not None]
+    dias_ref = min(refs) if refs else None
+    if dias_ref is None:
+        frescura = 'SIN_MOV'
+    elif dias_ref <= _cot_cfg()['semaforo'].get('reciente', COT_DIAS_RECIENTE):
+        frescura = 'RECIENTE'
+    elif dias_ref <= _cot_cfg()['semaforo'].get('medio', COT_DIAS_MEDIO):
+        frescura = 'MEDIA'
+    else:
+        frescura = 'ANTIGUA'
+    if ult_real:
+        txt = (f"Último movimiento: {'entrada' if ult_real.tipo == 'ENTRADA' else 'salida'} "
+               f"{'hoy' if dias_real == 0 else f'hace {dias_real} día(s)'} ({_cot_fecha_corta(ult_real.fecha)})")
+    elif ini:
+        d_ini = (hoy - ini.fecha.date()).days if ini.fecha else None
+        txt = (f"Sin entradas ni salidas desde la carga inicial por Excel del {_cot_fecha_corta(ini.fecha)}"
+               + (f" ({d_ini} días)" if d_ini is not None else ''))
+    else:
+        txt = 'Sin movimientos registrados en el Kardex'
+    return {'existe': True, 'stock': prod.stock_actual or 0, 'ubicacion': prod.ubicacion or '',
+            'movs': [_cot_mov_dict(m, hoy) for m in movs],
+            'resumen': {'texto': txt, 'frescura': frescura, 'dias_sin_mov': dias_real, 'n_movs': n_reales, 'conteo': conteo,
+                        'carga_inicial': {'fecha': _cot_fecha_corta(ini.fecha), 'cantidad': ini.cantidad} if ini else None,
+                        'ultima_entrada': _cot_mov_dict(ent, hoy) if ent else None,
+                        'ultima_salida': _cot_mov_dict(sal, hoy) if sal else None}}
+
+
+_COT_SIN_FICHA = {'existe': False, 'stock': None, 'ubicacion': '', 'movs': [], 'resumen': None}
 
 
 @app.route('/cotizaciones/api/movimientos')
@@ -923,9 +1114,346 @@ def cot_api_movimientos():
         pi = ProductImportBolts.query.filter_by(sku=sku).first()
         datos[sku] = {
             'nombre': (pa or pi).nombre if (pa or pi) else '',
-            'ANCLAJES': {'existe': bool(pa), 'stock': (pa.stock_actual or 0) if pa else None, 'ubicacion': (pa.ubicacion or '') if pa else '',
-                         'movs': _cot_movs(ProductMovement, pa.id, n) if pa else []},
-            'IMPORTBOLTS': {'existe': bool(pi), 'stock': (pi.stock_actual or 0) if pi else None, 'ubicacion': (pi.ubicacion or '') if pi else '',
-                            'movs': _cot_movs(ProductMovementImportBolts, pi.id, n) if pi else []},
+            'ANCLAJES': _cot_ficha_empresa(ProductMovement, pa, n) if pa else dict(_COT_SIN_FICHA),
+            'IMPORTBOLTS': _cot_ficha_empresa(ProductMovementImportBolts, pi, n) if pi else dict(_COT_SIN_FICHA),
         }
-    return {'status': 'success', 'datos': datos}
+    return {'status': 'success', 'datos': datos, 'hora': hora_peru().strftime('%d/%m/%Y %H:%M'), 'umbral': _cot_cfg()['semaforo']}
+
+
+# ------------------------------------------------ v41.2 · CONFIGURACIÓN (solo Gerencia) ------------------------------------------------
+def _cot_lineas(txt, max_items=40, max_len=60):
+    vistos, salida = set(), []
+    for linea in (txt or '').splitlines():
+        v = ' '.join(linea.split())[:max_len]
+        if v and v.lower() not in vistos:
+            vistos.add(v.lower())
+            salida.append(v)
+    return salida[:max_items]
+
+
+@app.route('/cotizaciones/configuracion', methods=['GET', 'POST'])
+@_ruta_cot()
+def cot_config():
+    if session.get('role') != 'admin':
+        return "Solo Gerencia puede cambiar la configuración de cotizaciones.", 403
+    cfg = _cot_cfg()
+    if request.method == 'POST':
+        f = request.form
+        nuevo = {
+            'condiciones_pago': _cot_lineas(f.get('condiciones_pago')),
+            'validez': _cot_lineas(f.get('validez')),
+            'motivos_perdida': _cot_lineas(f.get('motivos_perdida'), max_len=80),
+            'motivos_anulacion': _cot_lineas(f.get('motivos_anulacion'), max_len=80),
+        }
+        errores = []
+        if not nuevo['condiciones_pago']:
+            errores.append('Pon al menos una condición de pago.')
+        if not nuevo['validez'] or any(not re.search(r'\d', v) for v in nuevo['validez']):
+            errores.append('Cada validez debe tener el número de días (ej: "10 días"): con eso se calcula el vencimiento.')
+        try:
+            rec, med = int(f.get('dias_reciente', 30)), int(f.get('dias_medio', 90))
+            if not (1 <= rec < med <= 730):
+                raise ValueError
+            nuevo['semaforo'] = {'reciente': rec, 'medio': med}
+        except (TypeError, ValueError):
+            errores.append('Días del semáforo: "Al día" debe ser menor que "Revisar" (entre 1 y 730).')
+        # Campos adicionales (vienen como JSON desde la tabla editable). No se borran: se desactivan.
+        try:
+            filas = json.loads(f.get('campos_json') or '[]')
+        except ValueError:
+            filas = []
+        previos = {c['id']: c for c in cfg.get('campos', [])}
+        campos, usados = [], set()
+        sig = max([int(c['id'][1:]) for c in previos.values() if re.fullmatch(r'c\d+', c.get('id', ''))] or [0]) + 1
+        for fila in filas[:30]:
+            et = ' '.join(str(fila.get('etiqueta') or '').split())[:60]
+            if not et:
+                continue
+            tipo = fila.get('tipo') if fila.get('tipo') in TIPOS_CAMPO else 'texto'
+            cid = fila.get('id') if fila.get('id') in previos else None
+            if not cid:
+                cid, sig = f'c{sig}', sig + 1
+            if cid in usados:
+                continue
+            usados.add(cid)
+            opciones = _cot_lineas('\n'.join(str(fila.get('opciones') or '').split(',')), max_items=30) if tipo == 'lista' else []
+            if tipo == 'lista' and not opciones:
+                errores.append(f'El campo "{et}" es una lista: escribe sus opciones separadas por comas.')
+            campos.append({'id': cid, 'etiqueta': et, 'tipo': tipo, 'opciones': opciones, 'obligatorio': bool(fila.get('obligatorio')),
+                           'pdf': bool(fila.get('pdf')), 'seccion': fila.get('seccion') if fila.get('seccion') in SECCIONES_CAMPO else 'CONDICIONES',
+                           'activo': bool(fila.get('activo', True))})
+        for cid, c in previos.items():          # un campo quitado de la tabla queda desactivado (no se pierde)
+            if cid not in usados:
+                campos.append(dict(c, activo=False))
+        nuevo['campos'] = campos
+        if errores:
+            for e in errores:
+                flash(e, 'error')
+            return render_template('cot_config.html', cfg=dict(cfg, **{k: v for k, v in nuevo.items() if k != 'semaforo'}),
+                                   TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO)
+        ahora = hora_peru()
+        for clave, valor in nuevo.items():
+            r = CotConfig.query.filter_by(clave=clave).first() or CotConfig(clave=clave)
+            r.valor, r.actualizado_por, r.actualizado_en = json.dumps(valor, ensure_ascii=False), _cot_usuario(), ahora
+            db.session.add(r)
+        registrar_log("Cambió la configuración de Cotizaciones", 'bi-sliders', 'text-primary')
+        db.session.commit()
+        g.pop('cot_cfg', None)
+        flash('Configuración guardada.', 'success')
+        return redirect(url_for('cot_config'))
+    ult = CotConfig.query.order_by(CotConfig.actualizado_en.desc()).first()
+    return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, ultimo=ult)
+
+
+# ------------------------------------------------ v41.2 · CLIENTES Y CONTACTOS (cartera) ------------------------------------------------
+def _cot_ids_cartera(uid):
+    """Clientes de un vendedor: los que cotizó, aquellos donde guardó contactos o rubro, o los que creó."""
+    ids = {r[0] for r in db.session.query(Cotizacion.cliente_id).filter(Cotizacion.vendedor_id == uid).distinct()}
+    ids |= {r[0] for r in db.session.query(ClientContact.client_id).filter(ClientContact.creado_por_id == uid).distinct()}
+    ids |= {r[0] for r in db.session.query(ClientRubroVendedor.client_id).filter(ClientRubroVendedor.vendedor_id == uid).distinct()}
+    ids |= {r[0] for r in db.session.query(Client.id).filter(Client.creado_por_id == uid)}
+    return ids
+
+
+def _cot_rango(desde, hasta):
+    try:
+        d = datetime.strptime(desde, '%Y-%m-%d') if desde else None
+    except ValueError:
+        d = None
+    try:
+        h = datetime.strptime(hasta, '%Y-%m-%d') + timedelta(days=1) if hasta else None
+    except ValueError:
+        h = None
+    return d, h
+
+
+def _cot_metricas(vendedor_id=None, desde=None, hasta=None, por='cliente', ids=None):
+    """Cotizaciones agrupadas por cliente (o por contacto): cantidad por estado, monto por estado y moneda, equivalente en USD
+    (soles ÷ T.C. de cada cotización) y fecha de la última."""
+    campo = Cotizacion.cliente_id if por == 'cliente' else Cotizacion.contacto_id
+    q = db.session.query(campo, Cotizacion.estado, Cotizacion.moneda, func.count(Cotizacion.id), func.sum(Cotizacion.total),
+                         func.sum(Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0)), func.max(Cotizacion.fecha))
+    if vendedor_id:
+        q = q.filter(Cotizacion.vendedor_id == vendedor_id)
+    if desde:
+        q = q.filter(Cotizacion.fecha >= desde)
+    if hasta:
+        q = q.filter(Cotizacion.fecha < hasta)
+    if ids is not None:
+        if not ids:
+            return {}
+        q = q.filter(campo.in_(list(ids)))
+    m = {}
+    for clave, est, mon, n, tot, tot_div, ult in q.group_by(campo, Cotizacion.estado, Cotizacion.moneda).all():
+        if clave is None:
+            continue
+        x = m.setdefault(clave, {'n': {}, 'monto': {}, 'usd': {}, 'ultima': None})
+        x['n'][est] = x['n'].get(est, 0) + n
+        x['monto'].setdefault(est, {})
+        x['monto'][est][mon or 'USD'] = x['monto'][est].get(mon or 'USD', 0) + float(tot or 0)
+        x['usd'][est] = x['usd'].get(est, 0) + float((tot_div if mon == 'PEN' else tot) or 0)
+        if ult and (not x['ultima'] or ult > x['ultima']):
+            x['ultima'] = ult
+    return m
+
+
+def _cot_suma(x, estados, campo='usd'):
+    if not x:
+        return 0 if campo == 'usd' else {}
+    if campo == 'usd':
+        return sum(v for k, v in x['usd'].items() if k in estados)
+    tot = {}
+    for k, por_mon in x['monto'].items():
+        if k in estados:
+            for mon, v in por_mon.items():
+                tot[mon] = tot.get(mon, 0) + v
+    return tot
+
+
+def _cot_filtros_cartera():
+    a = request.args
+    ve_todo = _cot_ve_todo()
+    vend = a.get('vendedor', '')
+    vendedor_id = (int(vend) if vend.isdigit() else None) if ve_todo else session.get('user_id')
+    estado = a.get('estado', '')
+    estados = [estado] if estado in ESTADOS_COT else [k for k in ESTADOS_COT if k != 'ANULADA']
+    desde, hasta = _cot_rango(a.get('desde', ''), a.get('hasta', ''))
+    return dict(ve_todo=ve_todo, vend=vend, vendedor_id=vendedor_id, estado=estado, estados=estados, desde=desde, hasta=hasta,
+                texto=(a.get('q') or '').strip(), orden=a.get('orden', 'vendido'), con_cot=a.get('con_cot') == '1' or bool(estado))
+
+
+def _cot_filas_cartera(fx):
+    """Clientes visibles con sus métricas, filtrados y ordenados (para la lista y el Excel)."""
+    if fx['vendedor_id']:
+        ids = _cot_ids_cartera(fx['vendedor_id'])
+        q = Client.query.filter(Client.id.in_(list(ids))) if ids else None
+    else:
+        q = Client.query
+    if q is None:
+        return [], {}
+    if fx['texto']:
+        like = f"%{fx['texto']}%"
+        por_contacto = db.session.query(ClientContact.client_id).filter(ClientContact.nombre.ilike(like))
+        if fx['vendedor_id']:
+            por_contacto = por_contacto.filter(ClientContact.creado_por_id == fx['vendedor_id'])
+        q = q.filter(or_(Client.nombre.ilike(like), Client.documento.ilike(like), Client.rubro.ilike(like), Client.id.in_(por_contacto)))
+    clientes = q.all()
+    met = _cot_metricas(fx['vendedor_id'], fx['desde'], fx['hasta'], ids={c.id for c in clientes})
+    filas = []
+    for c in clientes:
+        x = met.get(c.id)
+        n_filtro = sum(v for k, v in (x['n'].items() if x else []) if k in fx['estados'])
+        if fx['con_cot'] and not n_filtro:
+            continue
+        filas.append({'c': c, 'm': x, 'n_filtro': n_filtro, 'usd_filtro': _cot_suma(x, fx['estados']),
+                      'monto_filtro': _cot_suma(x, fx['estados'], 'monto'), 'usd_venta': _cot_suma(x, ['VENTA']),
+                      'monto_venta': _cot_suma(x, ['VENTA'], 'monto'), 'ultima': x['ultima'] if x else None})
+    claves = {'vendido': lambda f: (-f['usd_venta'], -f['usd_filtro'], f['c'].nombre or ''),
+              'cotizado': lambda f: (-f['usd_filtro'], f['c'].nombre or ''),
+              'reciente': lambda f: (-(f['ultima'].timestamp() if f['ultima'] else 0), f['c'].nombre or ''),
+              'nombre': lambda f: (f['c'].nombre or '')}
+    filas.sort(key=claves.get(fx['orden'], claves['vendido']))
+    return filas, met
+
+
+def _cot_contactos_de(cliente_ids, vendedor_id):
+    q = ClientContact.query.filter(ClientContact.client_id.in_(list(cliente_ids))) if cliente_ids else None
+    if q is None:
+        return []
+    if vendedor_id:
+        q = q.filter(ClientContact.creado_por_id == vendedor_id)
+    return q.order_by(ClientContact.nombre).all()
+
+
+@app.route('/cotizaciones/clientes')
+@_ruta_cot()
+def cot_clientes():
+    fx = _cot_filtros_cartera()
+    filas, _ = _cot_filas_cartera(fx)
+    # totales de lo que se está viendo
+    tot = {'clientes': len(filas), 'usd_filtro': sum(f['usd_filtro'] for f in filas), 'usd_venta': sum(f['usd_venta'] for f in filas),
+           'n_filtro': sum(f['n_filtro'] for f in filas)}
+    pagina = max(1, request.args.get('pagina', 1, type=int))
+    por_pagina = 50
+    vista = filas[(pagina - 1) * por_pagina: pagina * por_pagina]
+    ids = [f['c'].id for f in vista]
+    n_contactos = {}
+    if ids:
+        qc = db.session.query(ClientContact.client_id, func.count(ClientContact.id)).filter(ClientContact.client_id.in_(ids))
+        if fx['vendedor_id']:
+            qc = qc.filter(ClientContact.creado_por_id == fx['vendedor_id'])
+        n_contactos = dict(qc.group_by(ClientContact.client_id).all())
+    vendedores = User.query.filter(User.role.in_(ROLES_COT), User.desactivado.isnot(True)).order_by(User.nombre_completo).all() if fx['ve_todo'] else []
+    return render_template('cot_clientes.html', filas=vista, fx=fx, tot=tot, n_contactos=n_contactos, vendedores=vendedores,
+                           pagina=pagina, paginas=max(1, math.ceil(len(filas) / por_pagina)), args=request.args.to_dict())
+
+
+@app.route('/cotizaciones/clientes/<int:cliente_id>')
+@_ruta_cot()
+def cot_cliente(cliente_id):
+    c = Client.query.get_or_404(cliente_id)
+    ve_todo = _cot_ve_todo()
+    uid = session.get('user_id')
+    if not ve_todo and c.id not in _cot_ids_cartera(uid):
+        return "Este cliente no está en tu cartera.", 403
+    vendedor_id = None if ve_todo else uid
+    estado = request.args.get('estado', '')
+    qc = Cotizacion.query.filter(Cotizacion.cliente_id == c.id)
+    if vendedor_id:
+        qc = qc.filter(Cotizacion.vendedor_id == vendedor_id)
+    todas = qc.order_by(Cotizacion.fecha.desc()).all()
+    cotizaciones = [x for x in todas if x.estado == estado] if estado in ESTADOS_COT else todas
+    met = _cot_metricas(vendedor_id, por='cliente', ids={c.id}).get(c.id)
+    contactos = _cot_contactos_de({c.id}, vendedor_id)
+    bajas = _cot_contactos_baja_ids([x.id for x in contactos])
+    met_ct = _cot_metricas(vendedor_id, por='contacto', ids={x.id for x in contactos})
+    vivos = [k for k in ESTADOS_COT if k != 'ANULADA']
+    resumen = {
+        'cotizado': _cot_suma(met, vivos, 'monto'), 'aprobado': _cot_suma(met, ['APROBADA'], 'monto'), 'vendido': _cot_suma(met, ['VENTA'], 'monto'),
+        'n': met['n'] if met else {}, 'ultima': met['ultima'] if met else None,
+    }
+    cerradas = resumen['n'].get('VENTA', 0) + resumen['n'].get('PERDIDA', 0)
+    resumen['cierre'] = round(100 * resumen['n'].get('VENTA', 0) / cerradas) if cerradas else None
+    rubro = ClientRubroVendedor.query.filter_by(client_id=c.id, vendedor_id=uid).first()
+    return render_template('cot_cliente.html', c=c, cotizaciones=cotizaciones, total_cot=len(todas), estado=estado, resumen=resumen,
+                           contactos=contactos, bajas=bajas, met_ct=met_ct, ve_todo=ve_todo, vivos=vivos,
+                           rubro=(rubro.rubro if rubro and rubro.rubro else c.rubro), hoy=hora_peru().date())
+
+
+@app.route('/cotizaciones/clientes/excel')
+@_ruta_cot()
+def cot_clientes_excel():
+    """Excel con 3 hojas: Clientes (con lo cotizado y vendido), Contactos y Cotizaciones. Mismos filtros que la pantalla."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    fx = _cot_filtros_cartera()
+    filas, _ = _cot_filas_cartera(fx)
+    ids = {f['c'].id for f in filas}
+    contactos = _cot_contactos_de(ids, fx['vendedor_id'])
+    bajas = _cot_contactos_baja_ids([x.id for x in contactos])
+    met_ct = _cot_metricas(fx['vendedor_id'], fx['desde'], fx['hasta'], por='contacto', ids={x.id for x in contactos})
+    qc = Cotizacion.query.filter(Cotizacion.cliente_id.in_(list(ids))) if ids else None
+    cots = []
+    if qc is not None:
+        if fx['vendedor_id']:
+            qc = qc.filter(Cotizacion.vendedor_id == fx['vendedor_id'])
+        if fx['desde']:
+            qc = qc.filter(Cotizacion.fecha >= fx['desde'])
+        if fx['hasta']:
+            qc = qc.filter(Cotizacion.fecha < fx['hasta'])
+        if fx['estado'] in ESTADOS_COT:
+            qc = qc.filter(Cotizacion.estado == fx['estado'])
+        cots = qc.order_by(Cotizacion.fecha.desc()).all()
+
+    wb = Workbook()
+    cab_font, cab_fill = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor='0B3D91')
+
+    def hoja(ws, cab, datos, anchos):
+        ws.append(cab)
+        for celda in ws[1]:
+            celda.font, celda.fill, celda.alignment = cab_font, cab_fill, Alignment(vertical='center', wrap_text=True)
+        for d in datos:
+            ws.append(d)
+        for i, w in enumerate(anchos, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+        ws.freeze_panes = 'A2'
+        ws.auto_filter.ref = ws.dimensions
+
+    est_cols = [k for k in ESTADOS_COT]
+    ws = wb.active
+    ws.title = 'Clientes'
+    hoja(ws, ['RUC / DNI', 'Razón social', 'Rubro', 'Dirección', 'Distrito', 'Provincia', 'Departamento', 'Estado SUNAT', 'Condición',
+              'N° contactos'] + [f'Cot. {ESTADOS_COT[k]["nombre"]}' for k in est_cols] +
+         ['Cotizado (equiv. USD)', 'Vendido (equiv. USD)', 'Vendido S/', 'Vendido $', 'Última cotización'],
+         [[f['c'].documento, f['c'].nombre, f['c'].rubro or '', f['c'].direccion or '', f['c'].distrito or '', f['c'].provincia or '',
+           f['c'].departamento or '', f['c'].estado or '', f['c'].condicion or '',
+           sum(1 for x in contactos if x.client_id == f['c'].id)] +
+          [(f['m']['n'].get(k, 0) if f['m'] else 0) for k in est_cols] +
+          [round(f['usd_filtro'], 2), round(f['usd_venta'], 2), round(f['monto_venta'].get('PEN', 0), 2), round(f['monto_venta'].get('USD', 0), 2),
+           f['ultima'].strftime('%d/%m/%Y') if f['ultima'] else ''] for f in filas],
+         [14, 40, 18, 40, 16, 14, 14, 12, 12, 10] + [10] * len(est_cols) + [16, 16, 14, 14, 14])
+    cli_por_id = {f['c'].id: f['c'] for f in filas}
+    hoja(wb.create_sheet('Contactos'),
+         ['RUC / DNI', 'Cliente', 'Contacto', 'Área', 'Teléfono', 'Correo', 'Estado', 'Vendedor', 'N° cotizaciones', 'Ventas', 'Vendido (equiv. USD)',
+          'Última cotización', 'Registrado'],
+         [[cli_por_id[x.client_id].documento if x.client_id in cli_por_id else '', cli_por_id[x.client_id].nombre if x.client_id in cli_por_id else '',
+           x.nombre, x.area or '', x.telefono or '', x.correo or '', 'Desactivado' if x.id in bajas else 'Activo',
+           x.creado_por.nombre_completo if x.creado_por else '',
+           sum((met_ct.get(x.id) or {'n': {}})['n'].values()), (met_ct.get(x.id) or {'n': {}})['n'].get('VENTA', 0),
+           round(_cot_suma(met_ct.get(x.id), ['VENTA']), 2),
+           met_ct[x.id]['ultima'].strftime('%d/%m/%Y') if met_ct.get(x.id) and met_ct[x.id]['ultima'] else '',
+           x.created_at.strftime('%d/%m/%Y') if x.created_at else ''] for x in contactos],
+         [14, 36, 26, 18, 14, 28, 12, 22, 12, 10, 16, 14, 12])
+    hoja(wb.create_sheet('Cotizaciones'),
+         ['N°', 'Fecha', 'RUC / DNI', 'Cliente', 'Atención', 'Vendedor', 'Estado', 'Moneda', 'Total', 'Equiv. USD', 'OC cliente', 'Motivo (perdida/anulada)'],
+         [[x.numero_visual, x.fecha.strftime('%d/%m/%Y') if x.fecha else '', x.cliente.documento, x.cliente.nombre, x.atencion or '',
+           x.vendedor.nombre_completo if x.vendedor else '', ESTADOS_COT[x.estado]['nombre'], x.moneda, round(x.total or 0, 2),
+           round((x.total or 0) / (x.tipo_cambio or 1) if x.moneda == 'PEN' else (x.total or 0), 2), x.orden_compra or '',
+           x.motivo_categoria or ''] for x in cots],
+         [18, 12, 14, 36, 22, 22, 11, 8, 12, 12, 14, 26])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"clientes_y_contactos_{hora_peru().strftime('%Y%m%d_%H%M')}.xlsx",
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

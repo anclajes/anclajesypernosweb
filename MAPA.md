@@ -700,10 +700,34 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   "Inventario actualizado". El catálogo COMPLETO del inventario se carga una vez (`/cotizaciones/api/productos?inv=`, con el stock del mismo
   código en la otra empresa en `otro`) y se busca en el navegador: por palabras en cualquier orden y sin tildes (no hace falta elegir
   familia; Familia y Calidad son filtros opcionales con buscador). Al elegir un producto: stock en Anclajes e Import Bolts con sus 3 últimos
-  movimientos y aviso "Cotizar desde la otra empresa" si allí hay más (los inventarios siguen sin mezclarse en una cotización).
+  movimientos y aviso "Tomarlo de la otra empresa" si allí hay más. Una cotización SÍ puede mezclar productos de Anclajes e
+  Import Bolts (no mueve inventario): cada ítem guarda su empresa y la cabecera queda `origen_inventario = MIXTO`
+  (`obtenerInventarioBloqueado()` devuelve null; al editar una MIXTA el selector abre en Anclajes).
   Panel "Stock y últimos movimientos de los ítems" del carrito (`/cotizaciones/api/movimientos?skus=&n=`, sin precios de compra).
   Atajos: Enter en cantidad o precio = Añadir; F2 = buscar producto. Las funciones antiguas se envuelven (aplicarProductoAlPanel,
   cambiarInventario) o se reemplazan (cargarProductos, cargarCalidadesVenta, buscarPorCodigoExacto); los IDs del formulario no cambiaron.
+- **v41.1 · Stock informativo por ítem** (nunca bloquea): `templates/_cot_stock_fichas.html` (`CotFichas.render`, en el armado y en el
+  detalle) muestra por código una pestaña con el stock en las dos empresas, la COBERTURA (OK = alcanza en su empresa / COMPLETA =
+  alcanza sumando Anclajes + Import Bolts, con botón "Completar con …" que parte la línea al mismo precio / FALTA) y, por empresa, el
+  resumen del Kardex (`_cot_ficha_empresa`): carga inicial por Excel ("Saldo Inicial…"), última entrada y salida REALES (sin saldo
+  inicial ni ajustes "Conteo Físico"), último conteo físico (`ultimo_ajuste_auditoria_fecha` / `_conteo_por`), N° de movimientos y
+  semáforo de frescura (≤30 d al día, ≤90 d revisar, más = sin movimiento hace tiempo; `COT_DIAS_RECIENTE/MEDIO`) + nota de confirmar
+  el stock físico con Almacén. Al guardar ya NO se pregunta por el stock. Foto al cotizar: `cotizacion_item.stock_origen / stock_otro`
+  y `cotizacion.alerta_stock` (OK / COMPLETA / FALTA, `_cot_alerta_stock`; columnas agregadas solas con `_agregar_columnas_si_faltan`);
+  la lista muestra la empresa (ANC / IB / ANC+IB) y el icono de alerta; el detalle, "Stock al cotizar" y el stock actual.
+- **v41.2 · Configuración (solo Gerencia)** `/cotizaciones/configuracion` (`cot_config.html`, tabla `cot_config` clave → JSON, `_cot_cfg()`
+  la lee una vez por petición sobre `COT_CFG_DEFECTO`): listas de condición de pago, validez (debe tener el N° de días: calcula el
+  vencimiento), motivos de perdida / anulación ("Otro" siempre se agrega), días del semáforo y **campos adicionales** (texto, número,
+  lista, sí/no, fecha; obligatorio; sale en el PDF; sección Condiciones o Entrega; activo). Los campos no se borran: quitados o
+  desmarcados quedan `activo=False`. Valor por cotización en `cotizacion.campos_extra` (JSON con copia de la etiqueta; `c.extras`),
+  validado en `_cot_leer_campos`; en el PDF salen bajo OBSERVACION (`campos_extra`; el módulo antiguo no lo manda).
+- **v41.2 · Clientes y contactos** `/cotizaciones/clientes` (`cot_clientes.html`): cartera (vendedor: clientes que cotizó o donde guardó
+  contactos / rubro, o que creó, `_cot_ids_cartera`; Gerencia: todos, filtro por vendedor) con N° de cotizaciones por estado, cotizado
+  y vendido (en su moneda y "equiv. USD" = soles ÷ T.C. de cada cotización, `_cot_metricas`), filtros (estado, fechas, búsqueda incl.
+  contactos, orden) y **Excel** (`cot_clientes_excel`: hojas Clientes, Contactos, Cotizaciones). Ficha `/cotizaciones/clientes/<id>`
+  (`cot_cliente.html`): cotizado / aprobado / vendido / tasa de cierre, contactos con lo vendido a cada uno (por `contacto_id`) y sus
+  cotizaciones por estado. Pestañas del módulo: `_cot_nav.html`. Menú: "Clientes y Contactos" y "Config. Cotizaciones" (Gerencia).
+- Semáforo explicado a los vendedores: leyenda "¿Qué significa?" en las fichas (`CotFichas.leyenda`) y ayuda en cada etiqueta.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

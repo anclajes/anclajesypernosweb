@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+{% block content %}
+{#- v41.2 · modulos/cotizaciones/base.py (cot_cliente): ficha del cliente con sus contactos (y lo vendido a cada uno) y sus cotizaciones por estado. -#}
+{% include '_cot_nav.html' %}
+{% macro montos(m) %}{% set hay = namespace(v=false) %}{% for mon, v in (m or {}).items() %}{% if v %}{% set hay.v = true %}<span class="text-nowrap">{{ 'S/' if mon == 'PEN' else '$' }} {{ '{:,.2f}'.format(v) }}</span> {% endif %}{% endfor %}{% if not hay.v %}<span class="text-muted">—</span>{% endif %}{% endmacro %}
+<style>
+    .cf-kpi .card-body { padding: 10px 14px; }
+    .cf-kpi .l { font-size: .7rem; font-weight: 800; color: #64748b; text-transform: uppercase; }
+    .cf-kpi .v { font-size: 1.05rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .cf-t td { vertical-align: middle; font-size: .85rem; }
+    .cf-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cf-tabs a { font-size: .8rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid #e2e8f0; color: #334155; text-decoration: none; background: #fff; }
+    .cf-tabs a.activa { background: #0B3D91; color: #fff; border-color: #0B3D91; }
+    .cot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+</style>
+
+<div class="card border-0 shadow-sm mb-3" style="border-left: 5px solid #0B3D91 !important;">
+    <div class="card-body d-flex flex-wrap justify-content-between gap-2">
+        <div>
+            <h5 class="fw-bold mb-1" style="color:#0B3D91">{{ c.nombre }}</h5>
+            <div class="small text-muted">{{ c.documento }}{% if rubro %} · {{ rubro }}{% endif %} · {{ c.direccion or 'Sin dirección' }}
+                {% if c.distrito %} · {{ c.distrito }}, {{ c.provincia }}{% endif %}</div>
+            <div class="mt-1">
+                {% if c.estado %}<span class="badge {{ 'bg-success' if c.estado == 'ACTIVO' else 'bg-danger' }}">{{ c.estado }}</span>{% endif %}
+                {% if c.condicion %}<span class="badge {{ 'bg-success' if c.condicion == 'HABIDO' else 'bg-warning text-dark' }}">{{ c.condicion }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="d-flex gap-2 align-items-start">
+            <a href="{{ url_for('cot_clientes') }}" class="btn btn-sm btn-outline-secondary fw-bold"><i class="bi bi-arrow-left"></i> Clientes</a>
+            <a href="{{ url_for('cot_clientes_excel', q=c.documento) }}" class="btn btn-sm btn-success fw-bold"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+            <a href="{{ url_for('cot_nueva') }}" class="btn btn-sm btn-warning fw-bold"><i class="bi bi-plus-lg"></i> Nueva cotización</a>
+        </div>
+    </div>
+</div>
+
+<div class="row g-2 mb-3 cf-kpi">
+    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones</div><div class="v">{{ resumen.n.values() | sum }}</div>
+        {% set partes = [] %}{% for k, e in ESTADOS_COT.items() %}{% if resumen.n.get(k) %}{% set _ = partes.append(e.nombre ~ ' ' ~ resumen.n[k]) %}{% endif %}{% endfor %}<div class="small text-muted">{{ partes | join(' · ') }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (sin anuladas)</div><div class="v">{{ montos(resumen.cotizado) }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Aprobado (por cerrar)</div><div class="v" style="color:#4338ca">{{ montos(resumen.aprobado) }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido</div><div class="v text-success">{{ montos(resumen.vendido) }}</div></div></div></div>
+    <div class="col-12 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Tasa de cierre</div>
+        <div class="v">{{ resumen.cierre ~ ' %' if resumen.cierre is not none else '—' }}</div><div class="small text-muted">ventas ÷ (ventas + perdidas){% if resumen.ultima %} · última {{ resumen.ultima.strftime('%d/%m/%Y') }}{% endif %}</div></div></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-5">
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <h6 class="fw-bold mb-2"><i class="bi bi-person-lines-fill"></i> Contactos {{ '' if ve_todo else '(tuyos)' }} <span class="text-muted fw-normal">· {{ contactos | length }}</span></h6>
+            {% if not contactos %}<div class="text-muted small">No hay contactos guardados. Se crean desde el armado de la cotización ("¿A quién le cotizo?").</div>{% endif %}
+            {% for x in contactos %}{% set m = met_ct.get(x.id) %}
+            <div class="border rounded p-2 mb-2 {{ 'bg-light text-muted' if x.id in bajas }}">
+                <div class="d-flex justify-content-between gap-2">
+                    <div><b>{% if x.id in bajas %}<s>{{ x.nombre }}</s>{% else %}{{ x.nombre }}{% endif %}</b>{% if x.area %} · {{ x.area }}{% endif %}
+                        {% if x.id in bajas %}<span class="badge bg-secondary">desactivado</span>{% endif %}
+                        <div class="small">{% if x.telefono %}<i class="bi bi-telephone"></i> {{ x.telefono }} {% endif %}{% if x.correo %}<i class="bi bi-envelope ms-1"></i> {{ x.correo }}{% endif %}</div>
+                        {% if ve_todo and x.creado_por %}<div class="small text-muted">Vendedor: {{ x.creado_por.nombre_completo }}</div>{% endif %}</div>
+                    <div class="text-end small text-nowrap">
+                        {% if m %}<div>{{ m.n.values() | sum }} cot.{% if m.n.get('VENTA') %} · <b class="text-success">{{ m.n['VENTA'] }} venta(s)</b>{% endif %}</div>
+                        <div class="text-success fw-bold">{{ montos(m.monto.get('VENTA')) }}</div>
+                        <div class="text-muted">última {{ m.ultima.strftime('%d/%m/%y') if m.ultima }}</div>
+                        {% else %}<span class="text-muted">Sin cotizaciones</span>{% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            <div class="small text-muted"><i class="bi bi-info-circle"></i> Lo vendido por contacto cuenta las cotizaciones donde se eligió ese contacto en "¿A quién le cotizo?".</div>
+        </div></div>
+    </div>
+    <div class="col-xl-7">
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h6 class="fw-bold mb-0"><i class="bi bi-file-earmark-text"></i> Cotizaciones</h6>
+                <div class="cf-tabs">
+                    <a href="{{ url_for('cot_cliente', cliente_id=c.id) }}" class="{{ 'activa' if not estado }}">Todas {{ total_cot }}</a>
+                    {% for k, e in ESTADOS_COT.items() %}{% if resumen.n.get(k) %}
+                    <a href="{{ url_for('cot_cliente', cliente_id=c.id, estado=k) }}" class="{{ 'activa' if estado == k }}">{{ e.nombre }} {{ resumen.n[k] }}</a>
+                    {% endif %}{% endfor %}
+                </div>
+            </div>
+            {% if not cotizaciones %}<div class="text-muted small py-3 text-center">No hay cotizaciones aquí.</div>{% else %}
+            <div class="table-responsive"><table class="table table-sm table-hover mb-0 cf-t">
+                <thead class="table-light"><tr><th>N° / Fecha</th><th>Atención</th>{% if ve_todo %}<th>Vendedor</th>{% endif %}<th class="text-end">Total</th><th>Estado</th></tr></thead>
+                <tbody>
+                {% for q in cotizaciones %}{% set e = ESTADOS_COT[q.estado] %}
+                <tr>
+                    <td><a href="{{ url_for('cot_detalle', cot_id=q.id) }}" class="fw-bold text-decoration-none">{{ q.numero_visual }}</a><div class="small text-muted">{{ q.fecha.strftime('%d/%m/%Y') if q.fecha }}</div></td>
+                    <td class="small">{{ q.atencion or '—' }}</td>
+                    {% if ve_todo %}<td class="small">{{ q.vendedor.nombre_completo if q.vendedor }}</td>{% endif %}
+                    <td class="text-end fw-bold text-nowrap">{{ 'S/' if q.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(q.total or 0) }}</td>
+                    <td><span class="cot-badge" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
+                        {% if q.motivo_categoria and q.estado in ['PERDIDA', 'ANULADA'] %}<div class="small text-muted">{{ q.motivo_categoria }}</div>{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% endif %}
+        </div></div>
+    </div>
+</div>
+{% endblock %}
