@@ -58,14 +58,61 @@
     }
 </style>
 
-<!-- ENCABEZADO RESPONSIVE -->
-<div class="card shadow-sm border-0 mb-3" style="border-left: 6px solid var(--theme-primary) !important;">
-    <div class="card-body d-flex flex-column flex-sm-row justify-content-between align-items-center bg-white rounded py-2 gap-2">
-        <div class="d-flex flex-column flex-sm-row align-items-center text-center text-sm-start">
-            <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo Anclajes" style="height: 50px; object-fit: contain;" class="me-0 me-sm-4 pe-0 pe-sm-3 border-0 border-sm-end mb-2 mb-sm-0">
+<!-- ===================== v41.1 · DISEÑO COMPACTO DEL ARMADO DE COTIZACIÓN ===================== -->
+<style>
+    .cz-card { border: 0; border-radius: 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04); background: #fff; }
+    .cz-card > .cz-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding: 9px 14px; border-bottom: 1px solid #eef2f7; }
+    .cz-h h6 { margin: 0; font-size: .86rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+    .cz-paso { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+        background: var(--theme-primary); color: #fff; font-size: .72rem; font-weight: 800; flex: 0 0 auto; }
+    .cz-b { padding: 12px 14px; }
+    .cz-lbl { display: block; font-size: .68rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 3px; }
+    .cz-sub { font-size: .7rem; font-weight: 800; color: var(--theme-primary); text-transform: uppercase; letter-spacing: .04em;
+        border-bottom: 1px dashed #dbe3ee; padding-bottom: 4px; margin: 2px 0 8px; }
+    .cz-ro { background: #f8fafc !important; border-color: #e2e8f0 !important; color: #0f172a; }
+    .cz-nombre { font-weight: 800; font-size: .92rem; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+        padding: 6px 10px; min-height: 34px; }
+    .cz-head { border-left: 5px solid var(--theme-primary); }
+    .cz-head .cz-tit { font-size: 1.05rem; font-weight: 800; color: var(--theme-primary); margin: 0; }
+    .cz-seg .btn { font-weight: 700; font-size: .8rem; }
+    .cz-inv .btn { font-weight: 800; font-size: .82rem; padding: 6px 10px; }
+    .cz-inv .btn-check:checked + .cz-anc { background: #0B3D91; color: #fff !important; border-color: #0B3D91 !important; }
+    .cz-inv .btn-check:checked + .cz-ib { background: #1B5E20; color: #fff !important; border-color: #1B5E20 !important; }
+    .cz-filtros .select2-container .select2-selection--single { height: 31px !important; }
+    .cz-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cz-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; background: #fff; position: relative; }
+    .cz-box.activo { border-width: 2px; }
+    .cz-box[data-inv="ANCLAJES"].activo { border-color: #0B3D91; background: #f3f7fd; }
+    .cz-box[data-inv="IMPORTBOLTS"].activo { border-color: #1B5E20; background: #f2f9ed; }
+    .cz-box .t { font-size: .7rem; font-weight: 800; text-transform: uppercase; color: #64748b; display: flex; justify-content: space-between; }
+    .cz-box .n { font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .cz-box .n.cero { color: #dc2626; }
+    .cz-box .u { font-size: .72rem; color: #64748b; }
+    .cz-mov { font-size: .72rem; color: #334155; display: flex; gap: 6px; align-items: baseline; padding: 1px 0; }
+    .cz-mov .f { color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cz-mov .q { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cz-mov .q.in { color: #15803d; } .cz-mov .q.out { color: #b91c1c; }
+    .cz-mov .m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cz-hint { grid-column: 1 / -1; font-size: .76rem; border-radius: 8px; padding: 6px 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+    .cz-linea { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
+    .cz-tot td { padding: 3px 6px; font-size: .88rem; white-space: nowrap; }
+    .cz-tot .gran { font-size: 1.6rem; font-weight: 900; color: var(--theme-primary); font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+    .cz-movs-t td, .cz-movs-t th { font-size: .78rem; vertical-align: top; }
+    .cz-chip { display: inline-block; font-size: .62rem; font-weight: 800; border-radius: 4px; padding: 0 5px; color: #fff; }
+    .cz-chip.ANCLAJES { background: #0B3D91; } .cz-chip.IMPORTBOLTS { background: #1B5E20; }
+    .cz-kbd { font-size: .66rem; color: #94a3b8; }
+    @media (max-width: 576px) { .cz-dual { grid-template-columns: 1fr; } .cz-tot .gran { font-size: 1.3rem; } }
+</style>
+
+<!-- ENCABEZADO: título + moneda / T.C. + volver -->
+<div class="cz-card cz-head mb-3">
+    <div class="cz-b d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+        <div class="d-flex align-items-center gap-3">
+            <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo" style="height: 38px; object-fit: contain;" class="d-none d-sm-block">
             <div>
-                <h4 class="mb-0 fw-bold fs-5 fs-sm-4" style="color: var(--theme-primary);">
-                    <i class="bi bi-file-earmark-text"></i> 
+                <h4 class="cz-tit">
+                    <i class="bi bi-file-earmark-text"></i>
                     {% if modo_edicion %}
                         Editar {{ orden.numero_visual }}
                         {% set e = ESTADOS_COT[orden.estado] %}
@@ -74,294 +121,177 @@
                         Nueva Cotización
                     {% endif %}
                 </h4>
-                <span class="text-muted small fw-medium">Cotizaciones · {{ session.get('nombre') or session.get('username') }}
+                <span class="text-muted small">Cotizaciones · {{ session.get('nombre') or session.get('username') }}
                     {% if modo_edicion and orden.estado != 'BORRADOR' %}· <span class="text-warning fw-bold">al guardar se crea la revisión {{ orden.numero }}-R{{ (orden.revision or 0) + 1 }}</span>{% endif %}
                 </span>
             </div>
         </div>
-        <div class="w-100 w-sm-auto mt-2 mt-sm-0">
-            <a href="{{ url_for('cot_lista') }}" class="btn btn-outline-secondary btn-sm shadow-sm fw-bold w-100">
-                <i class="bi bi-list-ul me-1"></i> Mis cotizaciones
-            </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="input-group input-group-sm" style="width: auto;">
+                <span class="input-group-text fw-bold text-white border-0" style="background-color: var(--theme-primary);"><i class="bi bi-currency-exchange"></i></span>
+                <select id="selectMoneda" class="form-select fw-bold" style="color: var(--theme-primary); max-width: 160px;" onchange="window.iniciarCambioMoneda(this)">
+                    <option value="PEN">S/ Soles (PEN)</option>
+                    <option value="USD" selected>$ Dólares (USD)</option>
+                </select>
+            </div>
+            <div class="input-group input-group-sm" style="width: auto;">
+                <span class="input-group-text fw-bold text-muted">T.C.</span>
+                <input type="number" id="inputTC" class="form-control fw-bold text-end" value="{{ '%.3f'|format(tc) }}" step="0.001" style="width: 82px;"
+                       onchange="window.recalcularCarritoPorMoneda()" readonly>
+                <button class="btn btn-light border" type="button" onclick="window.actualizarDolar()" title="Consultar SUNAT"><i class="bi bi-arrow-clockwise" style="color: var(--theme-primary);"></i></button>
+            </div>
+            <small class="text-muted text-nowrap" id="msgTC" style="font-size: 0.72rem;">
+                <i class="bi bi-clock-history"></i>
+                {% if updated_at %} Act: {{ updated_at }} ({{ updated_by if updated_by else 'Sistema' }}) {% else %} Dato del día {% endif %}
+            </small>
+            <a href="{{ url_for('cot_lista') }}" class="btn btn-outline-secondary btn-sm fw-bold"><i class="bi bi-list-ul me-1"></i> Mis cotizaciones</a>
         </div>
     </div>
 </div>
 
 <input type="hidden" id="hidden_order_id" value="{{ orden.id if orden else '' }}">
 
-<div class="row g-2 mb-3">
-    {% if info_importacion %}
-    <div class="col-12 col-md-6">
-        <div class="alert py-2 shadow-sm d-flex align-items-center mb-0 border-0 h-100" style="background-color: var(--theme-light); border-left: 4px solid var(--theme-primary) !important;">
-            <i class="bi bi-building fs-4 me-3" style="color: var(--theme-primary);"></i>
-            <div>
-                <h6 class="mb-0 fw-bold small" style="color: var(--theme-primary);">Inventario Anclajes actualizado</h6>
-                <small class="text-muted">
-                    {{ info_importacion.updated_at.strftime('%d/%m/%Y a las %H:%M') }} 
-                    por <strong>{{ info_importacion.updated_by }}</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    {% if info_importacion_ib %}
-    <div class="col-12 col-md-6">
-        <div class="alert py-2 shadow-sm d-flex align-items-center mb-0 border-0 h-100" style="background-color: #f2f9ed; border-left: 4px solid #8BC34A !important;">
-            <i class="bi bi-globe-americas fs-4 me-3" style="color: #1B5E20;"></i>
-            <div>
-                <h6 class="mb-0 fw-bold small" style="color: #1B5E20;">Inventario Import Bolts actualizado</h6>
-                <small class="text-muted">
-                    {{ info_importacion_ib.updated_at.strftime('%d/%m/%Y a las %H:%M') }} 
-                    por <strong>{{ info_importacion_ib.updated_by }}</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-</div>
-
-<!-- BARRA DE MONEDA Y TIPO DE CAMBIO RESPONSIVE -->
-<div class="card mb-3 shadow-sm border-0" style="border-top: 3px solid var(--theme-primary) !important;">
-    <div class="card-body py-2 bg-white">
-        <div class="row align-items-center g-2 justify-content-between">
-            <div class="col-12 col-md-auto d-flex flex-column flex-sm-row gap-2">
-                <div class="input-group input-group-sm shadow-sm">
-                    <span class="input-group-text fw-bold text-white border-0" style="background-color: var(--theme-primary);">
-                        <i class="bi bi-currency-exchange me-1"></i> Moneda
-                    </span>
-                    <select id="selectMoneda" class="form-select fw-bold bg-light" style="color: var(--theme-primary); border-color: var(--theme-primary);" onchange="window.iniciarCambioMoneda(this)">
-                        <option value="PEN">S/ SOLES (PEN)</option>
-                        <option value="USD" selected>  $ DÓLARES (USD)</option>
-                    </select>
-                </div>
-                <div class="input-group input-group-sm shadow-sm">
-                    <span class="input-group-text fw-bold bg-light text-muted border-secondary w-sm-auto w-25">T.C. Venta</span>
-                    <input type="number" id="inputTC" class="form-control fw-bold text-end border-secondary" 
-                           value="{{ '%.3f'|format(tc) }}" step="0.001" style="min-width: 80px;" 
-                           onchange="window.recalcularCarritoPorMoneda()" readonly>
-                    <button class="btn btn-light border-secondary bg-white" type="button" onclick="window.actualizarDolar()" title="Consultar SUNAT">
-                        <i class="bi bi-arrow-clockwise" style="color: var(--theme-primary);"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="col-12 col-md-auto text-center text-md-end">
-                <small class="text-muted text-nowrap fw-medium" id="msgTC" style="font-size: 0.75rem;">
-                    <i class="bi bi-clock-history me-1"></i>
-                    {% if updated_at %} Act: {{ updated_at }} ({{ updated_by if updated_by else 'Sistema' }}) {% else %} Dato del día {% endif %}
-                </small>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div class="row g-3">
-    <!-- COLUMNA IZQUIERDA (CLIENTES Y DATOS) -->
-    <div class="col-lg-4 col-md-12 d-flex flex-column gap-3">
-        
-        <!-- CARD CLIENTE -->
-        <div class="card shadow-sm border-0 m-0 overflow-hidden">
-            <div class="card-header text-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--theme-primary);">
-                <h6 class="mb-0 small fw-bold"><i class="bi bi-person-vcard me-1"></i> 1. Cliente</h6>
-                <div class="d-flex gap-1 w-100 w-sm-auto justify-content-end">
-                    <button class="btn btn-sm btn-light py-0 fw-bold shadow-sm flex-fill flex-sm-grow-0" style="color: var(--theme-primary);" onclick="window.abrirDirectorioClientes()" title="Ver lista de todos los clientes">
-                        <i class="bi bi-journal-bookmark-fill"></i> Directorio
-                    </button>
-                    <button class="btn btn-sm btn-warning text-dark py-0 fw-bold shadow-sm flex-fill flex-sm-grow-0" onclick="window.guardarSoloCliente()" title="Guardar cambios de contacto">
-                        <i class="bi bi-save"></i> Guardar
-                    </button>
+    <!-- ===================== COLUMNA IZQUIERDA: CLIENTE · CONTACTO · ENTREGA · CONDICIONES ===================== -->
+    <div class="col-xl-4 col-lg-5 d-flex flex-column gap-3">
+
+        <!-- 1. CLIENTE -->
+        <div class="cz-card">
+            <div class="cz-h">
+                <h6><span class="cz-paso">1</span> Cliente</h6>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-primary py-0 fw-bold" onclick="window.abrirDirectorioClientes()" title="Ver lista de todos los clientes"><i class="bi bi-journal-bookmark-fill"></i> Directorio</button>
+                    <button class="btn btn-sm btn-warning py-0 fw-bold" onclick="window.guardarSoloCliente()" title="Guardar el rubro del cliente"><i class="bi bi-save"></i> Guardar</button>
                 </div>
             </div>
-            <div class="card-body bg-light">
+            <div class="cz-b">
+                <label class="cz-lbl">RUC / DNI o nombre *</label>
+                <div class="d-flex align-items-stretch gap-1 mb-2">
+                    <div style="flex-grow: 1; min-width: 0;"><select id="cli_doc_select" style="width: 100%;"><option></option></select></div>
+                    <button class="btn btn-dark btn-sm" type="button" id="btnBuscarSunat" onclick="window.buscarClienteApi(false)" title="Consultar SUNAT"><i class="bi bi-search"></i></button>
+                    <button class="btn btn-outline-danger btn-sm bg-white" type="button" onclick="window.confirmarForzado()" title="Forzar actualización desde SUNAT"><i class="bi bi-cloud-arrow-down-fill"></i></button>
+                </div>
+
+                <input type="text" id="cli_nom" class="form-control form-control-sm cz-nombre mb-2" readonly placeholder="Razón social (se llena al buscar)">
+
+                <div class="d-flex flex-wrap gap-1 align-items-center mb-2">
+                    <span id="badge_estado" class="badge bg-secondary opacity-50">Estado: -</span>
+                    <span id="badge_condicion" class="badge bg-secondary opacity-50">Condición: -</span>
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold ms-auto" onclick="window.abrirPortalSunat()" title="Verificar deudas coactivas en SUNAT"><i class="bi bi-shield-exclamation"></i> Deudas</button>
+                </div>
+                <input type="hidden" id="hidden_estado">
+                <input type="hidden" id="hidden_condicion">
+
+                <label class="cz-lbl">Dirección fiscal (SUNAT)</label>
+                <input type="text" id="cli_dir" class="form-control form-control-sm cz-ro mb-1" readonly>
+                <details class="small mb-2">
+                    <summary class="text-muted" style="cursor: pointer; font-size: .74rem;">Ubicación (departamento, provincia, distrito, ubigeo)</summary>
+                    <div class="row g-1 mt-1">
+                        <div class="col-6"><input type="text" id="cli_departamento" class="form-control form-control-sm cz-ro" readonly placeholder="Departamento"></div>
+                        <div class="col-6"><input type="text" id="cli_provincia" class="form-control form-control-sm cz-ro" readonly placeholder="Provincia"></div>
+                        <div class="col-8"><input type="text" id="cli_distrito" class="form-control form-control-sm cz-ro" readonly placeholder="Distrito"></div>
+                        <div class="col-4"><input type="text" id="cli_ubigeo" class="form-control form-control-sm cz-ro text-center" readonly placeholder="Ubigeo"></div>
+                    </div>
+                </details>
+
+                <label class="cz-lbl">Rubro del cliente</label>
+                <input type="text" id="cli_rubro" class="form-control form-control-sm" placeholder="Ej: Minería, Construcción, Retail...">
+                <small class="text-muted fst-italic d-block" style="font-size: 0.68rem;">Se guarda con el botón "Guardar". <span id="lbl_origen_datos"></span></small>
+            </div>
+        </div>
+
+        <!-- ¿A QUIÉN LE COTIZO? -->
+        <div class="cz-card">
+            <div class="cz-h">
+                <h6><i class="bi bi-person-lines-fill" style="color: var(--theme-primary);"></i> ¿A quién le cotizo?</h6>
+                <small class="text-muted" style="font-size: .7rem;">Estos datos van al PDF</small>
+            </div>
+            <div class="cz-b">
+                <div class="d-flex gap-1 mb-2">
+                    <select id="selectContactoGuardado" class="form-select form-select-sm" onchange="aplicarContactoSeleccionado()">
+                        <option value="">-- Sin contacto seleccionado --</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="window.abrirModalNuevoContacto()" title="Nuevo contacto"><i class="bi bi-plus-lg"></i></button>
+                </div>
                 <div class="row g-2">
-                    <div class="col-12">
-                        <label class="small text-muted mb-1 fw-bold">RUC / DNI *</label>
-                        <div class="d-flex align-items-stretch w-100 gap-1">
-                            <div style="flex-grow: 1; min-width: 0;"> 
-                                <select id="cli_doc_select" style="width: 100%;"><option></option></select>
-                            </div>
-                            <button class="btn btn-dark btn-sm shadow-sm" type="button" id="btnBuscarSunat" onclick="window.buscarClienteApi(false)" title="Consultar SUNAT"><i class="bi bi-search"></i></button>
-                            <button class="btn btn-outline-danger btn-sm bg-white shadow-sm" type="button" onclick="window.confirmarForzado()" title="Forzar actualización"><i class="bi bi-cloud-arrow-down-fill"></i></button>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <label class="small text-muted mb-1 fw-bold">Nombre / Razón Social</label>
-                        <input type="text" id="cli_nom" class="form-control form-control-sm bg-white fw-bold shadow-sm border-0" readonly>
-                    </div>
-                    <div class="col-12">
-                        <label class="small text-muted mb-1 fw-bold">Dirección Fiscal (SUNAT)</label>
-                        <input type="text" id="cli_dir" class="form-control form-control-sm bg-white shadow-sm border-0" readonly>
-                    </div>
-                    <!-- NUEVOS CAMPOS DE UBICACIÓN (GRID - AHORA 2 COLUMNAS, MÁS ESPACIOSO) -->
-                    <div class="col-12 col-sm-6">
-                        <label class="small text-muted mb-1 fw-bold">Departamento</label>
-                        <input type="text" id="cli_departamento" class="form-control form-control-sm bg-white shadow-sm border-0 text-truncate" readonly>
-                    </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="small text-muted mb-1 fw-bold">Provincia</label>
-                        <input type="text" id="cli_provincia" class="form-control form-control-sm bg-white shadow-sm border-0 text-truncate" readonly>
-                    </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="small text-muted mb-1 fw-bold">Distrito</label>
-                        <input type="text" id="cli_distrito" class="form-control form-control-sm bg-white shadow-sm border-0 text-truncate" readonly>
-                    </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="small text-muted mb-1 fw-bold">Ubigeo</label>
-                        <input type="text" id="cli_ubigeo" class="form-control form-control-sm bg-white shadow-sm border-0 text-center" readonly>
-                    </div>
-
-                    <div class="col-12">
-                        <label class="small text-muted mb-1 fw-bold">Rubro del Cliente</label>
-                        <input type="text" id="cli_rubro" class="form-control form-control-sm shadow-sm" placeholder="Ej: Minería, Construcción, Retail...">
-                        <small class="text-muted fst-italic" style="font-size: 0.7rem;">Este dato es de la empresa (RUC) y se guarda con el botón "Guardar".</small>
-                    </div>
-
-                    <div class="col-12 mt-2">
-                        <div class="border-top pt-2 mb-1">
-                            <label class="small fw-bold text-dark mb-0"><i class="bi bi-person-lines-fill"></i> ¿A quién le cotizo?</label>
-                            <small class="d-block text-muted fst-italic" style="font-size: 0.7rem;">Elige un contacto guardado o crea uno nuevo. Estos datos van directo al PDF.</small>
-                        </div>
-                        <div class="d-flex gap-1">
-                            <select id="selectContactoGuardado" class="form-select form-select-sm shadow-sm" onchange="aplicarContactoSeleccionado()">
-                                <option value="">-- Sin contacto seleccionado --</option>
-                            </select>
-                            <button type="button" class="btn btn-sm btn-outline-primary shadow-sm" onclick="window.abrirModalNuevoContacto()" title="Nuevo Contacto">
-                                <i class="bi bi-plus-lg"></i>
-                            </button>
-                        </div>
-
-                        <!-- Campos read-only: solo muestran el contacto elegido, no se editan aquí directo -->
-                        <div class="row g-2 mt-2">
-                            <div class="col-6">
-                                <label class="small text-muted mb-1">Teléfono</label>
-                                <input type="text" id="cli_tel" class="form-control form-control-sm bg-light" readonly placeholder="Elija un contacto...">
-                            </div>
-                            <div class="col-6">
-                                <label class="small text-muted mb-1">Área</label>
-                                <input type="text" id="cli_area" class="form-control form-control-sm bg-light" readonly placeholder="Elija un contacto...">
-                            </div>
-                            <div class="col-6">
-                                <label class="small text-muted mb-1">Atención (Nombre)</label>
-                                <input type="text" id="cli_atte" class="form-control form-control-sm bg-light" readonly placeholder="Elija un contacto...">
-                            </div>
-                            <div class="col-6">
-                                <label class="small text-muted mb-1">Correo</label>
-                                <input type="text" id="cli_correo" class="form-control form-control-sm bg-light" readonly placeholder="Elija un contacto...">
-                            </div>
-                        </div>
-
-                        <div id="listaContactosAdicionales" class="mt-2"></div>
-                    </div>
-                    <div class="col-12">
-                        <label class="small text-muted mb-1 fw-bold">O/C Cliente (Opcional)</label>
-                        <input type="text" id="cli_oc" class="form-control form-control-sm shadow-sm" placeholder="N° Orden Compra">
-                    </div>
-                    
-                    <input type="hidden" id="hidden_estado">
-                    <input type="hidden" id="hidden_condicion">
-
-                    <div class="col-12 d-flex flex-wrap gap-2 mt-3 align-items-center bg-white p-2 border rounded shadow-sm">
-                        <span id="badge_estado" class="badge bg-secondary opacity-50">Estado: -</span>
-                        <span id="badge_condicion" class="badge bg-secondary opacity-50">Condición: -</span>
-                        
-                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold shadow-sm mt-1 mt-sm-0 flex-grow-1 flex-sm-grow-0" onclick="window.abrirPortalSunat()" title="Verificar Deudas Coactivas en SUNAT">
-                            <i class="bi bi-shield-exclamation"></i> Ver Deudas
-                        </button>
-                        <small class="text-muted w-100 text-end fst-italic" id="lbl_origen_datos" style="font-size: 0.7rem;"></small>
-                    </div>
+                    <div class="col-6"><label class="cz-lbl">Atención</label><input type="text" id="cli_atte" class="form-control form-control-sm cz-ro" readonly placeholder="—"></div>
+                    <div class="col-6"><label class="cz-lbl">Área</label><input type="text" id="cli_area" class="form-control form-control-sm cz-ro" readonly placeholder="—"></div>
+                    <div class="col-6"><label class="cz-lbl">Teléfono</label><input type="text" id="cli_tel" class="form-control form-control-sm cz-ro" readonly placeholder="—"></div>
+                    <div class="col-6"><label class="cz-lbl">Correo</label><input type="text" id="cli_correo" class="form-control form-control-sm cz-ro" readonly placeholder="—"></div>
+                </div>
+                <details class="mt-2" id="detContactos">
+                    <summary class="small text-primary fw-bold" style="cursor: pointer;">Administrar contactos de este cliente</summary>
+                    <div id="listaContactosAdicionales" class="mt-1"></div>
+                </details>
+                <div class="mt-2">
+                    <label class="cz-lbl">O/C del cliente (opcional)</label>
+                    <input type="text" id="cli_oc" class="form-control form-control-sm" placeholder="N° de orden de compra">
                 </div>
             </div>
         </div>
 
-        <!-- CARD ENTREGA -->
-        <div class="card shadow-sm border-0 m-0 overflow-hidden">
-            <div class="card-header bg-light py-2 border-bottom">
-                <h6 class="mb-0 small fw-bold text-dark"><i class="bi bi-truck" style="color: var(--theme-primary);"></i> 3. Datos de Entrega</h6>
-            </div>
-            <div class="card-body py-2">
+        <!-- 3 y 4. ENTREGA Y CONDICIONES -->
+        <div class="cz-card">
+            <div class="cz-h"><h6><span class="cz-paso">3</span> Entrega y condiciones</h6></div>
+            <div class="cz-b">
+                <div class="cz-sub"><i class="bi bi-truck"></i> Entrega</div>
                 <div class="row g-2 align-items-start">
-                    
-                    <!-- TIEMPO DE ENTREGA (ACTUALIZADO) -->
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold text-muted mb-1">Tiempo de Entrega</label>
-                        
-                        <!-- SELECTOR DE MODO -->
-                        <select id="selectTipoPlazo" class="form-select form-select-sm mb-2 shadow-sm fw-bold border-secondary text-secondary" onchange="cambiarTipoPlazo()">
-                            <option value="habiles">Días Hábiles (Calculado desde OC)</option>
-                            <option value="fija">Fecha Fija Exacta (Calendario)</option>
-                        </select>
-
-                        <!-- MODO 1: DÍAS HÁBILES (Por defecto) -->
-                        <div id="bloqueDiasHabiles">
-                            <div class="d-flex justify-content-between align-items-end mb-1">
-                                <!-- Checkbox de Entrega Inmediata -->
-                                <div class="form-check form-switch m-0 d-flex align-items-center">
-                                    <input class="form-check-input mt-0 me-2" type="checkbox" id="chkInmediata" onchange="toggleInmediata()" style="cursor:pointer">
-                                    <label class="form-check-label small fw-bold text-success" for="chkInmediata" style="cursor:pointer; font-size:0.7rem">Inmediata (Hoy)</label>
+                    <div class="col-12">
+                        <label class="cz-lbl">Tiempo de entrega</label>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <select id="selectTipoPlazo" class="form-select form-select-sm fw-bold" style="flex: 1 1 215px; max-width: 260px;" onchange="cambiarTipoPlazo()">
+                                <option value="habiles">Días hábiles (desde OC)</option>
+                                <option value="fija">Fecha fija</option>
+                            </select>
+                            <div id="bloqueDiasHabiles" class="d-flex align-items-center gap-2 flex-grow-1">
+                                <div class="input-group input-group-sm flex-nowrap" style="max-width: 150px;">
+                                    <input type="text" inputmode="numeric" id="inputDiasHabiles" class="form-control text-center fw-bold"
+                                        oninput="if(this.value !== 'HOY') this.value = this.value.replace(/[^0-9]/g, '');" placeholder="Ej: 15">
+                                    <span class="input-group-text">días</span>
+                                </div>
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" id="chkInmediata" onchange="toggleInmediata()" style="cursor:pointer">
+                                    <label class="form-check-label small fw-bold text-success" for="chkInmediata" style="cursor:pointer">Inmediata</label>
                                 </div>
                             </div>
-                            <div class="input-group input-group-sm shadow-sm flex-nowrap">
-                                <span class="input-group-text bg-white border-warning"><i class="bi bi-calendar-day text-warning"></i></span>
-                                <input type="text" inputmode="numeric" id="inputDiasHabiles" class="form-control border-warning text-center fw-bold" 
-                                    oninput="if(this.value !== 'HOY') this.value = this.value.replace(/[^0-9]/g, '');" 
-                                    placeholder="Ej: 15" style="min-width: 70px;">
-                                <span class="input-group-text bg-white text-muted border-warning fw-bold">Días Hábiles</span>
+                            <div id="bloqueFechaFija" class="d-none flex-grow-1">
+                                <input type="date" id="inputFechaEntrega" class="form-control form-control-sm fw-bold" style="max-width: 170px;">
                             </div>
-                            <div class="form-text fst-italic text-muted" style="font-size: 0.7rem;">Vacío = <strong>"A COORDINAR"</strong>.</div>
                         </div>
-
-                        <!-- MODO 2: FECHA FIJA (Oculto al inicio) -->
-                        <div id="bloqueFechaFija" class="d-none">
-                            <div class="input-group input-group-sm shadow-sm flex-nowrap mt-3">
-                                <span class="input-group-text bg-white border-primary"><i class="bi bi-calendar-event-fill text-primary"></i></span>
-                                <input type="date" id="inputFechaEntrega" class="form-control border-primary text-center fw-bold text-dark">
-                            </div>
-                            <div class="form-text fst-italic text-muted" style="font-size: 0.7rem;">Esta fecha <strong>NO</strong> se recalculará automáticamente.</div>
-                        </div>
+                        <div class="form-text" style="font-size: 0.68rem;">Vacío = <b>A COORDINAR</b>.</div>
                     </div>
-
-                    <!-- TIPO DE ENTREGA -->
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold text-muted">Tipo Entrega</label>
-                        <select class="form-select form-select-sm shadow-sm border-secondary" id="selectEntrega" onchange="window.toggleDireccionEntrega()">
-                            <option value="Recojo">Recojo Fabrica</option>
-                            <option value="Envio">Envío Domicilio/Obra</option>
+                    <div class="col-6">
+                        <label class="cz-lbl">Tipo de entrega</label>
+                        <select class="form-select form-select-sm" id="selectEntrega" onchange="window.toggleDireccionEntrega()">
+                            <option value="Recojo">Recojo en fábrica</option>
+                            <option value="Envio">Envío a domicilio / obra</option>
                         </select>
                     </div>
-                    
+                    <div class="col-6">
+                        <label class="cz-lbl">¿Agencia?</label>
+                        <select id="selectReqAgencia" class="form-select form-select-sm" onchange="window.toggleAgencia()">
+                            <option value="NO" selected>No</option>
+                            <option value="SI">Sí</option>
+                        </select>
+                    </div>
+                    <div class="col-12" id="divNombreAgencia" style="display: none;">
+                        <label class="cz-lbl" style="color: var(--theme-primary);">Nombre de la agencia *</label>
+                        <input type="text" id="inputAgencia" class="form-control form-control-sm" placeholder="Ej: Shalom, Marvisur...">
+                    </div>
                     <div class="col-12" id="divDireccionEntrega" style="display: none;">
-                        <label class="small fw-bold" style="color: var(--theme-primary);">Dirección de Envío</label>
-                        <div class="input-group input-group-sm shadow-sm">
-                            <span class="input-group-text bg-white" style="border-color: var(--theme-primary);"><i class="bi bi-geo-alt-fill text-danger"></i></span>
-                            <input type="text" id="inputDireccionEntrega" class="form-control form-control-sm" style="border-color: var(--theme-primary);" placeholder="Confirme o edite la dirección...">
+                        <label class="cz-lbl" style="color: var(--theme-primary);">Dirección de envío</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="bi bi-geo-alt-fill text-danger"></i></span>
+                            <input type="text" id="inputDireccionEntrega" class="form-control" placeholder="Confirme o edite la dirección...">
                         </div>
-                    </div>
-
-                    <div class="col-12 col-sm-6 mt-2">
-                        <label class="small fw-bold text-dark">¿Agencia?</label>
-                        <select id="selectReqAgencia" class="form-select form-select-sm border-secondary shadow-sm" onchange="window.toggleAgencia()">
-                            <option value="NO" selected>❌ NO</option>
-                            <option value="SI">✅ SÍ</option>
-                        </select>
-                    </div>
-                    
-                    <div class="col-12 col-sm-6 mt-2" id="divNombreAgencia" style="display: none;">
-                        <label class="small fw-bold" style="color: var(--theme-primary);">Nombre Agencia *</label>
-                        <input type="text" id="inputAgencia" class="form-control form-control-sm shadow-sm" style="border-color: var(--theme-primary);" placeholder="Ej: Shalom, Marvisur...">
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- CARD COMERCIAL -->
-        <div class="card shadow-sm border-0 m-0 overflow-hidden">
-            <div class="card-header bg-light py-2 border-bottom">
-                <h6 class="mb-0 small fw-bold text-dark"><i class="bi bi-sliders" style="color: var(--theme-primary);"></i> 4. Condiciones Comerciales</h6>
-            </div>
-            <div class="card-body py-2">
+                <div class="cz-sub mt-3"><i class="bi bi-sliders"></i> Condiciones comerciales</div>
                 <div class="row g-2">
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold text-muted">Condición de Pago</label>
-                        <select id="inputCondicionPago" class="form-select form-select-sm shadow-sm">
+                    <div class="col-6">
+                        <label class="cz-lbl">Condición de pago</label>
+                        <select id="inputCondicionPago" class="form-select form-select-sm">
                             <option value="Contado">Contado</option>
                             <option value="Contra-entrega">Contra-entrega</option>
                             <option value="Crédito 7 días">Crédito 7 días</option>
@@ -371,268 +301,236 @@
                             <option value="Adelanto">Adelanto</option>
                         </select>
                     </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold text-muted">Validez Oferta</label>
-                        <select id="inputValidez" class="form-select form-select-sm shadow-sm">
+                    <div class="col-6">
+                        <label class="cz-lbl">Validez de la oferta</label>
+                        <select id="inputValidez" class="form-select form-select-sm">
                             <option value="5 días">5 días</option>
                             <option value="7 días">7 días</option>
                             <option value="15 días">15 días</option>
                             <option value="30 días">30 días</option>
                         </select>
                     </div>
-
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold" style="color: var(--theme-primary);"> Certificado de Calidad</label>
-                        <select id="inputCalidad" class="form-select form-select-sm fw-bold shadow-sm" style="border-color: var(--theme-primary); color: var(--theme-primary);" required>
-                            <option value="" disabled selected>¿Requiere Certificado?</option>
-                            <option value="SI">✅ SÍ REQUIERE</option>
-                            <option value="NO">❌ NO REQUIERE</option>
+                    <div class="col-6">
+                        <label class="cz-lbl" style="color: var(--theme-primary);">Certificado de calidad *</label>
+                        <select id="inputCalidad" class="form-select form-select-sm fw-bold" style="border-color: var(--theme-primary);" required>
+                            <option value="" disabled selected>¿Requiere?</option>
+                            <option value="SI">Sí requiere</option>
+                            <option value="NO">No requiere</option>
                         </select>
                     </div>
-                    <div class="col-12 col-sm-6">
-                        <label class="small fw-bold text-danger">Penalidad Retraso *</label>
-                        <select id="inputPenalidad" class="form-select form-select-sm border-danger fw-bold text-danger shadow-sm" required>
-                            <option value="" disabled selected>¿Aplica Penalidad?</option>
-                            <option value="SI">⚠️ SÍ APLICA</option>
-                            <option value="NO">❌ NO APLICA</option>
+                    <div class="col-6">
+                        <label class="cz-lbl text-danger">Penalidad por retraso *</label>
+                        <select id="inputPenalidad" class="form-select form-select-sm fw-bold border-danger" required>
+                            <option value="" disabled selected>¿Aplica?</option>
+                            <option value="SI">Sí aplica</option>
+                            <option value="NO">No aplica</option>
                         </select>
                     </div>
-
-                    <div class="col-12 mt-2">
-                        <label class="small fw-bold text-muted">Observaciones ( ingresar si requiere adelanto)</label>
-                        <textarea id="inputObservacion" class="form-control form-control-sm shadow-sm" rows="2" placeholder="Ej: Mercadería puesta en almacén..."></textarea>
+                    <div class="col-12">
+                        <label class="cz-lbl">Observaciones (indicar si requiere adelanto)</label>
+                        <textarea id="inputObservacion" class="form-control form-control-sm" rows="2" placeholder="Ej: Mercadería puesta en almacén..."></textarea>
                     </div>
                 </div>
             </div>
         </div>
-        
     </div>
 
-    <!-- COLUMNA DERECHA (AGREGAR PRODUCTOS Y CARRITO) -->
-    <div class="col-lg-8 col-md-12 d-flex flex-column gap-3">
+    <!-- ===================== COLUMNA DERECHA: AGREGAR ÍTEMS · DETALLE · MOVIMIENTOS ===================== -->
+    <div class="col-xl-8 col-lg-7 d-flex flex-column gap-3">
 
-        <div class="card shadow-sm border-0 m-0 overflow-hidden">
-            <div class="card-header text-white py-2 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" style="background-color: var(--theme-primary);">
-                <h6 class="mb-0 small fw-bold w-100 w-sm-auto"><i class="bi bi-box-seam me-1"></i> 2. Agregar Item</h6>
-                <div class="btn-group btn-group-sm bg-white rounded p-1 shadow-sm d-flex w-100 w-sm-auto" role="group">
+        <!-- 2. AGREGAR ÍTEM -->
+        <div class="cz-card">
+            <div class="cz-h">
+                <h6><span class="cz-paso">2</span> Agregar ítem</h6>
+                <div class="btn-group btn-group-sm cz-seg" role="group">
                     <input type="radio" class="btn-check" name="modeOption" id="modeProd" autocomplete="off" checked onclick="cambiarModo('PRODUCTO')">
-                    <label class="btn btn-outline-primary border-0 fw-bold rounded-start w-100" for="modeProd">Producto</label>
-            
+                    <label class="btn btn-outline-primary" for="modeProd"><i class="bi bi-box-seam"></i> Producto</label>
                     <input type="radio" class="btn-check" name="modeOption" id="modeFab" autocomplete="off" onclick="cambiarModo('FABRICACION')">
-                    <label class="btn btn-outline-primary border-0 fw-bold w-100" for="modeFab">Fabricación</label>
-            
+                    <label class="btn btn-outline-primary" for="modeFab"><i class="bi bi-tools"></i> Fabricación</label>
                     <input type="radio" class="btn-check" name="modeOption" id="modeGlb" autocomplete="off" onclick="cambiarModo('GLB')">
-                    <label class="btn btn-outline-primary border-0 fw-bold rounded-end w-100" for="modeGlb">Armado</label>
+                    <label class="btn btn-outline-primary" for="modeGlb"><i class="bi bi-layers-half"></i> Armado</label>
                 </div>
             </div>
-
-            <div class="card-body bg-light">
+            <div class="cz-b">
                 <div id="panelProducto">
-                    <!-- NUEVO: SELECTOR DE INVENTARIO -->
-                    <div class="mb-2">
-                        <label class="small text-muted mb-1 fw-bold">Inventario de Origen</label>
-                        <div class="btn-group w-100 shadow-sm" role="group">
-                            <input type="radio" class="btn-check" name="inventarioOption" id="invAnclajes" checked onclick="cambiarInventario('ANCLAJES')">
-                            <label class="btn btn-outline-primary fw-bold" for="invAnclajes" style="border-color:#0B3D91; color:#0B3D91;">
-                                <i class="bi bi-building"></i> Anclajes
-                            </label>
-
-                            <input type="radio" class="btn-check" name="inventarioOption" id="invImportBolts" onclick="cambiarInventario('IMPORTBOLTS')">
-                            <label class="btn btn-outline-success fw-bold" for="invImportBolts" style="border-color:#004b87; color:#004b87;">
-                                <i class="bi bi-globe-americas"></i> Import Bolts
-                            </label>
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-5">
+                            <label class="cz-lbl">Inventario de origen</label>
+                            <div class="btn-group w-100 cz-inv" role="group">
+                                <input type="radio" class="btn-check" name="inventarioOption" id="invAnclajes" checked onclick="cambiarInventario('ANCLAJES')">
+                                <label class="btn btn-outline-primary cz-anc" for="invAnclajes" style="border-color:#0B3D91; color:#0B3D91;"><i class="bi bi-building"></i> Anclajes</label>
+                                <input type="radio" class="btn-check" name="inventarioOption" id="invImportBolts" onclick="cambiarInventario('IMPORTBOLTS')">
+                                <label class="btn btn-outline-success cz-ib" for="invImportBolts" style="border-color:#1B5E20; color:#1B5E20;"><i class="bi bi-globe-americas"></i> Import Bolts</label>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="cz-lbl">Código exacto (escáner)</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-warning bg-opacity-25 border-warning"><i class="bi bi-upc-scan"></i></span>
+                                <input type="text" id="inputEscaneoRapido" class="form-control border-warning fw-bold" placeholder="Escanea o escribe el código y presiona Enter"
+                                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); buscarPorCodigoExacto(); }">
+                            </div>
                         </div>
                     </div>
-
-                    <div class="row g-2 mb-2">
-                        <div class="col-12 col-sm-6">
-                            <label class="small text-muted mb-1 fw-bold">1. Familia</label>
-                            <select class="form-select form-select-sm shadow-sm border-secondary" id="filtroFamiliaVenta" onchange="window.cargarCalidadesVenta()">
-                                <option value="" selected>-- Seleccione --</option>
+                    <div class="row g-2 mb-2 cz-filtros">
+                        <div class="col-sm-6">
+                            <label class="cz-lbl">Familia <span class="text-muted fw-normal text-lowercase">(opcional · escribe para buscar)</span></label>
+                            <select class="form-select form-select-sm" id="filtroFamiliaVenta" onchange="window.cargarCalidadesVenta()">
+                                <option value="" selected>-- Todas las familias --</option>
                                 {% for c in categorias %} <option value="{{ c.id }}" data-nombre="{{ c.nombre }}">{{ c.nombre }}</option> {% endfor %}
                             </select>
                         </div>
-                        <div class="col-12 col-sm-6">
-                            <label class="small text-muted mb-1 fw-bold">2. Calidad</label>
-                            <select class="form-select form-select-sm shadow-sm border-secondary" id="filtroCalidadVenta" disabled onchange="window.cargarProductos()">
-                                <option value="">-- Espere familia --</option>
+                        <div class="col-sm-6">
+                            <label class="cz-lbl">Calidad <span class="text-muted fw-normal text-lowercase">(opcional)</span></label>
+                            <select class="form-select form-select-sm" id="filtroCalidadVenta" disabled onchange="window.cargarProductos()">
+                                <option value="">-- Todas --</option>
                             </select>
                         </div>
                     </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-12">
-                            <label class="small text-muted mb-1 fw-bold" style="color: var(--theme-primary) !important;">3. Buscar Producto</label>
-                            <div class="input-group input-group-sm mb-1 shadow-sm">
-                                <span class="input-group-text bg-warning bg-opacity-25 border-warning" title="Escaneo rápido de código"><i class="bi bi-upc-scan"></i></span>
-                                <input type="text" id="inputEscaneoRapido" class="form-control border-warning fw-bold" 
-                                    placeholder="Escanear/Teclear código exacto y Enter..."
-                                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); buscarPorCodigoExacto(); }">
-                            </div>
-                            <select class="form-select shadow-sm" id="productoSelect" style="width: 100%;">
-                                <option value="" disabled selected>Escriba el código o la descripción...</option>
-                            </select>
-                        </div>
-                    </div>
+                    <label class="cz-lbl" style="color: var(--theme-primary);">Producto <span id="czConteo" class="text-muted fw-normal text-lowercase"></span></label>
+                    <select class="form-select" id="productoSelect" style="width: 100%;">
+                        <option value="" disabled selected>Escribe el código o palabras de la descripción...</option>
+                    </select>
+
+                    <!-- Stock en las DOS empresas del producto elegido -->
+                    <div id="cotStockDual" class="cz-dual mt-2 d-none"></div>
                 </div>
 
                 <div id="panelFabricacion" class="d-none">
                     <div class="row g-2 mb-2 align-items-end">
                         <div class="col-12 col-md-5">
-                            <label class="small fw-bold text-muted">1. Tipo de Servicio</label>
-                            <div class="input-group input-group-sm shadow-sm">
-                                <select id="selTipoServicio" class="form-select fw-bold text-primary border-secondary">
+                            <label class="cz-lbl">1. Tipo de servicio</label>
+                            <div class="input-group input-group-sm">
+                                <select id="selTipoServicio" class="form-select fw-bold text-primary">
                                     <option value="SRV-GEN" data-titulo="SERVICIO GENERAL">-- CARGANDO --</option>
                                 </select>
-                                <button class="btn btn-success" type="button" onclick="abrirModalNuevoServicio()" title="Crear Nuevo Tipo">
-                                    <i class="bi bi-plus-lg"></i>
-                                </button>
+                                <button class="btn btn-success" type="button" onclick="abrirModalNuevoServicio()" title="Crear nuevo tipo"><i class="bi bi-plus-lg"></i></button>
                             </div>
                         </div>
-                        <div class="col-12 col-md-7 mt-2 mt-md-0">
-                            <label class="small fw-bold text-muted">2. Descripción (EETT)</label>
-                            <textarea id="fabDesc" class="form-control form-control-sm text-uppercase shadow-sm border-secondary" rows="1" placeholder="Ej: ARANDELA PLANA..."></textarea>
+                        <div class="col-12 col-md-7">
+                            <label class="cz-lbl">2. Descripción (EETT)</label>
+                            <textarea id="fabDesc" class="form-control form-control-sm text-uppercase" rows="1" placeholder="Ej: ARANDELA PLANA..."></textarea>
                         </div>
                     </div>
                 </div>
-            
+
                 <div id="panelGLB" class="d-none">
-                    <div class="d-flex flex-column flex-sm-row gap-3 align-items-stretch align-items-sm-center mb-2">
-                        <button class="btn btn-dark btn-sm w-100 w-sm-50 shadow-sm fw-bold" onclick="abrirModalGLB()">
-                            <i class="bi bi-layers-half me-1"></i> Configurar Kit / Armado
-                        </button>
-                        <div id="glbPreview" class="small text-muted fst-italic w-100 w-sm-50 border rounded p-2 bg-white m-0 shadow-sm text-center text-sm-start">Ningún kit configurado aún.</div>
+                    <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center mb-2">
+                        <button class="btn btn-dark btn-sm fw-bold" onclick="abrirModalGLB()"><i class="bi bi-layers-half me-1"></i> Configurar kit / armado</button>
+                        <div id="glbPreview" class="small text-muted fst-italic flex-grow-1 border rounded p-2 bg-white m-0">Ningún kit configurado aún.</div>
                     </div>
                 </div>
 
-                <div class="row g-2 align-items-end mt-2 pt-3 border-top">
-                    <div class="col-4 col-sm-2">
-                        <label class="small text-muted fw-bold">Stock</label>
-                        <input type="text" id="info_stock" class="form-control form-control-sm bg-white fw-bold text-center border-0 shadow-sm" readonly>
-                    </div>
-                    <div class="col-4 col-sm-2">
-                        <label class="small text-muted fw-bold">Cant.</label>
-                        <input type="number" id="cantidadInput" class="form-control form-control-sm fw-bold text-center shadow-sm" style="border: 2px solid var(--theme-primary);" 
-                               value="1" min="1" 
-                               onkeydown="return filtroTeclas(event, 'entero')"
-                               oninput="validarEntradaString(this, 0)">
-                    </div>
-                    <div class="col-4 col-sm-3">
-                        <label class="small fw-bold text-nowrap" style="color: var(--theme-primary);">P. Unit (<span id="lblMonedaUnit">USD</span>)</label>
-                        <div class="input-group input-group-sm shadow-sm border rounded" style="border-color: var(--theme-primary) !important;">
-                            <span class="input-group-text bg-light border-0 px-1 px-sm-2" id="simboloMonedaInput" style="color: var(--theme-primary);">$</span>
-
-                            <!-- AGREGADO: onkeyup="compararPrecioAlerta()" -->
-                            <input type="number" id="precioManualInput" class="form-control fw-bold text-end border-0 px-1" 
-                                step="any" onkeydown="return filtroTeclas(event, 'decimal')" 
-                                oninput="validarEntradaString(this, 6); compararPrecioAlerta();">
-                                
-                            <input type="hidden" id="precioBaseHidden">
+                <!-- Línea: stock · cantidad · precio · subtotal · añadir -->
+                <div class="cz-linea mt-2">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-3 col-md-2">
+                            <label class="cz-lbl">Stock</label>
+                            <input type="text" id="info_stock" class="form-control form-control-sm fw-bold text-center bg-white" readonly>
                         </div>
-                        
-                        <!-- NUEVO: Aquí aparecerá la alerta dinámica (Sube/Baja) -->
-                        <div id="alertaPrecioUnitario" class="text-end mt-1 fw-bold" style="font-size: 0.65rem; min-height: 15px;"></div>
-                    </div>
-                    <div class="col-12 col-sm-5 col-md-2 mt-3 mt-sm-0 d-flex flex-column text-center bg-white border rounded p-1 shadow-sm">
-                        <small class="text-muted fw-bold" style="font-size: 0.65rem;">SUBTOTAL LÍMITE</small>
-                        <strong class="text-dark fs-6" id="txt_subtotal_previo">$ 0.00</strong>
-                    </div>
-                    <div class="col-12 col-sm-12 col-md-3 mt-2 mt-md-0">
-                        <button class="btn w-100 btn-sm fw-bold h-100 shadow-sm text-white py-2 py-md-1" id="btnAgregar" style="background-color: var(--theme-primary);" disabled>
-                            <i class="bi bi-plus-circle-fill me-1"></i> AÑADIR A LISTA
-                        </button>
+                        <div class="col-3 col-md-2">
+                            <label class="cz-lbl">Cantidad</label>
+                            <input type="number" id="cantidadInput" class="form-control form-control-sm fw-bold text-center" style="border: 2px solid var(--theme-primary);"
+                                   value="1" min="1" onkeydown="return filtroTeclas(event, 'entero')" oninput="validarEntradaString(this, 0)">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="cz-lbl text-nowrap" style="color: var(--theme-primary);">P. unit (<span id="lblMonedaUnit">USD</span>)</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white px-2" id="simboloMonedaInput" style="color: var(--theme-primary);">$</span>
+                                <input type="number" id="precioManualInput" class="form-control fw-bold text-end" step="any"
+                                    onkeydown="return filtroTeclas(event, 'decimal')" oninput="validarEntradaString(this, 6); compararPrecioAlerta();">
+                                <input type="hidden" id="precioBaseHidden">
+                            </div>
+                            <div id="alertaPrecioUnitario" class="text-end fw-bold" style="font-size: 0.65rem; min-height: 14px;"></div>
+                        </div>
+                        <div class="col-5 col-md-2 text-center">
+                            <label class="cz-lbl">Subtotal</label>
+                            <strong class="d-block fs-6 text-dark" id="txt_subtotal_previo">$ 0.00</strong>
+                        </div>
+                        <div class="col-7 col-md-3">
+                            <button class="btn w-100 fw-bold text-white" id="btnAgregar" style="background-color: var(--theme-primary);" disabled>
+                                <i class="bi bi-plus-circle-fill me-1"></i> AÑADIR <span class="cz-kbd text-white-50">(Enter)</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="card shadow-sm border-0 m-0 flex-grow-1">
-            <div class="card-header bg-white border-bottom py-3 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+        <!-- DETALLE DE COTIZACIÓN -->
+        <div class="cz-card">
+            <div class="cz-h">
+                <h6><i class="bi bi-cart3" style="color: var(--theme-primary);"></i> Detalle de cotización</h6>
                 <div class="d-flex align-items-center gap-2">
-                    <h5 class="mb-0 text-primary fw-light">Detalle de Cotización</h5>
-                    <button class="btn btn-sm btn-warning shadow-sm fw-bold ms-2" onclick="aplicarDescuentoMasivo()" title="Aplicar descuento a todos los ítems">
-                        <i class="bi bi-percent"></i> Masivo
-                    </button>
+                    <span id="badgeTC_Visual" class="badge bg-warning text-dark border border-dark d-none">T.C. <span id="lblTC_Visual">0.000</span></span>
+                    <button class="btn btn-sm btn-outline-warning text-dark fw-bold py-0" onclick="aplicarDescuentoMasivo()" title="Aplicar descuento a todos los ítems"><i class="bi bi-percent"></i> Descuento masivo</button>
                 </div>
-                <span id="badgeTC_Visual" class="badge bg-warning text-dark border border-dark d-none">
-                    T.C. <span id="lblTC_Visual">0.000</span>
-                </span>
             </div>
-                        
-            <div class="card-body p-0 d-flex flex-column h-100">
-                <div class="table-responsive flex-grow-1" style="min-height: 250px; overflow-y: auto;">
-                    <table class="table table-sm table-hover mb-0 align-middle text-nowrap">
-                        <thead class="table-light sticky-top small text-muted text-uppercase">
-                            <tr>
-                                <th style="min-width: 200px;" class="ps-3">Descripción</th>
-                                <th class="text-center" style="min-width: 60px;">U.M.</th> 
-                                <th class="text-center" style="min-width: 80px;">Cant.</th>
-                                <th class="text-end" style="min-width: 100px;">P. Unit</th>
-                                <th class="text-end" style="min-width: 100px;">Total</th>
-                                <th style="min-width: 50px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="tablaCarrito"></tbody>
-                    </table>
-                    <div id="msgVacio" class="text-center text-muted py-5 my-5">
-                        <i class="bi bi-cart-x display-1 opacity-25"></i>
-                        <p class="mt-3 small">No hay productos en la lista.</p>
+            <div class="table-responsive" style="min-height: 120px; max-height: 460px; overflow-y: auto;">
+                <table class="table table-sm table-hover mb-0 align-middle text-nowrap">
+                    <thead class="table-light sticky-top small text-muted text-uppercase">
+                        <tr>
+                            <th style="min-width: 200px;" class="ps-3">Descripción</th>
+                            <th class="text-center" style="min-width: 60px;">U.M.</th>
+                            <th class="text-center" style="min-width: 80px;">Cant.</th>
+                            <th class="text-end" style="min-width: 100px;">P. Unit</th>
+                            <th class="text-end" style="min-width: 100px;">Total</th>
+                            <th style="min-width: 50px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaCarrito"></tbody>
+                </table>
+                <div id="msgVacio" class="text-center text-muted py-4">
+                    <i class="bi bi-cart-x fs-1 opacity-25"></i>
+                    <p class="mt-2 small mb-0">Aún no hay ítems. Busca un producto arriba y presiona <b>Enter</b> o <b>Añadir</b>.</p>
+                </div>
+            </div>
+            <div class="border-top p-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6 order-2 order-md-1">
+                        <div class="d-grid gap-2">
+                            <button id="btnCotGuardar" class="btn btn-warning btn-lg fw-bold shadow-sm" onclick="window.cotModoGuardado = 'directo'; window.previsualizarVenta()">
+                                <i class="bi bi-save2"></i> GUARDAR COTIZACIÓN
+                            </button>
+                            <button class="btn btn-outline-primary btn-sm fw-bold" onclick="window.cotModoGuardado = 'resumen'; window.previsualizarVenta()">
+                                <i class="bi bi-clipboard-check"></i> Ver resumen antes de guardar
+                            </button>
+                        </div>
                     </div>
-                </div>
-            </div>
-
-            <div class="card-footer bg-white border-top p-3">
-                <div class="row justify-content-end">
-                    <div class="col-md-8 col-12"> 
-                        <table class="table table-sm table-borderless mb-0 align-middle text-nowrap">
+                    <div class="col-md-6 order-1 order-md-2">
+                        <table class="table table-sm table-borderless mb-0 cz-tot">
+                            <tr><td class="text-end text-muted">Subtotal</td><td class="text-end fw-bold" id="lblSubtotalInicial" style="width: 130px;">0.00</td></tr>
                             <tr>
-                                <td class="text-end text-muted w-50">Subtotal Inicial:</td>
-                                <td class="text-end fw-bold fs-6" id="lblSubtotalInicial">0.00</td>
-                            </tr>
-                            <tr class="border-bottom">
                                 <td class="text-end">
-                                    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2">
-                                        <label class="small text-danger fw-bold me-1">Descuento:</label>
-                                        <select id="tipoDescuento" class="form-select form-select-sm border-danger text-danger fw-bold" style="width: 70px;" onchange="actualizarTotalesGlobales()">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <span class="small text-danger fw-bold">Descuento</span>
+                                        <select id="tipoDescuento" class="form-select form-select-sm border-danger text-danger fw-bold py-0" style="width: 58px;" onchange="actualizarTotalesGlobales()">
                                             <option value="MONTO">$</option> <option value="PORCENTAJE">%</option>
                                         </select>
-                                        <input type="number" id="inputDescuento" class="form-control form-control-sm border-danger text-end text-danger fw-bold" 
-                                            value="0" min="0" step="0.01" style="width: 100px;" 
-                                            onkeydown="return evitarNegativos(event)"
+                                        <input type="number" id="inputDescuento" class="form-control form-control-sm border-danger text-end text-danger fw-bold py-0"
+                                            value="0" min="0" step="0.01" style="width: 80px;" onkeydown="return evitarNegativos(event)"
                                             oninput="validarInputDescuento(this); actualizarTotalesGlobales()">
                                     </div>
                                 </td>
-                                <td class="text-end fw-bold text-danger fs-6" id="lblMontoDescuento">- 0.00</td>
+                                <td class="text-end fw-bold text-danger" id="lblMontoDescuento">- 0.00</td>
                             </tr>
-                            <tr>
-                                <td class="text-end text-muted small">Valor de Venta (Neto):</td>
-                                <td class="text-end fw-bold fs-6" id="lblSubtotalNeto">0.00</td>
-                            </tr>
-                            <tr>
-                                <td class="text-end text-muted">IGV (18%):</td>
-                                <td class="text-end fw-bold fs-6" id="lblIGV">0.00</td>
-                            </tr>
-                            <tr class="bg-light shadow-sm">
-                                <td colspan="2" class="p-0 border-top border-2 border-primary">
-                                    <div class="d-flex justify-content-end align-items-center py-3 pe-2">
-                                        <span class="fs-6 fs-md-5 fw-bold text-dark me-2 me-md-4">TOTAL:</span>
-                                        <span class="fs-3 fs-md-1 fw-bolder text-primary font-monospace m-0 p-0" id="lblTotal" style="letter-spacing: -1px; line-height: 1;">
-                                            0.00
-                                        </span>
-                                    </div>
-                                </td>
-                            </tr>
+                            <tr><td class="text-end text-muted">Valor de venta</td><td class="text-end fw-bold" id="lblSubtotalNeto">0.00</td></tr>
+                            <tr><td class="text-end text-muted">IGV (18%)</td><td class="text-end fw-bold" id="lblIGV">0.00</td></tr>
+                            <tr class="border-top"><td class="text-end fw-bold pt-2">TOTAL</td><td class="text-end pt-1"><span class="gran font-monospace" id="lblTotal">0.00</span></td></tr>
                         </table>
                     </div>
                 </div>
-                
-                <div class="d-grid gap-2 mt-3">
-                    <button id="btnCotGuardar" class="btn btn-warning btn-lg fw-bold shadow-sm py-3" onclick="window.cotModoGuardado = 'directo'; window.previsualizarVenta()">
-                        <i class="bi bi-save2"></i> GUARDAR COTIZACIÓN
-                    </button>
-                    <button class="btn btn-outline-primary btn-sm fw-bold" onclick="window.cotModoGuardado = 'resumen'; window.previsualizarVenta()">
-                        <i class="bi bi-clipboard-check"></i> Ver resumen antes de guardar
-                    </button>
-                </div>
+            </div>
+        </div>
+
+        <!-- ÚLTIMOS MOVIMIENTOS DE LOS ÍTEMS DEL CARRITO (reemplaza los avisos de "inventario actualizado") -->
+        <div class="cz-card" id="cotMovsCard">
+            <div class="cz-h">
+                <h6><i class="bi bi-clock-history" style="color: var(--theme-primary);"></i> Stock y últimos movimientos de los ítems</h6>
+                <small class="text-muted" style="font-size: .7rem;">Kardex de Anclajes e Import Bolts</small>
+            </div>
+            <div id="cotMovsPanel" class="cz-b">
+                <div class="text-muted small fst-italic">Cuando agregues productos, aquí verás cuánto hay en cada empresa y sus últimas entradas y salidas con fecha.</div>
             </div>
         </div>
     </div>
@@ -2441,7 +2339,7 @@ document.getElementById('btnAgregar').addEventListener('click', () => {
         }
         
         let itemExistente = carrito.find(item => 
-            item.id === idProd && item.tipo === 'PRODUCTO' && item.origen_inventario === (opt.data('origen') || 'ANCLAJES')
+            String(item.id) === String(idProd) && item.tipo === 'PRODUCTO' && item.origen_inventario === (opt.data('origen') || 'ANCLAJES')
         );
         
         /* --- REEMPLAZA LA PARTE DONDE SE CREA EL OBJETO EN EL CASO A --- */
@@ -5192,6 +5090,353 @@ function setCampoConTooltip(idCampo, valor) {
     el.title = valor || '';
 }
 
+</script>
+
+<script>
+// =====================================================================================
+// v41.1 · ARMADO RÁPIDO: catálogo completo en memoria (búsqueda al instante por palabras, sin tildes), familia y calidad
+// con buscador, STOCK EN LAS DOS EMPRESAS del producto elegido y ÚLTIMOS MOVIMIENTOS de los ítems del carrito.
+// Servicios: /cotizaciones/api/productos?inv=  y  /cotizaciones/api/movimientos?skus=&n=
+// =====================================================================================
+(function () {
+    const CAT = { ANCLAJES: null, IMPORTBOLTS: null };
+    const CARGANDO = {};
+    const NOMBRE = { ANCLAJES: 'Anclajes', IMPORTBOLTS: 'Import Bolts' };
+    const CORTO = { ANCLAJES: 'ANC', IMPORTBOLTS: 'IB' };
+    const otroDe = (inv) => inv === 'IMPORTBOLTS' ? 'ANCLAJES' : 'IMPORTBOLTS';
+    const esc = (t) => $('<div>').text(t == null ? '' : String(t)).html();
+    const norm = (t) => (t == null ? '' : String(t)).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const fmt = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('es-PE'));
+    const chip = (inv) => `<span class="cz-chip ${inv}">${CORTO[inv]}</span>`;
+    let ultimoTermino = '';
+    let optActual = null;
+    const movsCache = {};
+
+    // ---------------- catálogo ----------------
+    function cargarCatalogo(inv) {
+        if (CAT[inv]) return Promise.resolve(CAT[inv]);
+        if (CARGANDO[inv]) return CARGANDO[inv];
+        CARGANDO[inv] = fetch(`/cotizaciones/api/productos?inv=${inv}`, { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(d => {
+                CAT[inv] = (d.productos || []).map(p => Object.assign(p, { _txt: norm(`${p.sku} ${p.nombre} ${p.calidad || ''} ${p.familia || ''}`) }));
+                delete CARGANDO[inv];
+                return CAT[inv];
+            })
+            .catch(e => { delete CARGANDO[inv]; throw e; });
+        return CARGANDO[inv];
+    }
+    window.cotCargarCatalogo = cargarCatalogo;
+
+    const familiaElegida = () => $('#filtroFamiliaVenta option:selected').data('nombre') || '';
+
+    window.cargarCalidadesVenta = function () {
+        const fam = familiaElegida();
+        const sel = $('#filtroCalidadVenta');
+        return cargarCatalogo(inventarioActivo).then(lista => {
+            let cal = [];
+            if (fam) cal = [...new Set(lista.filter(p => p.familia === fam).map(p => p.calidad).filter(Boolean))].sort();
+            sel.html('<option value="">-- Todas --</option>' + cal.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''))
+               .prop('disabled', cal.length === 0).trigger('change.select2');
+            return window.cargarProductos();
+        });
+    };
+
+    window.cargarProductos = function () {
+        const inv = inventarioActivo;
+        const select = $('#productoSelect');
+        select.empty().append(new Option('Cargando catálogo...', '', false, false)).trigger('change');
+        $('#czConteo').text('');
+        ocultarDual();
+        return cargarCatalogo(inv).then(lista => {
+            if (inv !== inventarioActivo) return;
+            const fam = familiaElegida();
+            const cal = $('#filtroCalidadVenta').val();
+            let filtrados = lista;
+            if (fam) filtrados = filtrados.filter(p => p.familia === fam);
+            if (cal) filtrados = filtrados.filter(p => p.calidad === cal);
+            const frag = document.createDocumentFragment();
+            frag.appendChild(new Option('', '', true, true));
+            filtrados.forEach(p => {
+                const o = new Option(p.nombre, p.id, false, false);
+                o.setAttribute('data-sku', p.sku);
+                o.setAttribute('data-stock', p.stock);
+                o.setAttribute('data-punit', p.p_unidad);
+                o.setAttribute('data-estado', p.estado || '');
+                o.setAttribute('data-origen', inv);
+                o.setAttribute('data-otro', p.otro == null ? '' : p.otro);
+                o.setAttribute('data-txt', p._txt);
+                frag.appendChild(o);
+            });
+            select.empty()[0].appendChild(frag);
+            select.val(null).trigger('change');
+            window.cotHayFiltro = !!fam;
+            $('#czConteo').text(`· ${filtrados.length.toLocaleString('es-PE')} ${fam ? 'en esta familia' : 'en ' + NOMBRE[inv] + ' (escribe para buscar)'}`);
+        }).catch(() => {
+            select.empty().append(new Option('-- No se pudo cargar el catálogo. Recarga la página. --', '', false, false)).trigger('change');
+        });
+    };
+
+    // ---------------- código exacto (escáner) ----------------
+    window.buscarPorCodigoExacto = function () {
+        const input = document.getElementById('inputEscaneoRapido');
+        const codigo = input.value.trim();
+        if (!codigo) return;
+        const inv = inventarioActivo;
+        const igual = (p) => (p.sku || '').toLowerCase() === codigo.toLowerCase();
+        cargarCatalogo(inv).then(lista => {
+            const p = lista.find(igual);
+            if (!p) {
+                return cargarCatalogo(otroDe(inv)).then(l2 => {
+                    const q = l2.find(igual);
+                    Swal.fire({
+                        icon: 'warning', title: 'No está en ' + NOMBRE[inv],
+                        html: q ? `El código <b>${esc(codigo)}</b> no está en ${NOMBRE[inv]}, pero sí en <b>${NOMBRE[otroDe(inv)]}</b> (stock ${fmt(q.stock)}).`
+                                : `No se encontró ningún producto con el código <b>${esc(codigo)}</b>.`,
+                        timer: 3500, showConfirmButton: false
+                    });
+                });
+            }
+            const buscarOpt = () => [...document.getElementById('productoSelect').options].find(o => o.getAttribute('data-sku') === p.sku);
+            const listo = buscarOpt() ? Promise.resolve() : (function () {
+                $('#filtroFamiliaVenta').val('').trigger('change.select2');
+                $('#filtroCalidadVenta').html('<option value="">-- Todas --</option>').prop('disabled', true).trigger('change.select2');
+                return window.cargarProductos();
+            })();
+            listo.then(() => {
+                const o = buscarOpt();
+                if (!o) return;
+                $('#productoSelect').val(o.value).trigger('change');
+                aplicarProductoAlPanel(o);
+                input.value = '';
+            });
+        });
+    };
+
+    // ---------------- stock en las dos empresas del producto elegido ----------------
+    function ocultarDual() { optActual = null; $('#cotStockDual').addClass('d-none').empty(); }
+
+    function htmlMovs(lista, max) {
+        if (!lista || !lista.length) return '<div class="u">Sin movimientos registrados.</div>';
+        return lista.slice(0, max).map(m => {
+            const ent = m.tipo === 'ENTRADA', sal = m.tipo === 'SALIDA';
+            const q = ent ? `+${fmt(m.cantidad)}` : (sal ? `−${fmt(m.cantidad)}` : `${esc(m.tipo)} ${fmt(m.cantidad)}`);
+            const detalle = [m.motivo, m.quien, m.ref].filter(Boolean).join(' · ');
+            const hace = m.dias == null ? '' : (m.dias === 0 ? 'hoy' : `hace ${m.dias} d`);
+            return `<div class="cz-mov" title="${esc(detalle)}"><span class="f">${esc(m.fecha)}</span><span class="q ${ent ? 'in' : (sal ? 'out' : '')}">${q}</span>
+                    <span class="m">${esc(detalle) || '—'}</span><span class="f ms-auto">${hace}</span></div>`;
+        }).join('');
+    }
+
+    function pedirMovs(skus, n) {
+        const faltan = skus.filter(s => !movsCache[s + '|' + n]);
+        if (!faltan.length) return Promise.resolve();
+        return fetch(`/cotizaciones/api/movimientos?n=${n}&skus=${encodeURIComponent(faltan.join(','))}`, { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(d => { Object.entries(d.datos || {}).forEach(([sku, v]) => { movsCache[sku + '|' + n] = v; }); });
+    }
+
+    function mostrarDual(opt) {
+        if (!opt || !opt.value || modoActual !== 'PRODUCTO') return ocultarDual();
+        optActual = opt;
+        const inv = opt.getAttribute('data-origen') || inventarioActivo;
+        const otro = otroDe(inv);
+        const sku = opt.getAttribute('data-sku');
+        const stock = Number(opt.getAttribute('data-stock')) || 0;
+        const otroRaw = opt.getAttribute('data-otro');
+        const stockOtro = (otroRaw === '' || otroRaw == null) ? null : Number(otroRaw);
+        const tile = (i, st, existe) => `
+            <div class="cz-box ${i === inv ? 'activo' : ''}" data-inv="${i}">
+                <div class="t"><span>${chip(i)} ${NOMBRE[i]}</span><span class="cz-ubi-${i}">${i === inv ? 'cotizas desde aquí' : ''}</span></div>
+                ${existe ? `<div class="n ${st <= 0 ? 'cero' : ''}">${fmt(st)} <span class="u">und</span></div>` : '<div class="u py-2">Este código no existe en esta empresa.</div>'}
+                <div class="cz-movs-${i} mt-1">${existe ? '<span class="u"><span class="spinner-border spinner-border-sm" style="width:.7rem;height:.7rem"></span> últimos movimientos…</span>' : ''}</div>
+            </div>`;
+        $('#cotStockDual').html(tile(inv, stock, true) + tile(otro, stockOtro, stockOtro !== null) + '<div id="czHint" class="cz-hint d-none"></div>')
+            .removeClass('d-none');
+        actualizarHint();
+        pedirMovs([sku], 3).then(() => {
+            if (optActual !== opt) return;
+            const d = movsCache[sku + '|3'];
+            if (!d) return;
+            ['ANCLAJES', 'IMPORTBOLTS'].forEach(i => {
+                if (!d[i].existe) return;
+                $(`#cotStockDual .cz-movs-${i}`).html(htmlMovs(d[i].movs, 3));
+                if (d[i].ubicacion) $(`#cotStockDual .cz-ubi-${i}`).text(`Ubic. ${d[i].ubicacion}`);
+            });
+        }).catch(() => $('#cotStockDual [class^="cz-movs-"]').html('<span class="u">No se pudieron leer los movimientos.</span>'));
+    }
+
+    function actualizarHint() {
+        const h = $('#czHint');
+        if (!optActual || !h.length) return;
+        const inv = optActual.getAttribute('data-origen') || inventarioActivo;
+        const otro = otroDe(inv);
+        const sku = optActual.getAttribute('data-sku');
+        const stock = Number(optActual.getAttribute('data-stock')) || 0;
+        const otroRaw = optActual.getAttribute('data-otro');
+        const stockOtro = (otroRaw === '' || otroRaw == null) ? 0 : Number(otroRaw);
+        const cant = parseFloat($('#cantidadInput').val()) || 0;
+        if (!(stockOtro > 0 && (cant > stock || stock <= 0))) { h.addClass('d-none'); return; }
+        const bloqueado = obtenerInventarioBloqueado();
+        const base = `<i class="bi bi-lightbulb"></i> ${cant > stock && stock > 0 ? `En ${NOMBRE[inv]} solo hay ${fmt(stock)}.` : `En ${NOMBRE[inv]} no hay stock.`}
+                      <b>${NOMBRE[otro]}</b> tiene <b>${fmt(stockOtro)}</b> und.`;
+        h.html(bloqueado && bloqueado !== otro
+            ? `${base} Esta cotización ya tiene productos de ${NOMBRE[bloqueado]} (no se mezclan inventarios): para ${NOMBRE[otro]} haz otra cotización.`
+            : `${base} <button type="button" class="btn btn-sm btn-outline-dark py-0 ms-1 fw-bold" onclick="cotUsarOtro('${esc(sku)}', '${otro}')">Cotizar desde ${NOMBRE[otro]}</button>`)
+         .removeClass('d-none');
+    }
+
+    window.cotUsarOtro = function (sku, inv) {
+        const bloqueado = obtenerInventarioBloqueado();
+        if (bloqueado && bloqueado !== inv) return;
+        document.getElementById(inv === 'IMPORTBOLTS' ? 'invImportBolts' : 'invAnclajes').checked = true;
+        const p = window.cambiarInventario(inv);
+        Promise.resolve(p).then(() => {
+            const o = [...document.getElementById('productoSelect').options].find(x => x.getAttribute('data-sku') === sku);
+            if (!o) return;
+            $('#productoSelect').val(o.value).trigger('change');
+            aplicarProductoAlPanel(o);
+        });
+    };
+
+    // Envolver funciones existentes (la lógica de siempre sigue igual)
+    const _aplicar = window.aplicarProductoAlPanel;
+    window.aplicarProductoAlPanel = function (opt) { _aplicar(opt); mostrarDual(opt); };
+
+    const _cambiarInv = window.cambiarInventario;
+    window.cambiarInventario = function (inv) {
+        _cambiarInv(inv);
+        if (inventarioActivo !== inv) return Promise.resolve();
+        $('#filtroFamiliaVenta').trigger('change.select2');
+        $('#filtroCalidadVenta').html('<option value="">-- Todas --</option>').prop('disabled', true).trigger('change.select2');
+        return window.cargarProductos();
+    };
+
+    // ---------------- buscador de productos (select2) ----------------
+    function tplResultado(d) {
+        if (!d.id || !d.element) return d.text;
+        const el = d.element;
+        const inv = el.getAttribute('data-origen') || inventarioActivo;
+        const otro = otroDe(inv);
+        const st = Number(el.getAttribute('data-stock')) || 0;
+        const so = el.getAttribute('data-otro');
+        const estado = el.getAttribute('data-estado');
+        return $(`<div class="prod-row">
+            <div class="prod-header">
+                <span class="prod-code">${esc(el.getAttribute('data-sku'))}</span>
+                <span class="small text-nowrap">${chip(inv)} <b class="${st > 0 ? 'text-success' : 'text-danger'}">${fmt(st)}</b>
+                    ${so !== '' && so != null ? `<span class="text-muted ms-1">${chip(otro)} <b>${fmt(so)}</b></span>` : ''}</span>
+            </div>
+            <div class="prod-desc">${esc(d.text)}</div>
+            ${estado ? `<div class="mt-1"><span class="badge bg-warning text-dark" style="font-size: .68rem;"><i class="bi bi-exclamation-triangle-fill"></i> ${esc(estado)}</span></div>` : ''}
+        </div>`);
+    }
+
+    function tplSeleccion(d) {
+        if (!d.id || !d.element) return d.text;
+        const estado = d.element.getAttribute('data-estado');
+        return $(`<span><b class="me-1">${esc(d.element.getAttribute('data-sku'))}</b>${esc(d.text)}${estado ? ` <span class="badge bg-warning text-dark ms-1">${esc(estado)}</span>` : ''}</span>`);
+    }
+
+    function buscador(params, data) {
+        if (!data.id) return null;
+        const termino = norm($.trim(params.term || ''));
+        ultimoTermino = termino;
+        if (!termino) return window.cotHayFiltro ? data : null;     // sin familia elegida: hay que escribir algo
+        const txt = (data.element && data.element.getAttribute('data-txt')) || norm(data.text);
+        return termino.split(/\s+/).every(w => txt.indexOf(w) > -1) ? data : null;
+    }
+
+    function ordenar(resultados) {
+        const t = ultimoTermino;
+        if (!t) return resultados.slice(0, 300);
+        const peso = (r) => {
+            const sku = norm(r.element ? r.element.getAttribute('data-sku') : '');
+            return sku === t ? 0 : (sku.startsWith(t) ? 1 : 2);
+        };
+        return resultados.map((r, i) => [peso(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]).slice(0, 300);
+    }
+
+    // ---------------- movimientos de los ítems del carrito ----------------
+    let tMovs = null;
+    function refrescarMovs() {
+        const panel = $('#cotMovsPanel');
+        const prods = (carrito || []).filter(i => i.tipo === 'PRODUCTO' && i.sku);
+        if (!prods.length) {
+            panel.html('<div class="text-muted small fst-italic">Cuando agregues productos, aquí verás cuánto hay en cada empresa y sus últimas entradas y salidas con fecha.</div>');
+            return;
+        }
+        const skus = [...new Set(prods.map(i => String(i.sku)))];
+        if (skus.some(s => !movsCache[s + '|4'])) panel.html('<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Leyendo el Kardex...</div>');
+        pedirMovs(skus, 4).then(() => {
+            let filas = '';
+            prods.forEach(it => {
+                const d = movsCache[String(it.sku) + '|4'];
+                if (!d) return;
+                const origen = it.origen_inventario || 'ANCLAJES';
+                const celda = (i) => {
+                    const x = d[i];
+                    if (!x.existe) return '<span class="text-muted">—</span>';
+                    const falta = (i === origen && it.cantidad > (x.stock || 0)) ? `<div class="text-danger fw-bold" style="font-size:.7rem">faltan ${fmt(it.cantidad - (x.stock || 0))}</div>` : '';
+                    return `<b class="${(x.stock || 0) > 0 ? '' : 'text-danger'}">${fmt(x.stock)}</b>${i === origen ? ' <span class="badge bg-light text-dark border" style="font-size:.6rem">cotizado</span>' : ''}${falta}`;
+                };
+                const movs = [].concat(
+                    (d.ANCLAJES.movs || []).map(m => Object.assign({ inv: 'ANCLAJES' }, m)),
+                    (d.IMPORTBOLTS.movs || []).map(m => Object.assign({ inv: 'IMPORTBOLTS' }, m))
+                ).sort((a, b) => (a.dias ?? 99999) - (b.dias ?? 99999)).slice(0, 4);
+                const movsHtml = movs.length ? movs.map(m => htmlMovs([m], 1).replace('<span class="f">', `${chip(m.inv)} <span class="f">`)).join('')
+                                             : '<span class="text-muted">Sin movimientos.</span>';
+                filas += `<tr>
+                    <td class="ps-0" style="min-width: 180px;"><b class="text-primary">${esc(it.sku)}</b> <span class="text-muted">· cotizas ${fmt(it.cantidad)}</span>
+                        <div class="text-truncate" style="max-width: 260px;" title="${esc(d.nombre)}">${esc(d.nombre)}</div></td>
+                    <td class="text-center">${celda('ANCLAJES')}</td>
+                    <td class="text-center">${celda('IMPORTBOLTS')}</td>
+                    <td style="min-width: 260px;">${movsHtml}</td>
+                </tr>`;
+            });
+            panel.html(`<div class="table-responsive"><table class="table table-sm mb-0 cz-movs-t">
+                <thead><tr class="text-muted"><th class="ps-0">Producto</th><th class="text-center">${chip('ANCLAJES')} Anclajes</th>
+                <th class="text-center">${chip('IMPORTBOLTS')} Import Bolts</th><th>Últimos movimientos (fecha · cantidad · motivo)</th></tr></thead>
+                <tbody>${filas}</tbody></table></div>`);
+        }).catch(() => panel.html('<div class="text-danger small">No se pudieron leer los movimientos del Kardex.</div>'));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Familia y calidad con buscador
+        $('#filtroFamiliaVenta').select2({ width: '100%', placeholder: '-- Todas las familias --', allowClear: true,
+                                          language: { noResults: () => 'Sin coincidencias' } });
+        $('#filtroCalidadVenta').select2({ width: '100%', placeholder: '-- Todas --', allowClear: true,
+                                          language: { noResults: () => 'Sin coincidencias' } });
+
+        // Buscador de productos: por palabras en cualquier orden, sin tildes; muestra el stock de las dos empresas
+        const ps = $('#productoSelect');
+        if (ps.data('select2')) ps.select2('destroy');
+        ps.select2({
+            placeholder: 'Escribe el código o palabras de la descripción (ej: perno 1/2 zinc)...', allowClear: true, width: '100%',
+            templateResult: tplResultado, templateSelection: tplSeleccion, matcher: buscador, sorter: ordenar,
+            language: { noResults: () => 'Sin resultados. Escribe el código o palabras de la descripción.' }
+        });
+        ps.on('select2:clear', ocultarDual);
+
+        // Enter en cantidad o precio = Añadir ; F2 = buscar producto
+        $('#cantidadInput, #precioManualInput').on('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); const b = document.getElementById('btnAgregar'); if (!b.disabled) b.click(); }
+        });
+        $('#cantidadInput').on('input', actualizarHint);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'F2' && modoActual === 'PRODUCTO') { e.preventDefault(); $('#productoSelect').select2('open'); }
+        });
+
+        // Movimientos de los ítems: se actualiza solo cuando cambia el carrito
+        const tabla = document.getElementById('tablaCarrito');
+        if (tabla) new MutationObserver(() => { clearTimeout(tMovs); tMovs = setTimeout(refrescarMovs, 500); }).observe(tabla, { childList: true });
+
+        // Primera carga del catálogo (Anclajes, o el inventario de la cotización que se edita)
+        $('#filtroFamiliaVenta').trigger('change.select2');
+        window.cargarProductos();
+        refrescarMovs();
+    });
+})();
 </script>
 
 {% endblock %}

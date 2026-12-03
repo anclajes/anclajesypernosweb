@@ -872,3 +872,60 @@ def cot_api_contacto_estado(contacto_id, accion):
                            nombre=x.nombre, telefono=x.telefono, area=x.area, correo=x.correo)
     db.session.commit()
     return {'status': 'success', 'msg': 'Contacto desactivado.' if inactivo else 'Contacto reactivado.'}
+
+
+# ------------------------------------------------ v41.1 · CATÁLOGO Y STOCK DE LAS 2 EMPRESAS ------------------------------------------------
+def _cot_fecha_corta(f):
+    return f.strftime('%d/%m/%y') if f else ''
+
+
+@app.route('/cotizaciones/api/productos')
+@_ruta_cot(como_json=True)
+def cot_api_productos():
+    """Catálogo COMPLETO del inventario elegido (se carga una vez y se filtra en el navegador: familia, calidad y búsqueda
+    al instante). Cada producto trae también el stock del MISMO código en la otra empresa (None si allí no existe)."""
+    inv = 'IMPORTBOLTS' if request.args.get('inv') == 'IMPORTBOLTS' else 'ANCLAJES'
+    anc = Product.query.with_entities(Product.id, Product.sku, Product.nombre, Product.categoria, Product.calidad,
+                                       Product.stock_actual, Product.precio_unidad, Product.estado) \
+        .filter(Product.es_shadow_importbolts.isnot(True), Product.activo.is_(True)).all()
+    ib = ProductImportBolts.query.with_entities(ProductImportBolts.id, ProductImportBolts.sku, ProductImportBolts.nombre,
+                                                ProductImportBolts.categoria, ProductImportBolts.calidad,
+                                                ProductImportBolts.stock_actual, ProductImportBolts.precio_unidad,
+                                                ProductImportBolts.estado) \
+        .filter(ProductImportBolts.activo.is_(True)).all()
+    propios, otros = (ib, anc) if inv == 'IMPORTBOLTS' else (anc, ib)
+    stock_otro = {p.sku: (p.stock_actual or 0) for p in otros}
+    return {'inv': inv, 'productos': [{
+        'id': p.id, 'sku': p.sku, 'nombre': p.nombre, 'familia': p.categoria or '', 'calidad': p.calidad or '',
+        'stock': p.stock_actual or 0, 'p_unidad': p.precio_unidad or 0, 'estado': p.estado or '',
+        'otro': stock_otro.get(p.sku)} for p in sorted(propios, key=lambda x: x.sku or '')]}
+
+
+def _cot_movs(Modelo, prod_id, n):
+    movs = Modelo.query.filter_by(product_id=prod_id).order_by(Modelo.fecha.desc(), Modelo.id.desc()).limit(n).all()
+    hoy = hora_peru().date()
+    return [{'fecha': _cot_fecha_corta(m.fecha), 'dias': (hoy - m.fecha.date()).days if m.fecha else None,
+             'tipo': (m.tipo or '').upper(), 'cantidad': m.cantidad, 'stock': m.stock_nuevo,
+             'motivo': (m.motivo or '')[:60], 'quien': (m.cliente_razon or m.razon_social_proveedor or '')[:60],
+             'ref': (m.referencia or m.oc_cliente or '')[:40]} for m in movs]
+
+
+@app.route('/cotizaciones/api/movimientos')
+@_ruta_cot(como_json=True)
+def cot_api_movimientos():
+    """Stock y últimos movimientos (Kardex) de uno o varios códigos en las DOS empresas. ?skus=A,B&n=3 (máx. 40 códigos).
+    No manda costos ni precios de compra."""
+    skus = [s.strip() for s in (request.args.get('skus') or '').split(',') if s.strip()][:40]
+    n = min(max(request.args.get('n', 3, type=int), 1), 10)
+    datos = {}
+    for sku in dict.fromkeys(skus):
+        pa = Product.query.filter(Product.sku == sku, Product.es_shadow_importbolts.isnot(True)).first()
+        pi = ProductImportBolts.query.filter_by(sku=sku).first()
+        datos[sku] = {
+            'nombre': (pa or pi).nombre if (pa or pi) else '',
+            'ANCLAJES': {'existe': bool(pa), 'stock': (pa.stock_actual or 0) if pa else None, 'ubicacion': (pa.ubicacion or '') if pa else '',
+                         'movs': _cot_movs(ProductMovement, pa.id, n) if pa else []},
+            'IMPORTBOLTS': {'existe': bool(pi), 'stock': (pi.stock_actual or 0) if pi else None, 'ubicacion': (pi.ubicacion or '') if pi else '',
+                            'movs': _cot_movs(ProductMovementImportBolts, pi.id, n) if pi else []},
+        }
+    return {'status': 'success', 'datos': datos}

@@ -695,6 +695,15 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
 - **Pantallas**: `cot_lista.html` (pestañas por estado con contadores, búsqueda, fechas, vendedor para Gerencia, montos por moneda,
   "Vence en / Vencida" según la validez, menú de estado), `cot_detalle.html` (datos, ítems, OC, historial y notas de seguimiento),
   `_cot_acciones.html` (JS de estado / OC / duplicar) y `_cot_menu_estado.html`. **Duplicar** crea un borrador nuevo con su número.
+- **v41.1 · Armado rápido** (`cot_form.html`, bloque "v41.1" al inicio y script final): diseño compacto (moneda y T.C. en el encabezado,
+  cliente / contacto / entrega y condiciones en la izquierda; ítems, detalle y movimientos en la derecha). Ya NO salen los avisos de
+  "Inventario actualizado". El catálogo COMPLETO del inventario se carga una vez (`/cotizaciones/api/productos?inv=`, con el stock del mismo
+  código en la otra empresa en `otro`) y se busca en el navegador: por palabras en cualquier orden y sin tildes (no hace falta elegir
+  familia; Familia y Calidad son filtros opcionales con buscador). Al elegir un producto: stock en Anclajes e Import Bolts con sus 3 últimos
+  movimientos y aviso "Cotizar desde la otra empresa" si allí hay más (los inventarios siguen sin mezclarse en una cotización).
+  Panel "Stock y últimos movimientos de los ítems" del carrito (`/cotizaciones/api/movimientos?skus=&n=`, sin precios de compra).
+  Atajos: Enter en cantidad o precio = Añadir; F2 = buscar producto. Las funciones antiguas se envuelven (aplicarProductoAlPanel,
+  cambiarInventario) o se reemplazan (cargarProductos, cargarCalidadesVenta, buscarPorCodigoExacto); los IDs del formulario no cambiaron.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)
