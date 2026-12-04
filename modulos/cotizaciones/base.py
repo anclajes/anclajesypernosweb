@@ -20,7 +20,7 @@ from functools import wraps as _wraps_cot
 from sqlalchemy import case
 from models import Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja, CotConfig
 
-ROLES_COT = ['vendedor', 'admin', 'administracion']     # arman sus propias cotizaciones
+ROLES_COT = ['vendedor', 'admin']                       # v41.4: solo vendedores y Gerencia (menú y acceso)
 ROLES_COT_VEN_TODO = ['admin']                          # Gerencia: ve las de todos (por ahora solo Gerencia)
 
 ESTADOS_COT = {
@@ -99,6 +99,7 @@ NOMBRES_PAGINA.update({
     'cot_clientes_excel': ('Cotizaciones', 'Excel de clientes y contactos'),
     'cot_config': ('Cotizaciones', 'Configuración'),
     'cot_estados': ('Cotizaciones', 'Movimientos de estado'),
+    'cot_lista_excel': ('Cotizaciones', 'Excel de cotizaciones'),
 })
 
 # ------------------------------------------------ configuración (Gerencia) ------------------------------------------------

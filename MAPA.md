@@ -762,6 +762,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   rubro, empresa, valor venta / IGV / total, condición de pago, fechas de aprobación / venta y el detalle de ítems.
   Filtros por **departamento** en la lista (`dep`, en "Más") y por departamento y **rubro** en Clientes (la búsqueda también encuentra
   distrito / provincia). Gerencia "general" en Clientes muestra solo clientes del módulo (cotizados o con contactos), no toda la base.
+- **v41.4 · Acceso:** solo `vendedor` y `admin` (Gerencia) — `ROLES_COT` y el bloque "Comercial" de `base.html` (antes también
+  `administracion`). Vendedor: Nueva Cotización, Mis Cotizaciones, Clientes y Contactos. Gerencia además: Movimientos de estado y
+  Config. Cotizaciones. Cualquier otro rol recibe 403 aunque escriba la dirección.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

@@ -237,7 +237,8 @@
 
                 {# Comercial (v41): COTIZACIONES RÁPIDAS (modulos/cotizaciones). El módulo antiguo (/nueva_venta,
                    /historial_ventas) sigue en el sistema, solo salió del menú. #}
-                {% if session.get('role') in ['admin', 'administracion', 'vendedor'] %}
+                {# Solo vendedores y Gerencia (igual que ROLES_COT en modulos/cotizaciones/base.py) #}
+                {% if session.get('role') in ['admin', 'vendedor'] %}
                 <div class="nav-title">Comercial</div>
                 <a href="{{ url_for('cot_nueva') }}" class="nav-link {{ 'active' if request.endpoint in ['cot_nueva', 'cot_editar'] }}">
                     <i class="bi bi-cart-plus me-2"></i> <span>Nueva Cotización</span>
@@ -249,6 +250,9 @@
                     <i class="bi bi-people me-2"></i> <span>Clientes y Contactos</span>
                 </a>
                 {% if session.get('role') == 'admin' %}
+                <a href="{{ url_for('cot_estados') }}" class="nav-link {{ 'active' if request.endpoint == 'cot_estados' }}">
+                    <i class="bi bi-arrow-left-right me-2"></i> <span>Movimientos de estado</span>
+                </a>
                 <a href="{{ url_for('cot_config') }}" class="nav-link {{ 'active' if request.endpoint == 'cot_config' }}">
                     <i class="bi bi-sliders me-2"></i> <span>Config. Cotizaciones</span>
                 </a>
