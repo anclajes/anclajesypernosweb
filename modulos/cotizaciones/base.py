@@ -479,9 +479,9 @@ def _cot_usd_q(q):
     return tot
 
 
-@app.route('/cotizaciones')
-@_ruta_cot()
-def cot_lista():
+def _cot_filtros_lista():
+    """v41.4 · Filtros de la lista de cotizaciones (los usa la pantalla y su Excel). Devuelve (consulta, datos de los filtros).
+    El vendedor SIEMPRE queda limitado a sus propias cotizaciones; solo Gerencia ve las de todos."""
     uid = session.get('user_id')
     ve_todo = _cot_ve_todo()
     vista = request.args.get('vista', 'curso')
@@ -497,6 +497,7 @@ def cot_lista():
     oc_f = request.args.get('oc', '')
     alerta_f = request.args.get('alerta', '')
     orden_f = request.args.get('orden', '')
+    dep_f = request.args.get('dep', '')
 
     hoy = hora_peru().date()
     if periodo in PERIODOS_COT:
@@ -539,6 +540,8 @@ def cot_lista():
         base = base.filter(or_(hay_doc, and_(Cotizacion.orden_compra.isnot(None), Cotizacion.orden_compra != '')))
     elif oc_f == 'no':
         base = base.filter(~hay_doc, or_(Cotizacion.orden_compra.is_(None), Cotizacion.orden_compra == ''))
+    if dep_f:
+        base = base.filter(Cotizacion.cliente_id.in_(db.session.query(Client.id).filter(Client.departamento == dep_f)))
     if alerta_f == 'si':
         base = base.filter(Cotizacion.alerta_stock.in_(('COMPLETA', 'FALTA')))
     if texto:
@@ -546,6 +549,42 @@ def cot_lista():
         base = base.join(Client, Cotizacion.cliente_id == Client.id).filter(or_(
             Cotizacion.numero.ilike(like), Client.nombre.ilike(like), Client.documento.ilike(like),
             Cotizacion.atencion.ilike(like), Cotizacion.orden_compra.ilike(like), Cotizacion.observacion.ilike(like)))
+
+    # Departamentos de los clientes que puede ver (para el filtro de ubicación)
+    deps = sorted({r[0] for r in db.session.query(Client.departamento).filter(
+        Client.id.in_([x[0] for x in clientes_cot]), Client.departamento.isnot(None), Client.departamento != '').distinct()})
+    return base, dict(uid=uid, ve_todo=ve_todo, vista=vista, texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, periodo=periodo,
+                      cliente_f=cliente_f, empresa_f=empresa_f, moneda_f=moneda_f, venc_f=venc_f, oc_f=oc_f, alerta_f=alerta_f,
+                      orden_f=orden_f, dep_f=dep_f, deps=deps, hoy=hoy, clientes_cot=clientes_cot)
+
+
+def _cot_ordenar(q, orden_f):
+    if orden_f == 'monto':
+        usd_expr = case((Cotizacion.moneda == 'PEN', Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0)), else_=Cotizacion.total)
+        return q.order_by(func.coalesce(usd_expr, 0).desc(), Cotizacion.id.desc())
+    if orden_f == 'vence':
+        return q.order_by(Cotizacion.fecha_vence.is_(None), Cotizacion.fecha_vence.asc(), Cotizacion.id.desc())
+    if orden_f == 'antiguas':
+        return q.order_by(Cotizacion.fecha.asc(), Cotizacion.id.asc())
+    return q.order_by(Cotizacion.fecha.desc(), Cotizacion.id.desc())
+
+
+def _cot_filtrar_vista(q, vista, desde_estado):
+    if vista == 'curso':
+        return q.filter(Cotizacion.estado.in_(ESTADOS_COT_EN_CURSO)), vista
+    if vista in ESTADOS_COT:
+        q = q.filter(Cotizacion.estado == vista)
+        if vista in ('ANULADA', 'PERDIDA') and desde_estado in ESTADOS_COT:
+            q = q.filter(Cotizacion.estado_previo == desde_estado)
+        return q, vista
+    return q, 'todas'
+
+
+@app.route('/cotizaciones')
+@_ruta_cot()
+def cot_lista():
+    base, F = _cot_filtros_lista()
+    uid, ve_todo, vista, hoy = F['uid'], F['ve_todo'], F['vista'], F['hoy']
 
     # Conteo por estado (con los mismos filtros)
     conteo = {k: 0 for k in ESTADOS_COT}
@@ -567,29 +606,13 @@ def cot_lista():
                           .group_by(Cotizacion.estado_previo).all())
     desde_estado = request.args.get('desde_estado', '')
 
-    q = base
-    if vista == 'curso':
-        q = q.filter(Cotizacion.estado.in_(ESTADOS_COT_EN_CURSO))
-    elif vista in ESTADOS_COT:
-        q = q.filter(Cotizacion.estado == vista)
-        if vista in ('ANULADA', 'PERDIDA') and desde_estado in ESTADOS_COT:
-            q = q.filter(Cotizacion.estado_previo == desde_estado)
-    else:
-        vista = 'todas'
+    q, vista = _cot_filtrar_vista(base, vista, desde_estado)
     montos = {}
 
     pagina = max(1, request.args.get('pagina', 1, type=int))
     por_pagina = 50
     total_filas = q.count()
-    if orden_f == 'monto':
-        usd_expr = case((Cotizacion.moneda == 'PEN', Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0)), else_=Cotizacion.total)
-        q = q.order_by(func.coalesce(usd_expr, 0).desc(), Cotizacion.id.desc())
-    elif orden_f == 'vence':
-        q = q.order_by(Cotizacion.fecha_vence.is_(None), Cotizacion.fecha_vence.asc(), Cotizacion.id.desc())
-    elif orden_f == 'antiguas':
-        q = q.order_by(Cotizacion.fecha.asc(), Cotizacion.id.asc())
-    else:
-        q = q.order_by(Cotizacion.fecha.desc(), Cotizacion.id.desc())
+    q = _cot_ordenar(q, F['orden_f'])
     cotizaciones = q.offset((pagina - 1) * por_pagina).limit(por_pagina).all()
     # Retrocesos y restauraciones de cada cotización (se marcan en la lista)
     marcas = {}
@@ -606,15 +629,12 @@ def cot_lista():
         vendedores = User.query.filter(User.id.in_(ids)).order_by(User.nombre_completo).all() if ids else []
 
     pestanas = [('curso', 'En curso')] + [(k, e['nombre']) for k, e in ESTADOS_COT.items()] + [('todas', 'Todas')]
+    F.pop('vista')
     return render_template('cot_lista.html', cotizaciones=cotizaciones, conteo=conteo, pestanas=pestanas, vista=vista,
-                           texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, vendedores=vendedores,
-                           ve_todo=ve_todo, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
-                           total_filas=total_filas, hoy=hoy, MOTIVOS_COT=_cot_motivos(),
-                           periodo=periodo, PERIODOS_COT=PERIODOS_COT, cliente_f=cliente_f, clientes_cot=clientes_cot,
-                           empresa_f=empresa_f, moneda_f=moneda_f, venc_f=venc_f, oc_f=oc_f, alerta_f=alerta_f, orden_f=orden_f,
-                           usd_filtro=sum(usd[k] for k in ESTADOS_COT), usd_q=_cot_usd_q(q),
+                           vendedores=vendedores, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
+                           total_filas=total_filas, MOTIVOS_COT=_cot_motivos(), PERIODOS_COT=PERIODOS_COT,
                            EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK, usd=usd, anuladas_desde=anuladas_desde,
-                           desde_estado=desde_estado, marcas=marcas)
+                           desde_estado=desde_estado, marcas=marcas, usd_filtro=sum(usd[k] for k in ESTADOS_COT), usd_q=_cot_usd_q(q), **F)
 
 
 # ------------------------------------------------ FORMULARIO ------------------------------------------------
@@ -1510,6 +1530,7 @@ def _cot_filtros_cartera():
     estados = [estado] if estado in ESTADOS_COT else [k for k in ESTADOS_COT if k != 'ANULADA']
     desde, hasta = _cot_rango(a.get('desde', ''), a.get('hasta', ''))
     return dict(ve_todo=ve_todo, vend=vend, vendedor_id=vendedor_id, estado=estado, estados=estados, desde=desde, hasta=hasta,
+                dep=(a.get('dep') or '').strip(), rubro=(a.get('rubro') or '').strip(),
                 texto=(a.get('q') or '').strip(), orden=a.get('orden', 'vendido'), con_cot=a.get('con_cot') == '1' or bool(estado))
 
 
@@ -1519,15 +1540,22 @@ def _cot_filas_cartera(fx):
         ids = _cot_ids_cartera(fx['vendedor_id'])
         q = Client.query.filter(Client.id.in_(list(ids))) if ids else None
     else:
-        q = Client.query
+        # Gerencia, general: los clientes del módulo (cotizados o con contactos), no toda la base de clientes
+        q = Client.query.filter(or_(Client.id.in_(db.session.query(Cotizacion.cliente_id)),
+                                    Client.id.in_(db.session.query(ClientContact.client_id))))
     if q is None:
         return [], {}
+    if fx.get('dep'):
+        q = q.filter(Client.departamento == fx['dep'])
+    if fx.get('rubro'):
+        q = q.filter(Client.rubro == fx['rubro'])
     if fx['texto']:
         like = f"%{fx['texto']}%"
         por_contacto = db.session.query(ClientContact.client_id).filter(ClientContact.nombre.ilike(like))
         if fx['vendedor_id']:
             por_contacto = por_contacto.filter(ClientContact.creado_por_id == fx['vendedor_id'])
-        q = q.filter(or_(Client.nombre.ilike(like), Client.documento.ilike(like), Client.rubro.ilike(like), Client.id.in_(por_contacto)))
+        q = q.filter(or_(Client.nombre.ilike(like), Client.documento.ilike(like), Client.rubro.ilike(like), Client.distrito.ilike(like),
+                         Client.provincia.ilike(like), Client.departamento.ilike(like), Client.id.in_(por_contacto)))
     clientes = q.all()
     met = _cot_metricas(fx['vendedor_id'], fx['desde'], fx['hasta'], ids={c.id for c in clientes})
     filas = []
@@ -1575,7 +1603,12 @@ def cot_clientes():
             qc = qc.filter(ClientContact.creado_por_id == fx['vendedor_id'])
         n_contactos = dict(qc.group_by(ClientContact.client_id).all())
     vendedores = User.query.filter(User.role.in_(ROLES_COT), User.desactivado.isnot(True)).order_by(User.nombre_completo).all() if fx['ve_todo'] else []
-    return render_template('cot_clientes.html', filas=vista, fx=fx, tot=tot, n_contactos=n_contactos, vendedores=vendedores,
+    # Opciones de ubicación y rubro: de la cartera visible (sin los filtros de ubicación/rubro)
+    fx_op = dict(fx, dep='', rubro='', texto='', con_cot=False)
+    todos, _ = _cot_filas_cartera(fx_op) if (fx['dep'] or fx['rubro'] or fx['texto'] or fx['con_cot']) else (filas, None)
+    deps = sorted({f['c'].departamento for f in todos if f['c'].departamento})
+    rubros = sorted({f['c'].rubro for f in todos if f['c'].rubro})
+    return render_template('cot_clientes.html', filas=vista, fx=fx, tot=tot, n_contactos=n_contactos, vendedores=vendedores, deps=deps, rubros=rubros,
                            pagina=pagina, paginas=max(1, math.ceil(len(filas) / por_pagina)), args=request.args.to_dict())
 
 
@@ -1611,22 +1644,228 @@ def cot_cliente(cliente_id):
                            rubro=(rubro.rubro if rubro and rubro.rubro else c.rubro), hoy=hora_peru().date())
 
 
+# ------------------------------------------------ v41.4 · EXCEL (propio del vendedor; Gerencia: general o por vendedor) ------------------------------------------------
+TIPOS_ITEM_XLS = {'PRODUCTO': 'Producto', 'FABRICACION': 'Fabricación', 'GLB': 'Armado / kit', 'LIBRE': 'Ítem libre'}
+EMPRESA_XLS = {'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'MIXTO': 'Mixta (ANC + IB)'}
+
+
+def _cot_usd(c):
+    return round((c.total or 0) / (c.tipo_cambio or 1) if c.moneda == 'PEN' else (c.total or 0), 2)
+
+
+def _cot_xls_libro():
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    return wb
+
+
+def _cot_xls_hoja(wb, titulo, columnas, filas):
+    """Hoja con tabla de Excel (filtros y orden en cada columna, filas alternadas). columnas = [(nombre, ancho, formato)]
+    formato: 'txt', 'num' (2 decimales), 'ent' (entero), 'fecha'."""
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    ws = wb.create_sheet(titulo)
+    ws.append([c[0] for c in columnas])
+    for f in filas:
+        ws.append(f)
+    fmt = {'num': '#,##0.00', 'ent': '#,##0', 'fecha': 'DD/MM/YYYY'}
+    for i, (nom, ancho, tipo) in enumerate(columnas, start=1):
+        letra = get_column_letter(i)
+        ws.column_dimensions[letra].width = ancho
+        if tipo in fmt:
+            for celda in ws[letra][1:]:
+                celda.number_format = fmt[tipo]
+        if tipo == 'largo':
+            for celda in ws[letra][1:]:
+                celda.alignment = Alignment(wrap_text=True, vertical='top')
+    for celda in ws[1]:
+        celda.font = Font(bold=True, color='FFFFFF')
+        celda.fill = PatternFill('solid', fgColor='0B3D91')
+        celda.alignment = Alignment(vertical='center', wrap_text=True)
+    ws.row_dimensions[1].height = 30
+    ws.freeze_panes = 'B2'
+    ref = f"A1:{get_column_letter(len(columnas))}{max(1, len(filas)) + 1}"
+    if filas:
+        t = Table(displayName=re.sub(r'[^A-Za-z]', '', titulo) or 'Tabla', ref=ref)
+        t.tableStyleInfo = TableStyleInfo(name='TableStyleMedium2', showRowStripes=True)
+        ws.add_table(t)
+    else:
+        ws.auto_filter.ref = ref
+    return ws
+
+
+def _cot_xls_resumen(wb, titulo, lineas, cots, por_vendedor):
+    """Primera hoja: de quién es la data, filtros, totales por estado y (Gerencia general) resumen por vendedor."""
+    from openpyxl.styles import Font, PatternFill, Alignment
+    ws = wb.create_sheet('Resumen', 0)
+    ws['A1'] = titulo
+    ws['A1'].font = Font(bold=True, size=14, color='0B3D91')
+    fila = 2
+    for l in lineas:
+        ws.cell(row=fila, column=1, value=l).font = Font(color='475569')
+        fila += 1
+    fila += 1
+
+    def tabla(cab, datos):
+        nonlocal fila
+        for j, v in enumerate(cab, start=1):
+            c = ws.cell(row=fila, column=j, value=v)
+            c.font, c.fill = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor='0B3D91')
+            c.alignment = Alignment(wrap_text=True, vertical='center')
+        fila += 1
+        for d in datos:
+            for j, v in enumerate(d, start=1):
+                c = ws.cell(row=fila, column=j, value=v)
+                if isinstance(v, float):
+                    c.number_format = '#,##0.00'
+            fila += 1
+        fila += 1
+
+    por_est = {k: [0, 0.0] for k in ESTADOS_COT}
+    for c in cots:
+        por_est[c.estado][0] += 1
+        por_est[c.estado][1] += _cot_usd(c)
+    tabla(['Estado', 'N° cotizaciones', 'Monto (equiv. USD)'],
+          [[ESTADOS_COT[k]['nombre'], v[0], round(v[1], 2)] for k, v in por_est.items()] +
+          [['TOTAL (sin anuladas)', sum(v[0] for k, v in por_est.items() if k != 'ANULADA'),
+            round(sum(v[1] for k, v in por_est.items() if k != 'ANULADA'), 2)]])
+    if por_vendedor:
+        vend = {}
+        for c in cots:
+            nom = c.vendedor.nombre_completo if c.vendedor else '—'
+            v = vend.setdefault(nom, {k: [0, 0.0] for k in ESTADOS_COT})
+            v[c.estado][0] += 1
+            v[c.estado][1] += _cot_usd(c)
+        datos = []
+        for nom, v in sorted(vend.items(), key=lambda x: -x[1]['VENTA'][1]):
+            cerradas = v['VENTA'][0] + v['PERDIDA'][0]
+            datos.append([nom, sum(x[0] for k, x in v.items() if k != 'ANULADA'), v['APROBADA'][0], v['VENTA'][0], v['PERDIDA'][0],
+                          v['ANULADA'][0], round(sum(x[1] for k, x in v.items() if k != 'ANULADA'), 2), round(v['VENTA'][1], 2),
+                          f"{round(100 * v['VENTA'][0] / cerradas)}%" if cerradas else '—'])
+        tabla(['Vendedor', 'Cotizaciones (sin anuladas)', 'Aprobadas', 'Ventas', 'Perdidas', 'Anuladas', 'Cotizado (equiv. USD)',
+               'Vendido (equiv. USD)', '% cierre (ventas / ventas+perdidas)'], datos)
+    ws.cell(row=fila, column=1, value='Montos "equiv. USD": soles ÷ tipo de cambio de cada cotización. En cada hoja puedes filtrar y '
+                                      'ordenar con las flechas de la cabecera (cliente, departamento, estado, vendedor...).').font = Font(italic=True, color='64748B')
+    for col, w in zip('ABCDEFGHI', (30, 16, 14, 12, 12, 12, 18, 18, 18)):
+        ws.column_dimensions[col].width = w
+
+
+def _cot_xls_cotizaciones(wb, cots, con_vendedor):
+    col = [('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('RUC / DNI', 13, 'txt'), ('Cliente', 36, 'txt'),
+           ('Rubro', 16, 'txt'), ('Departamento', 14, 'txt'), ('Provincia', 14, 'txt'), ('Distrito', 16, 'txt'), ('Atención', 22, 'txt')]
+    col += [('Vendedor', 22, 'txt')] if con_vendedor else []
+    col += [('Empresa', 13, 'txt'), ('Moneda', 8, 'txt'), ('Valor venta', 13, 'num'), ('IGV', 11, 'num'), ('Total', 13, 'num'),
+            ('Total equiv. USD', 14, 'num'), ('Condición de pago', 16, 'txt'), ('OC cliente', 14, 'txt'), ('Fecha aprobada', 12, 'fecha'),
+            ('Fecha venta', 12, 'fecha'), ('Válida hasta', 12, 'fecha'), ('Motivo (perdida / anulada)', 28, 'txt'), ('Estaba en', 11, 'txt')]
+    filas = []
+    for c in cots:
+        cl = c.cliente
+        f = [c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], cl.documento, cl.nombre, cl.rubro or '', cl.departamento or '',
+             cl.provincia or '', cl.distrito or '', c.atencion or '']
+        f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
+        f += [EMPRESA_XLS.get(c.origen_inventario, c.origen_inventario or ''), c.moneda, round(c.subtotal or 0, 2), round(c.igv or 0, 2),
+              round(c.total or 0, 2), _cot_usd(c), c.condicion_pago or '', c.orden_compra or '', c.fecha_aprobada, c.fecha_venta, c.fecha_vence,
+              (c.motivo_categoria or '') if c.estado in ('PERDIDA', 'ANULADA') else '',
+              ESTADOS_COT[c.estado_previo]['nombre'] if c.estado in ('PERDIDA', 'ANULADA') and c.estado_previo in ESTADOS_COT else '']
+        filas.append(f)
+    _cot_xls_hoja(wb, 'Cotizaciones', col, filas)
+
+
+def _cot_xls_items(wb, cots, con_vendedor):
+    col = [('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('Cliente', 30, 'txt'), ('Departamento', 14, 'txt')]
+    col += [('Vendedor', 20, 'txt')] if con_vendedor else []
+    col += [('Tipo', 13, 'txt'), ('Empresa', 12, 'txt'), ('Código', 16, 'txt'), ('Descripción', 50, 'largo'), ('U.M.', 7, 'txt'),
+            ('Cantidad', 10, 'ent'), ('Moneda', 8, 'txt'), ('P. unit', 11, 'num'), ('Subtotal', 12, 'num'), ('Subtotal equiv. USD', 13, 'num')]
+    filas = []
+    for c in cots:
+        for i in c.items:
+            desc = i.descripcion if i.item_type == 'PRODUCTO' else ' '.join(x for x in (i.nombre_personalizado_titulo, i.nombre_personalizado) if x)
+            f = [c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], c.cliente.nombre, c.cliente.departamento or '']
+            f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
+            sub = round(i.subtotal or 0, 2)
+            f += [TIPOS_ITEM_XLS.get(i.item_type, i.item_type), EMPRESA_XLS.get(i.origen_inventario, '') if i.item_type == 'PRODUCTO' else '',
+                  i.sku or '', (desc or '')[:2000], i.um or '', i.cantidad or 0, c.moneda, round(i.precio_aplicado or 0, 4), sub,
+                  round(sub / (c.tipo_cambio or 1), 2) if c.moneda == 'PEN' else sub]
+            filas.append(f)
+    _cot_xls_hoja(wb, 'Items', col, filas)
+
+
+def _cot_xls_enviar(wb, nombre):
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    limpio = re.sub(r'[^A-Za-z0-9_-]+', '_', nombre).strip('_')
+    return send_file(buf, as_attachment=True, download_name=f"{limpio}_{hora_peru().strftime('%Y%m%d_%H%M')}.xlsx",
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+def _cot_xls_de_quien(ve_todo, vendedor_id):
+    """Nombre de la data: el vendedor (siempre el propio si no es Gerencia) o 'Todos los vendedores'."""
+    if vendedor_id:
+        u = User.query.get(vendedor_id)
+        return u.nombre_completo if u else 'Vendedor'
+    return 'Todos los vendedores'
+
+
+def _cot_cargar(q):
+    from sqlalchemy.orm import selectinload
+    return q.options(selectinload(Cotizacion.items), selectinload(Cotizacion.cliente), selectinload(Cotizacion.vendedor)).all()
+
+
+@app.route('/cotizaciones/excel')
+@_ruta_cot()
+def cot_lista_excel():
+    """Excel de la lista de cotizaciones con los MISMOS filtros de la pantalla (periodo, cliente, departamento, estado...).
+    Vendedor: solo sus cotizaciones. Gerencia: todas o las de un vendedor (filtro Vendedor)."""
+    base, F = _cot_filtros_lista()
+    q, vista = _cot_filtrar_vista(base, F['vista'], request.args.get('desde_estado', ''))
+    cots = _cot_cargar(_cot_ordenar(q, F['orden_f']))
+    vendedor_id = F['uid'] if not F['ve_todo'] else (int(F['vendedor_f']) if F['vendedor_f'].isdigit() else None)
+    quien = _cot_xls_de_quien(F['ve_todo'], vendedor_id)
+    general = F['ve_todo'] and not vendedor_id
+    filtros = []
+    if F['periodo']:
+        filtros.append(PERIODOS_COT[F['periodo']] + f" ({F['desde']} a {F['hasta']})")
+    elif F['desde'] or F['hasta']:
+        filtros.append(f"Fechas {F['desde'] or '…'} a {F['hasta'] or '…'}")
+    if vista != 'todas':
+        filtros.append('En curso' if vista == 'curso' else ESTADOS_COT[vista]['nombre'])
+    if F['cliente_f'].isdigit():
+        cl = Client.query.get(int(F['cliente_f']))
+        filtros.append(f"Cliente {cl.nombre if cl else ''}")
+    if F['dep_f']:
+        filtros.append(f"Departamento {F['dep_f']}")
+    if F['empresa_f']:
+        filtros.append(EMPRESA_XLS.get(F['empresa_f'], F['empresa_f']))
+    if F['moneda_f']:
+        filtros.append('Soles' if F['moneda_f'] == 'PEN' else 'Dólares')
+    if F['texto']:
+        filtros.append(f'Búsqueda "{F["texto"]}"')
+    wb = _cot_xls_libro()
+    _cot_xls_cotizaciones(wb, cots, general)
+    _cot_xls_items(wb, cots, general)
+    _cot_xls_resumen(wb, f'Cotizaciones · {quien}',
+                     [f"Generado el {hora_peru().strftime('%d/%m/%Y %H:%M')} por {session.get('nombre') or session.get('username') or ''}",
+                      'Filtros: ' + (' · '.join(filtros) if filtros else 'ninguno (todas)'), f'{len(cots)} cotizaciones'], cots, general)
+    return _cot_xls_enviar(wb, f'cotizaciones_{quien}')
+
+
 @app.route('/cotizaciones/clientes/excel')
 @_ruta_cot()
 def cot_clientes_excel():
-    """Excel con 3 hojas: Clientes (con lo cotizado y vendido), Contactos y Cotizaciones. Mismos filtros que la pantalla."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment
-    from openpyxl.utils import get_column_letter
+    """Clientes y contactos con lo cotizado y vendido + sus cotizaciones e ítems. Mismos filtros que la pantalla.
+    Vendedor: solo su cartera, sus contactos y sus cotizaciones. Gerencia: general (todos) o un vendedor (filtro Vendedor)."""
     fx = _cot_filtros_cartera()
     filas, _ = _cot_filas_cartera(fx)
     ids = {f['c'].id for f in filas}
     contactos = _cot_contactos_de(ids, fx['vendedor_id'])
     bajas = _cot_contactos_baja_ids([x.id for x in contactos])
     met_ct = _cot_metricas(fx['vendedor_id'], fx['desde'], fx['hasta'], por='contacto', ids={x.id for x in contactos})
-    qc = Cotizacion.query.filter(Cotizacion.cliente_id.in_(list(ids))) if ids else None
     cots = []
-    if qc is not None:
+    if ids:
+        qc = Cotizacion.query.filter(Cotizacion.cliente_id.in_(list(ids)))
         if fx['vendedor_id']:
             qc = qc.filter(Cotizacion.vendedor_id == fx['vendedor_id'])
         if fx['desde']:
@@ -1635,59 +1874,62 @@ def cot_clientes_excel():
             qc = qc.filter(Cotizacion.fecha < fx['hasta'])
         if fx['estado'] in ESTADOS_COT:
             qc = qc.filter(Cotizacion.estado == fx['estado'])
-        cots = qc.order_by(Cotizacion.fecha.desc()).all()
+        cots = _cot_cargar(qc.order_by(Cotizacion.fecha.desc()))
+    general = fx['ve_todo'] and not fx['vendedor_id']
+    quien = _cot_xls_de_quien(fx['ve_todo'], fx['vendedor_id'])
+    vendedores_de = {}
+    if general and ids:
+        for cid, nom in db.session.query(Cotizacion.cliente_id, User.nombre_completo).join(User, User.id == Cotizacion.vendedor_id) \
+                .filter(Cotizacion.cliente_id.in_(list(ids))).distinct().all():
+            vendedores_de.setdefault(cid, set()).add(nom)
 
-    wb = Workbook()
-    cab_font, cab_fill = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor='0B3D91')
+    wb = _cot_xls_libro()
+    vivos = [k for k in ESTADOS_COT if k != 'ANULADA']
+    col = [('RUC / DNI', 13, 'txt'), ('Razón social', 38, 'txt'), ('Rubro', 18, 'txt'), ('Departamento', 14, 'txt'), ('Provincia', 14, 'txt'),
+           ('Distrito', 16, 'txt'), ('Dirección', 36, 'txt')]
+    col += [('Vendedores', 26, 'txt')] if general else []
+    col += [('Contactos', 10, 'ent'), ('Cotizaciones', 12, 'ent'), ('Aprobadas', 10, 'ent'), ('Ventas', 9, 'ent'), ('Perdidas', 9, 'ent'),
+            ('Cotizado (equiv. USD)', 15, 'num'), ('Vendido (equiv. USD)', 15, 'num'), ('Vendido S/', 13, 'num'), ('Vendido US$', 13, 'num'),
+            ('% cierre', 9, 'txt'), ('Última cotización', 13, 'fecha')]
+    datos = []
+    for f in filas:
+        c, n = f['c'], (f['m']['n'] if f['m'] else {})
+        cerradas = n.get('VENTA', 0) + n.get('PERDIDA', 0)
+        d = [c.documento, c.nombre, c.rubro or '', c.departamento or '', c.provincia or '', c.distrito or '', c.direccion or '']
+        d += [', '.join(sorted(vendedores_de.get(c.id, [])))] if general else []
+        d += [sum(1 for x in contactos if x.client_id == c.id), sum(n.get(k, 0) for k in vivos), n.get('APROBADA', 0), n.get('VENTA', 0),
+              n.get('PERDIDA', 0), round(_cot_suma(f['m'], vivos), 2), round(f['usd_venta'], 2), round(f['monto_venta'].get('PEN', 0), 2),
+              round(f['monto_venta'].get('USD', 0), 2), f"{round(100 * n.get('VENTA', 0) / cerradas)}%" if cerradas else '—', f['ultima']]
+        datos.append(d)
+    _cot_xls_hoja(wb, 'Clientes', col, datos)
 
-    def hoja(ws, cab, datos, anchos):
-        ws.append(cab)
-        for celda in ws[1]:
-            celda.font, celda.fill, celda.alignment = cab_font, cab_fill, Alignment(vertical='center', wrap_text=True)
-        for d in datos:
-            ws.append(d)
-        for i, w in enumerate(anchos, start=1):
-            ws.column_dimensions[get_column_letter(i)].width = w
-        ws.freeze_panes = 'A2'
-        ws.auto_filter.ref = ws.dimensions
-
-    est_cols = [k for k in ESTADOS_COT]
-    ws = wb.active
-    ws.title = 'Clientes'
-    hoja(ws, ['RUC / DNI', 'Razón social', 'Rubro', 'Dirección', 'Distrito', 'Provincia', 'Departamento', 'Estado SUNAT', 'Condición',
-              'N° contactos'] + [f'Cot. {ESTADOS_COT[k]["nombre"]}' for k in est_cols] +
-         ['Cotizado (equiv. USD)', 'Vendido (equiv. USD)', 'Vendido S/', 'Vendido $', 'Última cotización'],
-         [[f['c'].documento, f['c'].nombre, f['c'].rubro or '', f['c'].direccion or '', f['c'].distrito or '', f['c'].provincia or '',
-           f['c'].departamento or '', f['c'].estado or '', f['c'].condicion or '',
-           sum(1 for x in contactos if x.client_id == f['c'].id)] +
-          [(f['m']['n'].get(k, 0) if f['m'] else 0) for k in est_cols] +
-          [round(f['usd_filtro'], 2), round(f['usd_venta'], 2), round(f['monto_venta'].get('PEN', 0), 2), round(f['monto_venta'].get('USD', 0), 2),
-           f['ultima'].strftime('%d/%m/%Y') if f['ultima'] else ''] for f in filas],
-         [14, 40, 18, 40, 16, 14, 14, 12, 12, 10] + [10] * len(est_cols) + [16, 16, 14, 14, 14])
-    cli_por_id = {f['c'].id: f['c'] for f in filas}
-    hoja(wb.create_sheet('Contactos'),
-         ['RUC / DNI', 'Cliente', 'Contacto', 'Área', 'Teléfono', 'Correo', 'Estado', 'Vendedor', 'N° cotizaciones', 'Ventas', 'Vendido (equiv. USD)',
-          'Última cotización', 'Registrado'],
-         [[cli_por_id[x.client_id].documento if x.client_id in cli_por_id else '', cli_por_id[x.client_id].nombre if x.client_id in cli_por_id else '',
-           x.nombre, x.area or '', x.telefono or '', x.correo or '', 'Desactivado' if x.id in bajas else 'Activo',
-           x.creado_por.nombre_completo if x.creado_por else '',
-           sum((met_ct.get(x.id) or {'n': {}})['n'].values()), (met_ct.get(x.id) or {'n': {}})['n'].get('VENTA', 0),
-           round(_cot_suma(met_ct.get(x.id), ['VENTA']), 2),
-           met_ct[x.id]['ultima'].strftime('%d/%m/%Y') if met_ct.get(x.id) and met_ct[x.id]['ultima'] else '',
-           x.created_at.strftime('%d/%m/%Y') if x.created_at else ''] for x in contactos],
-         [14, 36, 26, 18, 14, 28, 12, 22, 12, 10, 16, 14, 12])
-    hoja(wb.create_sheet('Cotizaciones'),
-         ['N°', 'Fecha', 'RUC / DNI', 'Cliente', 'Atención', 'Vendedor', 'Estado', 'Moneda', 'Total', 'Equiv. USD', 'OC cliente', 'Motivo (perdida/anulada)'],
-         [[x.numero_visual, x.fecha.strftime('%d/%m/%Y') if x.fecha else '', x.cliente.documento, x.cliente.nombre, x.atencion or '',
-           x.vendedor.nombre_completo if x.vendedor else '', ESTADOS_COT[x.estado]['nombre'], x.moneda, round(x.total or 0, 2),
-           round((x.total or 0) / (x.tipo_cambio or 1) if x.moneda == 'PEN' else (x.total or 0), 2), x.orden_compra or '',
-           x.motivo_categoria or ''] for x in cots],
-         [18, 12, 14, 36, 22, 22, 11, 8, 12, 12, 14, 26])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return send_file(buf, as_attachment=True, download_name=f"clientes_y_contactos_{hora_peru().strftime('%Y%m%d_%H%M')}.xlsx",
-                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    cli = {f['c'].id: f['c'] for f in filas}
+    col = [('RUC / DNI', 13, 'txt'), ('Cliente', 34, 'txt'), ('Departamento', 14, 'txt'), ('Contacto', 26, 'txt'), ('Área', 18, 'txt'),
+           ('Teléfono', 13, 'txt'), ('Correo', 28, 'txt'), ('Estado', 11, 'txt')]
+    col += [('Vendedor', 22, 'txt')] if general else []
+    col += [('Cotizaciones', 12, 'ent'), ('Ventas', 9, 'ent'), ('Vendido (equiv. USD)', 15, 'num'), ('Última cotización', 13, 'fecha')]
+    datos = []
+    for x in contactos:
+        m = met_ct.get(x.id) or {'n': {}, 'ultima': None}
+        c = cli.get(x.client_id)
+        d = [c.documento if c else '', c.nombre if c else '', (c.departamento or '') if c else '', x.nombre, x.area or '', x.telefono or '',
+             x.correo or '', 'Desactivado' if x.id in bajas else 'Activo']
+        d += [x.creado_por.nombre_completo if x.creado_por else ''] if general else []
+        d += [sum(m['n'].get(k, 0) for k in vivos), m['n'].get('VENTA', 0), round(_cot_suma(met_ct.get(x.id), ['VENTA']), 2), m['ultima']]
+        datos.append(d)
+    _cot_xls_hoja(wb, 'Contactos', col, datos)
+    _cot_xls_cotizaciones(wb, cots, general)
+    _cot_xls_items(wb, cots, general)
+    filtros = [x for x in (
+        ESTADOS_COT[fx['estado']]['nombre'] if fx['estado'] in ESTADOS_COT else '',
+        f"Departamento {fx['dep']}" if fx.get('dep') else '', f"Rubro {fx['rubro']}" if fx.get('rubro') else '',
+        f'Búsqueda "{fx["texto"]}"' if fx['texto'] else '',
+        f"Desde {request.args.get('desde')}" if request.args.get('desde') else '', f"Hasta {request.args.get('hasta')}" if request.args.get('hasta') else '') if x]
+    _cot_xls_resumen(wb, f'Clientes y contactos · {quien}',
+                     [f"Generado el {hora_peru().strftime('%d/%m/%Y %H:%M')} por {session.get('nombre') or session.get('username') or ''}",
+                      'Filtros: ' + (' · '.join(filtros) if filtros else 'ninguno'),
+                      f'{len(filas)} clientes · {len(contactos)} contactos · {len(cots)} cotizaciones'], cots, general)
+    return _cot_xls_enviar(wb, f'clientes_{quien}')
 
 
 

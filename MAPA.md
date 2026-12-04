@@ -752,6 +752,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   hasta 2000 caracteres; en el PDF los saltos de línea se respetan), código opcional (del cliente, plano o proveedor; en el PDF "-" si
   no hay) y U.M. libre (UND, JGO, KG, M, LOTE...). Sin stock ni Kardex, no genera alerta de stock. Fabricación: ahora también con U.M.
   elegible (antes siempre SRV). La cantidad sigue siendo entera (columna `cantidad` Integer).
+- **v41.4 · Excel separado por vendedor.** El vendedor SIEMPRE descarga solo lo suyo (sus cotizaciones, su cartera y los contactos que
+  él registró; el parámetro `vendedor` se ignora). Gerencia: botón con menú "General (todos los vendedores)" o "Solo un vendedor".
+  Dos descargas con los filtros de la pantalla: `/cotizaciones/excel` (`cot_lista_excel`, usa `_cot_filtros_lista` = mismos filtros
+  que la lista; hojas Resumen, Cotizaciones, Items) y `/cotizaciones/clientes/excel` (Resumen, Clientes, Contactos, Cotizaciones,
+  Items). Helpers `_cot_xls_*`: tablas de Excel con filtro y orden por columna, fechas reales, montos con 2 decimales; hoja Resumen
+  con de quién es la data, filtros, totales por estado y (general) resumen por vendedor con % de cierre. Se quitaron columnas que no
+  sirven al vendedor (Estado SUNAT, Condición SUNAT, fecha de registro); se agregaron ubicación (departamento, provincia, distrito),
+  rubro, empresa, valor venta / IGV / total, condición de pago, fechas de aprobación / venta y el detalle de ítems.
+  Filtros por **departamento** en la lista (`dep`, en "Más") y por departamento y **rubro** en Clientes (la búsqueda también encuentra
+  distrito / provincia). Gerencia "general" en Clientes muestra solo clientes del módulo (cotizados o con contactos), no toda la base.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

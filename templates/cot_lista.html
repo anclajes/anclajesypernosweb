@@ -64,7 +64,7 @@
 {% set args_base = dict(q=texto or None, vendedor=vendedor_f or None, periodo=periodo or None,
                         desde=(desde if not periodo else '') or None, hasta=(hasta if not periodo else '') or None,
                         cliente=cliente_f or None, empresa=empresa_f or None, moneda=moneda_f or None, venc=venc_f or None,
-                        oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None) %}
+                        oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None, dep=dep_f or None) %}
 <div class="cl-kpis">
     <a href="{{ url_for('cot_lista', vista='curso', **args_base) }}" class="cl-kpi {{ 'activa' if vista == 'curso' }}" style="--c: #0B3D91">
         <div class="t"><i class="bi bi-lightning-charge-fill"></i> En curso</div>
@@ -140,7 +140,7 @@
                 <option value="PEN" {{ 'selected' if moneda_f == 'PEN' }}>Soles</option>
             </select></div>
         <button type="button" class="btn btn-sm btn-light border fw-bold" data-bs-toggle="collapse" data-bs-target="#clMas">
-            <i class="bi bi-sliders"></i> Más{% set n_mas = [venc_f, oc_f, alerta_f, orden_f] | select | list | length %}{% if n_mas %} <span class="badge bg-primary">{{ n_mas }}</span>{% endif %}</button>
+            <i class="bi bi-sliders"></i> Más{% set n_mas = [venc_f, oc_f, alerta_f, orden_f, dep_f] | select | list | length %}{% if n_mas %} <span class="badge bg-primary">{{ n_mas }}</span>{% endif %}</button>
         <button class="btn btn-sm btn-primary fw-bold px-3"><i class="bi bi-funnel"></i> Filtrar</button>
         <div class="collapse w-100 {{ 'show' if n_mas }}" id="clMas">
             <div class="d-flex flex-wrap gap-2 align-items-end pt-1">
@@ -149,6 +149,11 @@
                         <option value="">Cualquiera</option>
                         <option value="por_vencer" {{ 'selected' if venc_f == 'por_vencer' }}>Por vencer (≤ 3 días)</option>
                         <option value="vencidas" {{ 'selected' if venc_f == 'vencidas' }}>Vencidas sin respuesta</option>
+                    </select></div>
+                <div><label>Departamento (cliente)</label>
+                    <select name="dep" class="form-select form-select-sm cl-auto" style="min-width: 150px;">
+                        <option value="">Todos</option>
+                        {% for d in deps %}<option value="{{ d }}" {{ 'selected' if dep_f == d }}>{{ d }}</option>{% endfor %}
                     </select></div>
                 <div><label>OC del cliente</label>
                     <select name="oc" class="form-select form-select-sm cl-auto">
@@ -183,12 +188,27 @@
     {% if venc_f %}{% set _ = activos.append(('Vencidas' if venc_f == 'vencidas' else 'Por vencer', dict(args_base, venc=None))) %}{% endif %}
     {% if oc_f %}{% set _ = activos.append(('Con OC' if oc_f == 'si' else 'Sin OC', dict(args_base, oc=None))) %}{% endif %}
     {% if alerta_f %}{% set _ = activos.append(('Con alerta de stock', dict(args_base, alerta=None))) %}{% endif %}
+    {% if dep_f %}{% set _ = activos.append(('Dpto. ' ~ dep_f, dict(args_base, dep=None))) %}{% endif %}
     <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
         <span class="cl-res"><b>{{ total_filas }}</b> cotización{{ 'es' if total_filas != 1 }} · <b>$ {{ '{:,.2f}'.format(usd_q) }}</b> <span class="cl-muted">equiv. USD</span></span>
         {% for txt, args in activos %}
         <a class="cl-act" href="{{ url_for('cot_lista', vista=vista, desde_estado=desde_estado or None, **args) }}" title="Quitar este filtro">{{ txt }} <i class="bi bi-x"></i></a>
         {% endfor %}
         {% if activos or orden_f %}<a href="{{ url_for('cot_lista', vista=vista) }}" class="small text-danger text-decoration-none fw-bold ms-1"><i class="bi bi-x-circle"></i> Quitar todos</a>{% endif %}
+        {% set xargs = dict(args_base, vista=vista, desde_estado=desde_estado or None) %}
+        {% if ve_todo %}
+        <div class="dropdown ms-auto">
+            <button class="btn btn-sm btn-success fw-bold dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+            <ul class="dropdown-menu dropdown-menu-end shadow" style="max-height: 360px; overflow-y: auto;">
+                <li><h6 class="dropdown-header">Con los filtros de esta pantalla</h6></li>
+                <li><a class="dropdown-item fw-bold" href="{{ url_for('cot_lista_excel', **dict(xargs, vendedor=None)) }}"><i class="bi bi-people"></i> General (todos los vendedores)</a></li>
+                <li><hr class="dropdown-divider"></li><li><h6 class="dropdown-header">Solo un vendedor</h6></li>
+                {% for v in vendedores %}<li><a class="dropdown-item" href="{{ url_for('cot_lista_excel', **dict(xargs, vendedor=v.id)) }}"><i class="bi bi-person"></i> {{ v.nombre_completo }}</a></li>{% endfor %}
+            </ul>
+        </div>
+        {% else %}
+        <a href="{{ url_for('cot_lista_excel', **xargs) }}" class="btn btn-sm btn-success fw-bold ms-auto" title="Solo tus cotizaciones, con los filtros de esta pantalla"><i class="bi bi-file-earmark-excel"></i> Mi Excel</a>
+        {% endif %}
     </div>
 </div>
 
