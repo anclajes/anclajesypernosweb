@@ -728,6 +728,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   (`cot_cliente.html`): cotizado / aprobado / vendido / tasa de cierre, contactos con lo vendido a cada uno (por `contacto_id`) y sus
   cotizaciones por estado. Pestañas del módulo: `_cot_nav.html`. Menú: "Clientes y Contactos" y "Config. Cotizaciones" (Gerencia).
 - Semáforo explicado a los vendedores: leyenda "¿Qué significa?" en las fichas (`CotFichas.leyenda`) y ayuda en cada etiqueta.
+- **v41.3 · Estados ORDENADOS** (`_cot_acciones(c)`, ruta `cot_estado` con `accion` + `hacia`): avanzar en orden Borrador → Enviada →
+  Aprobada → Venta (se puede saltar hacia adelante); RETROCESO solo un paso y con motivo escrito; PERDIDA (antes de Venta) / REAPERTURA
+  (vuelve al estado previo, con motivo); ANULACION desde cualquier estado (guarda `estado_previo` = desde dónde) / RESTAURACION (con
+  motivo). Cada cambio queda en `cotizacion_evento` con `tipo_mov`, `estado_desde`, `estado_hacia`, `motivo_categoria` (columnas nuevas).
+  Motivos agrupados con color y descripción (`MOTIVOS_DEFECTO`, los del módulo antiguo de Gestión Comercial; en Configuración se editan
+  con "# Grupo" y "Motivo | descripción", claves `motivos_perdida_g` / `motivos_anulacion_g`). Modales en `_cot_acciones.html`
+  (`cotAccion`), menú en `_cot_menu_estado.html`, línea de avance en `_cot_stepper.html` (importar `with context`).
+  Lista rediseñada (tarjetas por estado con monto equiv. USD, "Anuladas estando en…", marcas de retroceso / restaurada / reabierta,
+  botón del siguiente paso). Gerencia: pestaña **Movimientos de estado** `/cotizaciones/movimientos` (`cot_estados.html`): conteos,
+  matriz "desde qué estado", motivos más usados y detalle filtrable.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

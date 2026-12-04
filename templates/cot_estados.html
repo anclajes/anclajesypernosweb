@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Cotizaciones{% endblock %}
+{% block subtitle %}Movimientos de estado{% endblock %}
+{% block content %}
+{#- v41.3 · modulos/cotizaciones/base.py (cot_estados): anulaciones (desde qué estado), retrocesos, pérdidas, reaperturas y restauraciones. Solo Gerencia. -#}
+{% include '_cot_nav.html' %}
+<style>
+    .me-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .me-kpi { display: block; text-decoration: none; background: #fff; border: 1px solid #e8edf3; border-left: 4px solid var(--c); border-radius: 12px; padding: 10px 12px; color: #0f172a; }
+    .me-kpi.activa { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent); }
+    .me-kpi .t { font-size: .7rem; font-weight: 800; text-transform: uppercase; color: var(--c); }
+    .me-kpi .n { font-size: 1.5rem; font-weight: 900; line-height: 1.1; }
+    .me-kpi .d { font-size: .7rem; color: #64748b; }
+    .me-card { background: #fff; border: 1px solid #e8edf3; border-radius: 12px; padding: 12px 14px; }
+    .me-card h6 { font-size: .8rem; font-weight: 800; color: #334155; margin-bottom: 8px; }
+    .me-mat td, .me-mat th { font-size: .8rem; text-align: center; padding: 6px; }
+    .me-mat a { font-weight: 800; text-decoration: none; }
+    .me-t td { font-size: .83rem; vertical-align: middle; }
+    .me-pill { display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+    .me-bar { height: 8px; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
+    .me-bar span { display: block; height: 100%; }
+</style>
+
+{% set base_args = dict(vendedor=args.get('vendedor') or None, desde=args.get('desde') or None, hasta=args.get('hasta') or None) %}
+<div class="me-kpis">
+    {% for k in ['ANULACION', 'RETROCESO', 'RESTAURACION', 'PERDIDA', 'REAPERTURA'] %}{% set t = TIPOS_MOV[k] %}
+    <a href="{{ url_for('cot_estados', tipo=k, **base_args) }}" class="me-kpi {{ 'activa' if tipo == k }}" style="--c: {{ t.color }}">
+        <div class="t"><i class="bi {{ t.icono }}"></i> {{ t.nombre }}{{ 'es' if k in ['ANULACION', 'RESTAURACION', 'REAPERTURA'] else 's' }}</div>
+        <div class="n">{{ por_tipo.get(k, 0) }}</div>
+        <div class="d">{{ {'ANULACION': 'cotizaciones anuladas', 'RETROCESO': 'regresos a un estado anterior', 'RESTAURACION': 'anuladas que se restauraron',
+                          'PERDIDA': 'marcadas como perdidas', 'REAPERTURA': 'perdidas que se reabrieron'}[k] }}</div>
+    </a>
+    {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="me-card h-100">
+            <h6><i class="bi bi-grid-3x3"></i> ¿Desde qué estado? <span class="text-muted fw-normal">· toca un número para ver el detalle</span></h6>
+            <table class="table table-sm mb-0 me-mat">
+                <thead class="table-light"><tr><th class="text-start">Movimiento</th>{% for k in ORDEN_COT + ['PERDIDA'] %}<th style="color: {{ ESTADOS_COT[k].color }}">{{ ESTADOS_COT[k].nombre }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for t in ['ANULACION', 'RETROCESO', 'PERDIDA'] %}<tr>
+                    <td class="text-start fw-bold" style="color: {{ TIPOS_MOV[t].color }}"><i class="bi {{ TIPOS_MOV[t].icono }}"></i> {{ TIPOS_MOV[t].nombre }}</td>
+                    {% for k in ORDEN_COT + ['PERDIDA'] %}{% set n = matriz.get(t, {}).get(k, 0) %}
+                    <td>{% if n %}<a href="{{ url_for('cot_estados', tipo=t, desde_estado=k, **base_args) }}" style="color: {{ '#b91c1c' if t == 'ANULACION' and k in ['APROBADA', 'VENTA'] else '#0f172a' }}">{{ n }}</a>{% else %}<span class="text-muted">·</span>{% endif %}</td>
+                    {% endfor %}
+                </tr>{% endfor %}
+                </tbody>
+            </table>
+            <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> En rojo: anulaciones de cotizaciones que ya estaban <b>Aprobadas</b> o en <b>Venta</b>.</div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="me-card h-100">
+            <h6><i class="bi bi-bar-chart"></i> Motivos más usados</h6>
+            {% set maxm = (motivos | map(attribute=2) | max) if motivos else 1 %}
+            {% for t, mot, n in motivos %}
+            <div class="mb-2">
+                <div class="d-flex justify-content-between small"><span><span class="me-pill" style="background: color-mix(in srgb, {{ TIPOS_MOV[t].color }} 12%, white); color: {{ TIPOS_MOV[t].color }}">{{ TIPOS_MOV[t].nombre }}</span> {{ mot }}</span><b>{{ n }}</b></div>
+                <div class="me-bar"><span style="width: {{ (100 * n / maxm) | round }}%; background: {{ TIPOS_MOV[t].color }}"></span></div>
+            </div>
+            {% else %}<div class="text-muted small">Aún no hay anulaciones ni pérdidas con motivo.</div>{% endfor %}
+        </div>
+    </div>
+</div>
+
+<form class="me-card d-flex flex-wrap gap-2 align-items-end mb-3" method="GET">
+    <div><label class="small text-muted d-block">Movimiento</label>
+        <select name="tipo" class="form-select form-select-sm"><option value="">Todos (menos avances)</option>
+            {% for k, t in TIPOS_MOV.items() if k != 'AVANCE' %}<option value="{{ k }}" {{ 'selected' if tipo == k }}>{{ t.nombre }}</option>{% endfor %}</select></div>
+    <div><label class="small text-muted d-block">Desde el estado</label>
+        <select name="desde_estado" class="form-select form-select-sm"><option value="">Cualquiera</option>
+            {% for k, e in ESTADOS_COT.items() %}<option value="{{ k }}" {{ 'selected' if desde_est == k }}>{{ e.nombre }}</option>{% endfor %}</select></div>
+    <div><label class="small text-muted d-block">Vendedor</label>
+        <select name="vendedor" class="form-select form-select-sm" style="min-width: 180px;"><option value="">Todos</option>
+            {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if args.get('vendedor') == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}</select></div>
+    <div><label class="small text-muted d-block">Desde</label><input type="date" name="desde" value="{{ args.get('desde', '') }}" class="form-control form-control-sm"></div>
+    <div><label class="small text-muted d-block">Hasta</label><input type="date" name="hasta" value="{{ args.get('hasta', '') }}" class="form-control form-control-sm"></div>
+    <button class="btn btn-sm btn-primary fw-bold"><i class="bi bi-funnel"></i> Filtrar</button>
+    <a href="{{ url_for('cot_estados') }}" class="btn btn-sm btn-light border">Limpiar</a>
+</form>
+
+<div class="me-card p-0"><div class="table-responsive">
+<table class="table table-hover mb-0 me-t">
+    <thead class="table-light small"><tr><th class="ps-3">Fecha</th><th>Cotización</th><th>Cliente</th><th>Movimiento</th><th>Motivo</th><th>Por</th></tr></thead>
+    <tbody>
+    {% for ev in eventos %}{% set q = ev.cotizacion %}{% set t = TIPOS_MOV.get(ev.tipo_mov, {'nombre': ev.tipo_mov, 'color': '#334155', 'icono': 'bi-circle'}) %}
+    <tr>
+        <td class="ps-3 text-nowrap small">{{ ev.fecha.strftime('%d/%m/%Y %H:%M') if ev.fecha }}</td>
+        <td><a href="{{ url_for('cot_detalle', cot_id=q.id) }}" class="fw-bold text-decoration-none">{{ q.numero_visual }}</a>
+            <div class="small text-muted">{{ 'S/' if q.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(q.total or 0) }} · hoy: {{ ESTADOS_COT[q.estado].nombre }}</div></td>
+        <td class="small">{{ q.cliente.nombre }}<div class="text-muted">{{ q.vendedor.nombre_completo if q.vendedor }}</div></td>
+        <td class="text-nowrap">
+            <span class="me-pill" style="background: color-mix(in srgb, {{ t.color }} 12%, white); color: {{ t.color }}"><i class="bi {{ t.icono }}"></i> {{ t.nombre }}</span>
+            <div class="small mt-1">
+                {% if ev.estado_desde in ESTADOS_COT %}<span style="color: {{ ESTADOS_COT[ev.estado_desde].color }}" class="fw-bold">{{ ESTADOS_COT[ev.estado_desde].nombre }}</span>{% endif %}
+                <i class="bi bi-arrow-right text-muted"></i>
+                {% if ev.estado_hacia in ESTADOS_COT %}<span style="color: {{ ESTADOS_COT[ev.estado_hacia].color }}" class="fw-bold">{{ ESTADOS_COT[ev.estado_hacia].nombre }}</span>{% endif %}
+            </div></td>
+        <td class="small" style="max-width: 340px;">{% set partes = (ev.detalle or '').split(' · ', 1) %}{{ partes[1] if partes | length > 1 else '' }}</td>
+        <td class="small">{{ ev.usuario }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="text-center text-muted py-4">No hay movimientos con estos filtros.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% if paginas > 1 %}
+<nav class="mt-3 d-flex justify-content-between align-items-center"><span class="small text-muted">{{ total }} movimientos · página {{ pagina }} de {{ paginas }}</span>
+    <ul class="pagination pagination-sm mb-0">
+        {% if pagina > 1 %}{% set a2 = dict(args, pagina=pagina-1) %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_estados', **a2) }}">Anterior</a></li>{% endif %}
+        {% if pagina < paginas %}{% set a2 = dict(args, pagina=pagina+1) %}<li class="page-item"><a class="page-link" href="{{ url_for('cot_estados', **a2) }}">Siguiente</a></li>{% endif %}
+    </ul></nav>
+{% endif %}
+<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Se registran desde esta versión. Los cambios hechos antes no tienen "desde / hacia" y no aparecen aquí (sí en el historial de cada cotización).</div>
+{% endblock %}

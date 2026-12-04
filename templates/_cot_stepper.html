@@ -1,0 +1,57 @@
+{#- v41.3 · Línea de avance de una cotización: Borrador → Enviada → Aprobada → Venta (y si se perdió / anuló, en qué paso estaba). -#}
+{% macro stepper(c, mini=false) %}
+{%- set fuera = c.estado in ['PERDIDA', 'ANULADA'] -%}
+{%- set ref = c.estado_previo if fuera else c.estado -%}
+{%- set pos = ORDEN_COT.index(ref) if ref in ORDEN_COT else 0 -%}
+{%- if mini %}
+<div class="stp-mini {{ 'fuera' if fuera }}" title="{% if fuera %}{{ ESTADOS_COT[c.estado].nombre }} estando en {{ ESTADOS_COT[ref].nombre if ref in ESTADOS_COT else '—' }}{% else %}{{ ESTADOS_COT[c.estado].nombre }}{% endif %}">
+    {% for k in ORDEN_COT %}{% set e = ESTADOS_COT[k] %}
+    {% if not loop.first %}<span class="ln {{ 'on' if loop.index0 <= pos }}"></span>{% endif %}<span class="pt {{ 'on' if loop.index0 <= pos }} {{ 'act' if loop.index0 == pos }}" style="--c: {{ ESTADOS_COT[c.estado].color if fuera else e.color }}"></span>
+    {% endfor %}
+</div>
+{%- else %}
+<div class="stp {{ 'fuera' if fuera }}">
+    {% for k in ORDEN_COT %}{% set e = ESTADOS_COT[k] %}
+    {% if not loop.first %}<div class="stp-ln {{ 'on' if loop.index0 <= pos }}"></div>{% endif %}
+    <div class="stp-paso {{ 'on' if loop.index0 <= pos }} {{ 'act' if loop.index0 == pos }}" style="--c: {{ e.color }}">
+        <div class="stp-ic"><i class="bi {{ 'bi-check-lg' if loop.index0 < pos else e.icono }}"></i></div>
+        <div class="stp-tx">{{ e.nombre }}
+            {% if k == 'BORRADOR' and c.creado_en %}<small>{{ c.creado_en.strftime('%d/%m') }}</small>
+            {% elif k == 'APROBADA' and c.fecha_aprobada %}<small>{{ c.fecha_aprobada.strftime('%d/%m') }}</small>
+            {% elif k == 'VENTA' and c.fecha_venta %}<small>{{ c.fecha_venta.strftime('%d/%m') }}</small>{% endif %}</div>
+    </div>
+    {% endfor %}
+    {% if fuera %}{% set f = ESTADOS_COT[c.estado] %}
+    <div class="stp-fuera" style="background: {{ f.fondo }}; color: {{ f.color }}"><i class="bi {{ f.icono }}"></i> {{ f.nombre }}
+        {% if ref in ESTADOS_COT %}<span>estando en {{ ESTADOS_COT[ref].nombre }}</span>{% endif %}</div>
+    {% endif %}
+</div>
+{%- endif %}
+{% endmacro %}
+
+{% macro estilos() %}
+<style>
+    .stp-mini { display: inline-flex; align-items: center; gap: 0; }
+    .stp-mini .pt { width: 9px; height: 9px; border-radius: 50%; background: #e2e8f0; flex: 0 0 auto; }
+    .stp-mini .pt.on { background: var(--c); }
+    .stp-mini .pt.act { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
+    .stp-mini .ln { width: 14px; height: 2px; background: #e2e8f0; }
+    .stp-mini .ln.on { background: #94a3b8; }
+    .stp-mini.fuera { opacity: .75; }
+    .stp { display: flex; align-items: center; gap: 0; flex-wrap: nowrap; position: relative; padding: 4px 0; }
+    .stp-paso { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .stp-ic { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #94a3b8;
+        border: 2px solid #e2e8f0; font-size: .95rem; }
+    .stp-paso.on .stp-ic { background: var(--c); border-color: var(--c); color: #fff; }
+    .stp-paso.act .stp-ic { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent); }
+    .stp-tx { font-size: .8rem; font-weight: 800; color: #94a3b8; line-height: 1.1; }
+    .stp-paso.on .stp-tx { color: #0f172a; }
+    .stp-tx small { display: block; font-weight: 600; color: #64748b; font-size: .68rem; }
+    .stp-ln { flex: 1 1 30px; min-width: 18px; height: 3px; background: #e2e8f0; margin: 0 8px; border-radius: 2px; }
+    .stp-ln.on { background: #94a3b8; }
+    .stp.fuera .stp-paso, .stp.fuera .stp-ln { opacity: .45; }
+    .stp-fuera { margin-left: 14px; font-size: .8rem; font-weight: 800; padding: 5px 12px; border-radius: 999px; white-space: nowrap; }
+    .stp-fuera span { font-weight: 600; opacity: .85; }
+    @media (max-width: 768px) { .stp { flex-wrap: wrap; row-gap: 8px; } .stp-tx small { display: none; } .stp-ln { flex-basis: 10px; margin: 0 4px; } }
+</style>
+{% endmacro %}

@@ -1,9 +1,43 @@
-{#- v41 · Acciones de Cotizaciones (lista y detalle): cambiar estado, adjuntar OC del cliente, duplicar. modulos/cotizaciones/base.py -#}
+{#- v41.3 · Acciones de Cotizaciones (lista y detalle): cambios de estado ORDENADOS con motivo, OC del cliente, duplicar.
+    Los movimientos permitidos los calcula el servidor (_cot_acciones en modulos/cotizaciones/base.py). -#}
+<style>
+    .ca-wrap { text-align: left; }
+    .ca-ruta { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0 12px; flex-wrap: wrap; }
+    .ca-pill { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; font-weight: 800; padding: 4px 12px; border-radius: 999px; }
+    .ca-aviso { font-size: .8rem; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; display: flex; gap: 8px; align-items: flex-start; }
+    .ca-aviso.rojo { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .ca-aviso.ambar { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+    .ca-aviso.azul { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .ca-aviso.verde { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .ca-motivos { max-height: 330px; overflow-y: auto; padding-right: 4px; }
+    .ca-grupo { font-size: .7rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; margin: 12px 0 6px; display: flex; align-items: center; gap: 6px; }
+    .ca-grupo::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .2; }
+    .ca-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ca-op { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1.5px solid #e2e8f0; border-radius: 10px; cursor: pointer;
+        transition: all .12s; background: #fff; margin: 0; }
+    .ca-op:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .ca-op input { margin-top: 3px; flex: 0 0 auto; }
+    .ca-op .l { font-weight: 700; font-size: .8rem; color: #0f172a; line-height: 1.2; }
+    .ca-op .d { font-size: .7rem; color: #64748b; line-height: 1.25; margin-top: 2px; }
+    .ca-op.sel { border-color: var(--ca-color, #0d6efd); background: color-mix(in srgb, var(--ca-color, #0d6efd) 7%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ca-color, #0d6efd) 15%, transparent); }
+    .ca-lbl { font-size: .72rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: .03em; margin: 10px 0 4px; display: block; }
+    .ca-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+    .ca-chip { font-size: .72rem; border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px 10px; background: #fff; cursor: pointer; }
+    .ca-chip:hover { background: #f1f5f9; }
+    @media (max-width: 576px) { .ca-grid { grid-template-columns: 1fr; } }
+</style>
 <script>
 window.COT_MOTIVOS = {{ MOTIVOS_COT | tojson }};
 window.COT_ESTADOS = {{ ESTADOS_COT | tojson }};
 
-function _cotEsc(t) { const d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
+function _cotEsc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+function _cotPill(k) {
+    const e = COT_ESTADOS[k] || { nombre: k, color: '#334155', fondo: '#e2e8f0', icono: 'bi-circle' };
+    return `<span class="ca-pill" style="background:${e.fondo};color:${e.color}"><i class="bi ${e.icono}"></i> ${e.nombre}</span>`;
+}
+function _cotRuta(desde, hacia) {
+    return `<div class="ca-ruta">${_cotPill(desde)}<i class="bi bi-arrow-right fs-5 text-muted"></i>${_cotPill(hacia)}</div>`;
+}
 
 function _cotPost(url, fd) {
     return fetch(url, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
@@ -20,10 +54,12 @@ function _cotListo(r) {
 }
 
 function _cotHtmlOC(ocActual, texto) {
-    return `<div class="text-start small mb-2">${texto}</div>
-        <input id="cotOcNum" class="form-control mb-2" maxlength="50" placeholder="N° de OC del cliente" value="${_cotEsc(ocActual)}">
+    return `<div class="ca-aviso azul"><i class="bi bi-paperclip"></i><div>${texto}</div></div>
+        <label class="ca-lbl">N° de OC del cliente</label>
+        <input id="cotOcNum" class="form-control mb-2" maxlength="50" placeholder="Ej: OC-2026-0154" value="${_cotEsc(ocActual)}">
+        <label class="ca-lbl">Archivo de la OC (opcional)</label>
         <input id="cotOcArch" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.webp">
-        <div class="small text-muted mt-1 text-start">PDF o foto, hasta 10 MB. Si ya había una, la anterior queda guardada en el historial.</div>`;
+        <div class="small text-muted mt-1">PDF o foto, hasta 10 MB. Si ya había una, la anterior queda guardada en el historial.</div>`;
 }
 
 function _cotLeerOC(fd) {
@@ -36,52 +72,127 @@ function _cotLeerOC(fd) {
     return true;
 }
 
-function cotCambiarEstado(id, numero, nuevo, ocActual) {
+// Tarjetas de motivos agrupadas (diseño del módulo antiguo, mejorado)
+function _cotHtmlMotivos(tipo) {
+    let html = '<div class="ca-motivos">';
+    (COT_MOTIVOS[tipo] || []).forEach(g => {
+        html += `<div class="ca-grupo" style="color:${g.color}">${_cotEsc(g.titulo)}</div><div class="ca-grid">`;
+        g.opciones.forEach(o => {
+            html += `<label class="ca-op" style="--ca-color:${g.color}">
+                <input type="radio" name="caMotivo" value="${_cotEsc(o.val)}">
+                <div><div class="l">${_cotEsc(o.val === 'Otro' ? 'Otro motivo' : o.val)}</div>${o.desc ? `<div class="d">${_cotEsc(o.desc)}</div>` : ''}</div>
+            </label>`;
+        });
+        html += '</div>';
+    });
+    html += '</div>';
+    html += `<label class="ca-lbl" id="caDetLbl">Detalle adicional (opcional)</label>
+             <textarea id="caDet" class="form-control" rows="2" maxlength="300" placeholder="Información adicional, si aplica..."></textarea>`;
+    return html;
+}
+function _cotActivarMotivos() {
+    document.querySelectorAll('input[name="caMotivo"]').forEach(r => r.addEventListener('change', e => {
+        document.querySelectorAll('.ca-op').forEach(l => l.classList.remove('sel'));
+        e.target.closest('.ca-op').classList.add('sel');
+        const otro = e.target.value === 'Otro';
+        document.getElementById('caDetLbl').innerHTML = otro ? '<span class="text-danger">Especifica el motivo *</span>' : 'Detalle adicional (opcional)';
+        const t = document.getElementById('caDet');
+        t.classList.toggle('border-danger', otro);
+        t.placeholder = otro ? 'Escribe el motivo...' : 'Información adicional, si aplica...';
+        if (otro) t.focus();
+    }));
+}
+
+const _CA_RAPIDOS = {
+    RETROCESO: ['El cliente pidió cambios', 'Se marcó por error', 'El cliente anuló su OC', 'Falta confirmar con el cliente'],
+    REAPERTURA: ['El cliente volvió a interesarse', 'Nuevo requerimiento del cliente', 'Se marcó perdida por error'],
+    RESTAURACION: ['Se anuló por error', 'El cliente retomó el pedido', 'Se necesita como referencia'],
+};
+
+function _cotHtmlTexto(acc) {
+    return `<label class="ca-lbl">¿Por qué? *</label>
+        <div class="ca-chips">${(_CA_RAPIDOS[acc] || []).map(t => `<span class="ca-chip" onclick="document.getElementById('caDet').value = this.textContent; document.getElementById('caDet').focus();">${t}</span>`).join('')}</div>
+        <textarea id="caDet" class="form-control" rows="2" maxlength="300" placeholder="Explica brevemente (queda registrado para Gerencia)"></textarea>`;
+}
+
+/**
+ * Cambio de estado ordenado.
+ * acc: AVANCE | RETROCESO | PERDIDA | REAPERTURA | ANULACION | RESTAURACION ; hacia: estado destino ; actual: estado actual
+ */
+function cotAccion(id, numero, acc, hacia, actual, ocActual) {
     const url = `/cotizaciones/${id}/estado`;
-    const est = COT_ESTADOS[nuevo] || { nombre: 'Restaurar' };
-    let html = '';
-    if (nuevo === 'PERDIDA' || nuevo === 'ANULADA') {
-        const opciones = COT_MOTIVOS[nuevo].map(g => `<optgroup label="${_cotEsc(g.titulo)}">` +
-            g.opciones.map(o => `<option value="${_cotEsc(o)}">${_cotEsc(o)}</option>`).join('') + '</optgroup>').join('');
-        html = `<select id="cotMotivo" class="form-select mb-2"><option value="">-- Elige el motivo --</option>${opciones}</select>
-                <textarea id="cotMotivoDet" class="form-control" rows="2" maxlength="300" placeholder="Detalle (opcional; obligatorio si eliges Otro)"></textarea>
-                ${nuevo === 'ANULADA' ? '<div class="small text-muted mt-2 text-start"><i class="bi bi-info-circle"></i> No se borra: queda en "Anuladas" con su número y la puedes restaurar.</div>' : ''}`;
-    } else if (nuevo === 'APROBADA') {
-        html = _cotHtmlOC(ocActual, '<i class="bi bi-hand-thumbs-up"></i> El cliente aceptó la cotización. Si te mandó su orden de compra, regístrala (opcional):');
-    } else if (nuevo === 'VENTA') {
-        html = '<div class="small">Se marca como <b>venta concretada</b>.<br><span class="text-muted">No mueve stock: la salida la registra Almacén en el Kardex.</span></div>';
-    } else if (nuevo === 'RESTAURAR') {
-        html = '<div class="small">Vuelve al estado que tenía antes de anularla.</div>';
-    } else if (nuevo === 'ENVIADA') {
-        html = '<div class="small text-muted">Ya se la mandaste al cliente.</div>';
-    } else if (nuevo === 'BORRADOR') {
-        html = '<div class="small text-muted">Vuelve a borrador (para seguir trabajándola).</div>';
+    const E = COT_ESTADOS;
+    let titulo = '', html = '', boton = 'Confirmar', color = '#0B3D91', ancho = '560px';
+    if (acc === 'AVANCE') {
+        titulo = `Pasar a ${E[hacia].nombre}`; color = E[hacia].color;
+        if (hacia === 'ENVIADA') html = `<div class="ca-aviso azul"><i class="bi bi-send"></i><div>Ya se la mandaste al cliente. Desde aquí corre el seguimiento y la fecha de vencimiento.</div></div>`;
+        if (hacia === 'APROBADA') html = _cotHtmlOC(ocActual, '<b>El cliente aceptó la cotización.</b> Si te mandó su orden de compra, regístrala aquí.');
+        if (hacia === 'VENTA') html = `<div class="ca-aviso verde"><i class="bi bi-trophy"></i><div><b>Venta concretada.</b> No mueve stock: la salida la registra Almacén en el Kardex.
+                                       Desde Venta solo se puede regresar a Aprobada (con motivo) o anular.</div></div>` + (ocActual ? '' : _cotHtmlOC('', 'Si tienes la OC del cliente, regístrala (opcional).'));
+        if (ORDEN_SALTO(actual, hacia)) html = `<div class="ca-aviso ambar"><i class="bi bi-skip-forward"></i><div>Saltas pasos (${E[actual].nombre} → ${E[hacia].nombre}). Queda registrado.</div></div>` + html;
+        boton = `<i class="bi ${E[hacia].icono}"></i> Pasar a ${E[hacia].nombre}`;
+    } else if (acc === 'RETROCESO') {
+        titulo = 'Regresar un paso'; color = '#b45309';
+        html = `<div class="ca-aviso ambar"><i class="bi bi-arrow-counterclockwise"></i><div>Vuelves de <b>${E[actual].nombre}</b> a <b>${E[hacia].nombre}</b>.
+                Gerencia verá este retroceso con tu motivo en "Movimientos de estado".</div></div>` + _cotHtmlTexto('RETROCESO');
+        boton = '<i class="bi bi-arrow-counterclockwise"></i> Regresar';
+    } else if (acc === 'PERDIDA') {
+        titulo = 'Marcar como perdida'; color = '#b45309'; ancho = '700px';
+        html = `<div class="ca-aviso ambar"><i class="bi bi-x-octagon"></i><div>El cliente no compró. Elige el motivo: sirve para entender por qué se pierden ventas.
+                Se puede reabrir después si el cliente vuelve.</div></div>` + _cotHtmlMotivos('PERDIDA');
+        boton = '<i class="bi bi-x-octagon"></i> Marcar perdida';
+    } else if (acc === 'ANULACION') {
+        titulo = '¿Anular esta cotización?'; color = '#dc2626'; ancho = '720px';
+        html = `<div class="ca-aviso rojo"><i class="bi bi-exclamation-triangle-fill"></i><div>Se anula estando en <b>${E[actual].nombre}</b>.
+                <b>No se borra:</b> queda en "Anuladas" con su número, y Gerencia ve desde qué estado se anuló y el motivo.</div></div>` + _cotHtmlMotivos('ANULADA');
+        boton = '<i class="bi bi-slash-circle"></i> Confirmar anulación';
+    } else if (acc === 'REAPERTURA') {
+        titulo = 'Reabrir cotización perdida'; color = '#4338ca';
+        html = `<div class="ca-aviso azul"><i class="bi bi-arrow-repeat"></i><div>Vuelve a <b>${E[hacia].nombre}</b>, el estado que tenía antes de perderse.</div></div>` + _cotHtmlTexto('REAPERTURA');
+        boton = '<i class="bi bi-arrow-repeat"></i> Reabrir';
+    } else if (acc === 'RESTAURACION') {
+        titulo = 'Restaurar cotización anulada'; color = '#15803d';
+        html = `<div class="ca-aviso verde"><i class="bi bi-arrow-counterclockwise"></i><div>Vuelve a <b>${E[hacia].nombre}</b>, el estado que tenía al anularse.
+                Queda registrado para Gerencia.</div></div>` + _cotHtmlTexto('RESTAURACION');
+        boton = '<i class="bi bi-arrow-counterclockwise"></i> Restaurar';
     }
     Swal.fire({
-        title: `${numero} → ${est.nombre}`, html: html, showCancelButton: true, focusConfirm: false,
-        confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', showLoaderOnConfirm: true,
+        title: titulo, width: ancho,
+        html: `<div class="ca-wrap"><div class="text-center small text-muted mb-1">${_cotEsc(numero)}</div>${_cotRuta(actual, hacia)}${html}</div>`,
+        showCancelButton: true, focusConfirm: false, confirmButtonText: boton, cancelButtonText: 'Cancelar',
+        confirmButtonColor: color, cancelButtonColor: '#64748b', showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
+        didOpen: () => { if (document.querySelector('input[name="caMotivo"]')) _cotActivarMotivos(); },
         preConfirm: () => {
             const fd = new FormData();
-            fd.append('estado', nuevo);
-            if (nuevo === 'PERDIDA' || nuevo === 'ANULADA') {
-                const cat = document.getElementById('cotMotivo').value;
-                const det = (document.getElementById('cotMotivoDet').value || '').trim();
-                if (!cat) { Swal.showValidationMessage('Elige el motivo.'); return false; }
-                if (cat === 'Otro' && !det) { Swal.showValidationMessage('Escribe el motivo.'); return false; }
-                fd.append('motivo_categoria', cat); fd.append('motivo_detalle', det);
+            fd.append('accion', acc); fd.append('hacia', hacia);
+            const det = ((document.getElementById('caDet') || {}).value || '').trim();
+            if (acc === 'PERDIDA' || acc === 'ANULACION') {
+                const r = document.querySelector('input[name="caMotivo"]:checked');
+                if (!r) { Swal.showValidationMessage('Elige un motivo de la lista.'); return false; }
+                if (r.value === 'Otro' && det.length < 3) { Swal.showValidationMessage('Escribe el motivo.'); return false; }
+                fd.append('motivo_categoria', r.value);
             }
-            if (nuevo === 'APROBADA' && !_cotLeerOC(fd)) return false;
+            if (['RETROCESO', 'REAPERTURA', 'RESTAURACION'].includes(acc) && det.length < 5) {
+                Swal.showValidationMessage('Explica brevemente por qué (mínimo 5 letras).'); return false;
+            }
+            fd.append('motivo_detalle', det);
+            if (document.getElementById('cotOcNum') && !_cotLeerOC(fd)) return false;
             return _cotPost(url, fd);
         }
     }).then(_cotListo);
 }
+function ORDEN_SALTO(a, b) {
+    const o = {{ ORDEN_COT | tojson }};
+    return o.indexOf(a) > -1 && o.indexOf(b) - o.indexOf(a) > 1;
+}
 
 function cotSubirOC(id, numero, ocActual) {
     Swal.fire({
-        title: `OC del cliente · ${numero}`, html: _cotHtmlOC(ocActual, 'Número y archivo de la orden de compra del cliente:'),
-        showCancelButton: true, focusConfirm: false, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', showLoaderOnConfirm: true,
-        allowOutsideClick: () => !Swal.isLoading(),
+        title: 'OC del cliente', width: '540px',
+        html: `<div class="ca-wrap"><div class="text-center small text-muted mb-2">${_cotEsc(numero)}</div>${_cotHtmlOC(ocActual, 'Número y archivo de la orden de compra del cliente.')}</div>`,
+        showCancelButton: true, focusConfirm: false, confirmButtonText: '<i class="bi bi-save"></i> Guardar', cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#0B3D91', showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: () => {
             const fd = new FormData();
             if (!_cotLeerOC(fd)) return false;
@@ -94,8 +205,8 @@ function cotSubirOC(id, numero, ocActual) {
 function cotDuplicar(id, numero) {
     Swal.fire({
         title: `¿Duplicar ${numero}?`, html: '<div class="small">Se crea una cotización <b>nueva</b> (borrador, con su propio número) con el mismo cliente, condiciones e ítems.</div>',
-        icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, duplicar', cancelButtonText: 'No', showLoaderOnConfirm: true,
-        allowOutsideClick: () => !Swal.isLoading(),
+        icon: 'question', showCancelButton: true, confirmButtonText: '<i class="bi bi-copy"></i> Sí, duplicar', cancelButtonText: 'No',
+        confirmButtonColor: '#0B3D91', showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: () => _cotPost(`/cotizaciones/${id}/duplicar`, new FormData())
     }).then(r => { if (r.isConfirmed && r.value) location.href = r.value.url; });
 }

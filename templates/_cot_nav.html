@@ -10,6 +10,7 @@
     <a href="{{ url_for('cot_lista') }}" class="{{ 'activa' if request.endpoint in ['cot_lista', 'cot_detalle'] }}"><i class="bi bi-file-earmark-text"></i> {{ 'Cotizaciones' if session.get('role') == 'admin' else 'Mis cotizaciones' }}</a>
     <a href="{{ url_for('cot_clientes') }}" class="{{ 'activa' if request.endpoint in ['cot_clientes', 'cot_cliente'] }}"><i class="bi bi-people"></i> Clientes y contactos</a>
     {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('cot_estados') }}" class="{{ 'activa' if request.endpoint == 'cot_estados' }}"><i class="bi bi-arrow-left-right"></i> Movimientos de estado</a>
     <a href="{{ url_for('cot_config') }}" class="{{ 'activa' if request.endpoint == 'cot_config' }}"><i class="bi bi-sliders"></i> Configuración</a>
     {% endif %}
     <a href="{{ url_for('cot_nueva') }}" class="der text-warning-emphasis"><i class="bi bi-plus-circle-fill"></i> Nueva cotización</a>

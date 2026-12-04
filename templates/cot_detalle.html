@@ -2,7 +2,9 @@
 {% block title %}Cotizaciones{% endblock %}
 {% block subtitle %}{{ c.numero_visual }}{% endblock %}
 {% block content %}
-{#- v41 · modulos/cotizaciones/base.py (cot_detalle): cotización, OC del cliente e historial (versiones anteriores, estados, notas). -#}
+{#- v41.3 · modulos/cotizaciones/base.py (cot_detalle): cotización, OC del cliente e historial (versiones anteriores, estados, notas). -#}
+{% from '_cot_stepper.html' import stepper, estilos with context %}
+{{ estilos() }}
 {% include '_cot_nav.html' %}
 {% set e = ESTADOS_COT[c.estado] %}{% set sim = 'S/' if c.moneda == 'PEN' else '$' %}
 <style>
@@ -44,13 +46,29 @@
             <a href="{{ url_for('cot_editar', cot_id=c.id) }}" class="btn btn-sm btn-primary fw-bold"><i class="bi bi-pencil-square"></i> Editar</a>
             {% endif %}
             <button class="btn btn-sm btn-outline-primary fw-bold" onclick="cotDuplicar({{ c.id }}, '{{ c.numero_visual }}')"><i class="bi bi-copy"></i> Duplicar</button>
-            {% if es_mia %}
+        </div>
+    </div>
+    {# Línea de avance + acciones permitidas #}
+    <div class="card-footer bg-white border-top d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
+        <div class="flex-grow-1" style="min-width: 300px; max-width: 720px;">{{ stepper(c) }}</div>
+        {% if es_mia %}{% set acs = cot_acciones(c) %}
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            {% for a in acs if a.principal %}
+            <button class="btn btn-sm fw-bold text-white" style="background: {{ a.color }}; border-color: {{ a.color }};"
+                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }})">
+                <i class="bi {{ a.icono }}"></i> {{ a.etiqueta }}</button>
+            {% endfor %}
+            {% for a in acs if a.accion == 'RETROCESO' %}
+            <button class="btn btn-sm btn-outline-warning fw-bold text-dark"
+                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', '')">
+                <i class="bi {{ a.icono }}"></i> {{ a.etiqueta }}</button>
+            {% endfor %}
             <div class="dropdown">
-                <button class="btn btn-sm btn-warning fw-bold dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-arrow-left-right"></i> Cambiar estado</button>
+                <button class="btn btn-sm btn-light border fw-bold dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-three-dots"></i> Más</button>
                 <ul class="dropdown-menu dropdown-menu-end shadow">{% include '_cot_menu_estado.html' %}</ul>
             </div>
-            {% endif %}
         </div>
+        {% endif %}
     </div>
 </div>
 
@@ -151,7 +169,8 @@
             {% endif %}
             {% for ev, datos in eventos %}
             <div class="cot-ev {{ ev.accion }}">
-                <div class="small"><b>{{ {'CREADA': 'Creada', 'EDITADA': 'Corregida', 'ESTADO': 'Estado', 'OC': 'OC del cliente', 'NOTA': 'Nota', 'DUPLICADA': 'Duplicada'}.get(ev.accion, ev.accion) }}</b>
+                <div class="small">{% if ev.tipo_mov and ev.tipo_mov in TIPOS_MOV %}{% set tm = TIPOS_MOV[ev.tipo_mov] %}<b style="color: {{ tm.color }}"><i class="bi {{ tm.icono }}"></i> {{ tm.nombre }}</b>
+                    {% else %}<b>{{ {'CREADA': 'Creada', 'EDITADA': 'Corregida', 'ESTADO': 'Estado', 'OC': 'OC del cliente', 'NOTA': 'Nota', 'DUPLICADA': 'Duplicada'}.get(ev.accion, ev.accion) }}</b>{% endif %}
                     <span class="text-muted">· {{ ev.fecha.strftime('%d/%m/%Y %H:%M') if ev.fecha }} · {{ ev.usuario }}</span></div>
                 <div class="small" style="white-space: pre-line">{{ ev.detalle }}</div>
                 {% if datos and datos.get('items') is not none %}

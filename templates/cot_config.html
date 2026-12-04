@@ -29,11 +29,12 @@
                     <label class="cfg-lbl">Validez de la oferta</label>
                     <textarea name="validez" class="form-control form-control-sm" rows="4">{{ cfg.validez | join('\n') }}</textarea>
                     <div class="cfg-ayuda mb-3">Cada opción debe tener el número de días (ej: "10 días"): con eso se calcula cuándo vence.</div>
-                    <label class="cfg-lbl">Motivos de cotización perdida</label>
-                    <textarea name="motivos_perdida" class="form-control form-control-sm mb-3" rows="6">{{ cfg.motivos_perdida | join('\n') }}</textarea>
                     <label class="cfg-lbl">Motivos de anulación</label>
-                    <textarea name="motivos_anulacion" class="form-control form-control-sm" rows="4">{{ cfg.motivos_anulacion | join('\n') }}</textarea>
-                    <div class="cfg-ayuda">"Otro" (con detalle) se agrega siempre al final.</div>
+                    <textarea name="motivos_anulacion" class="form-control form-control-sm font-monospace mb-1" rows="12" style="font-size:.76rem">{{ txt_motivos.ANULADA }}</textarea>
+                    <label class="cfg-lbl mt-2">Motivos de cotización perdida</label>
+                    <textarea name="motivos_perdida" class="form-control form-control-sm font-monospace" rows="10" style="font-size:.76rem">{{ txt_motivos.PERDIDA }}</textarea>
+                    <div class="cfg-ayuda">Una línea <b># TÍTULO</b> abre un grupo (con 🏢, 🚚, 💼, 👤 si quieres). Cada motivo: <b>Motivo | descripción corta</b>.
+                        El color del grupo sale de su nombre (Administrativos, Operaciones, Comercial, Cliente, Calidad). "Otro" (con detalle) se agrega siempre al final.</div>
                 </div>
             </div>
             <div class="cfg-card">

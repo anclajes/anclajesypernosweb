@@ -33,21 +33,50 @@ ESTADOS_COT = {
 ESTADOS_COT_EDITABLES = ('BORRADOR', 'ENVIADA', 'APROBADA')
 ESTADOS_COT_EN_CURSO = ('BORRADOR', 'ENVIADA', 'APROBADA')
 
-# Motivos (los mismos grupos que usaba Gestión Comercial)
-MOTIVOS_COT = {
-    'PERDIDA': [
-        {'titulo': 'Gestión comercial', 'opciones': ['Precio alto vs competencia', 'Falta de seguimiento', 'Mala experiencia previa',
-                                                      'Sin stock', 'Demora en entrega']},
-        {'titulo': 'Motivos del cliente', 'opciones': ['Compró a otro proveedor', 'Compró a fabricante', 'Proyecto postergado/cancelado',
-                                                        'Problemas de presupuesto', 'Cambio de especificaciones', 'Cliente desistió',
-                                                        'Cliente no respondió']},
-        {'titulo': 'Otros', 'opciones': ['Otro']},
-    ],
+# Motivos: los del módulo antiguo (Gestión Comercial), agrupados y con descripción. Gerencia los edita en Configuración.
+_G_ADM, _G_OPE, _G_COM, _G_CLI = '🏢 ADMINISTRATIVOS Y SISTEMA', '🚚 OPERACIONES Y LOGÍSTICA', '💼 GESTIÓN COMERCIAL', '👤 MOTIVOS DEL CLIENTE (EXTERNOS)'
+_M_COMERCIAL = [{'val': 'Precio alto vs competencia', 'desc': 'El cliente encontró mejor precio'},
+                {'val': 'Falta de seguimiento', 'desc': 'No se dio seguimiento oportuno'},
+                {'val': 'Mala experiencia previa', 'desc': 'Experiencia negativa anterior del cliente'}]
+_M_OPERACIONES = [{'val': 'Sin stock', 'desc': 'Falta definitiva del material'},
+                  {'val': 'Demora en entrega', 'desc': 'Tiempos de entrega muy largos'}]
+_M_CLIENTE = [{'val': 'Proyecto postergado/cancelado', 'desc': 'El proyecto del cliente se pospuso o canceló'},
+              {'val': 'Compró a otro proveedor', 'desc': 'Por mejor precio en la competencia'},
+              {'val': 'Compró a fabricante', 'desc': 'Compra directa, sin intermediarios'},
+              {'val': 'Problemas de presupuesto', 'desc': 'El cliente no cuenta con presupuesto'},
+              {'val': 'Cambio de especificaciones', 'desc': 'El cliente cambió los requisitos técnicos'},
+              {'val': 'Cliente desistió', 'desc': 'Sin motivo claro'}]
+MOTIVOS_DEFECTO = {
     'ANULADA': [
-        {'titulo': 'Administrativos', 'opciones': ['Error de tipeo o cálculo', 'Se reemplazará por nueva', 'Cotización duplicada',
-                                                   'Cotización de prueba', 'Cotización confusa']},
-        {'titulo': 'Otros', 'opciones': ['Otro']},
+        {'titulo': _G_ADM, 'opciones': [{'val': 'Error de tipeo o cálculo', 'desc': 'Precios o datos ingresados incorrectamente'},
+                                        {'val': 'Se reemplazará por nueva', 'desc': 'Se creará una nueva cotización'},
+                                        {'val': 'Cotización confusa', 'desc': 'Faltan especificaciones claras'},
+                                        {'val': 'Cotización duplicada', 'desc': 'Se registró dos veces'},
+                                        {'val': 'Cotización de prueba', 'desc': 'Se hizo solo para probar'},
+                                        {'val': 'Estado marcado por error', 'desc': 'Se marcó Aprobada o Venta por equivocación'}]},
+        {'titulo': _G_OPE, 'opciones': list(_M_OPERACIONES)},
+        {'titulo': _G_COM, 'opciones': _M_COMERCIAL + [{'val': '[OC] Incumplimiento plazos', 'desc': 'Cancelada por incumplir plazos'}]},
+        {'titulo': _G_CLI, 'opciones': _M_CLIENTE + [{'val': '[OC] Cambio drástico pedido', 'desc': 'Modificación drástica del pedido original'},
+                                                     {'val': '[OC] Fuerza mayor', 'desc': 'Fuerza mayor o mutuo acuerdo'}]},
     ],
+    'PERDIDA': [
+        {'titulo': _G_COM, 'opciones': list(_M_COMERCIAL)},
+        {'titulo': _G_OPE, 'opciones': list(_M_OPERACIONES)},
+        {'titulo': _G_CLI, 'opciones': _M_CLIENTE + [{'val': 'Cliente no respondió', 'desc': 'No contestó más después de enviarle la cotización'}]},
+    ],
+}
+MOTIVOS_COT = MOTIVOS_DEFECTO      # compatibilidad
+COLORES_GRUPO = [('ADMINISTRATIV', '#0d6efd'), ('OPERACION', '#fd7e14'), ('COMERCIAL', '#198754'), ('CLIENTE', '#6f42c1'), ('CALIDAD', '#dc3545')]
+
+# Orden de los estados y movimientos permitidos (v41.3)
+ORDEN_COT = ['BORRADOR', 'ENVIADA', 'APROBADA', 'VENTA']
+TIPOS_MOV = {
+    'AVANCE':       {'nombre': 'Avance', 'icono': 'bi-arrow-right-circle', 'color': '#0369a1'},
+    'RETROCESO':    {'nombre': 'Retroceso', 'icono': 'bi-arrow-counterclockwise', 'color': '#b45309'},
+    'PERDIDA':      {'nombre': 'Perdida', 'icono': 'bi-x-octagon', 'color': '#b45309'},
+    'REAPERTURA':   {'nombre': 'Reapertura', 'icono': 'bi-arrow-repeat', 'color': '#4338ca'},
+    'ANULACION':    {'nombre': 'Anulación', 'icono': 'bi-slash-circle', 'color': '#b91c1c'},
+    'RESTAURACION': {'nombre': 'Restauración', 'icono': 'bi-arrow-counterclockwise', 'color': '#15803d'},
 }
 
 COT_EXT_DOC = {'pdf': 'application/pdf', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'}
@@ -68,6 +97,7 @@ NOMBRES_PAGINA.update({
     'cot_cliente': ('Cotizaciones', 'Ficha de cliente'),
     'cot_clientes_excel': ('Cotizaciones', 'Excel de clientes y contactos'),
     'cot_config': ('Cotizaciones', 'Configuración'),
+    'cot_estados': ('Cotizaciones', 'Movimientos de estado'),
 })
 
 # ------------------------------------------------ configuración (Gerencia) ------------------------------------------------
@@ -76,8 +106,8 @@ SECCIONES_CAMPO = {'CONDICIONES': 'Condiciones comerciales', 'ENTREGA': 'Entrega
 COT_CFG_DEFECTO = {
     'condiciones_pago': ['Contado', 'Contra-entrega', 'Crédito 7 días', 'Crédito 15 días', 'Crédito 30 días', 'Factura Negociable', 'Adelanto'],
     'validez': ['5 días', '7 días', '15 días', '30 días'],
-    'motivos_perdida': [o for g in MOTIVOS_COT['PERDIDA'] for o in g['opciones'] if o != 'Otro'],
-    'motivos_anulacion': [o for g in MOTIVOS_COT['ANULADA'] for o in g['opciones'] if o != 'Otro'],
+    'motivos_perdida_g': MOTIVOS_DEFECTO['PERDIDA'],
+    'motivos_anulacion_g': MOTIVOS_DEFECTO['ANULADA'],
     'campos': [],                                   # [{id, etiqueta, tipo, opciones, obligatorio, pdf, seccion, activo}]
     'semaforo': {'reciente': 30, 'medio': 90},
 }
@@ -100,10 +130,56 @@ def _cot_cfg():
     return cfg
 
 
+def _cot_color_grupo(titulo):
+    t = (titulo or '').upper()
+    return next((c for k, c in COLORES_GRUPO if k in t), '#6c757d')
+
+
 def _cot_motivos():
+    """Motivos agrupados (con color y descripción) para Perdida y Anulación; "Otro" siempre al final."""
     cfg = _cot_cfg()
-    return {'PERDIDA': [{'titulo': 'Motivos', 'opciones': cfg['motivos_perdida'] + ['Otro']}],
-            'ANULADA': [{'titulo': 'Motivos', 'opciones': cfg['motivos_anulacion'] + ['Otro']}]}
+    salida = {}
+    for clave, k in (('PERDIDA', 'motivos_perdida_g'), ('ANULADA', 'motivos_anulacion_g')):
+        grupos = [dict(g, color=_cot_color_grupo(g.get('titulo'))) for g in cfg.get(k) or MOTIVOS_DEFECTO[clave]]
+        grupos.append({'titulo': 'OTROS', 'color': '#6c757d', 'opciones': [{'val': 'Otro', 'desc': 'Especificar manualmente'}]})
+        salida[clave] = grupos
+    return salida
+
+
+def _cot_motivo_valido(tipo, cat):
+    return any(o['val'] == cat for g in _cot_motivos()[tipo] for o in g['opciones'])
+
+
+def _cot_motivos_a_texto(grupos):
+    lineas = []
+    for g in grupos or []:
+        lineas.append(f"# {g.get('titulo', '')}")
+        lineas += [f"{o['val']} | {o['desc']}" if o.get('desc') else o['val'] for o in g.get('opciones', [])]
+        lineas.append('')
+    return '\n'.join(lineas).strip()
+
+
+def _cot_texto_a_motivos(txt):
+    """'# Grupo' abre un grupo; cada línea 'Motivo | descripción'."""
+    grupos, actual, vistos = [], None, set()
+    for linea in (txt or '').splitlines():
+        linea = ' '.join(linea.split())
+        if not linea:
+            continue
+        if linea.startswith('#'):
+            actual = {'titulo': linea.lstrip('#').strip()[:60] or 'MOTIVOS', 'opciones': []}
+            grupos.append(actual)
+            continue
+        val, _, desc = linea.partition('|')
+        val, desc = val.strip()[:90], desc.strip()[:120]
+        if not val or val.lower() == 'otro' or val.lower() in vistos:
+            continue
+        vistos.add(val.lower())
+        if actual is None:
+            actual = {'titulo': 'MOTIVOS', 'opciones': []}
+            grupos.append(actual)
+        actual['opciones'].append({'val': val, 'desc': desc})
+    return [g for g in grupos if g['opciones']][:12]
 
 
 def _cot_campos_activos():
@@ -167,6 +243,8 @@ def _asegurar_cot():
         # v41.1: foto del stock al cotizar (informativo)
         _agregar_columnas_si_faltan('cotizacion', [('alerta_stock', 'VARCHAR(10)'), ('campos_extra', 'TEXT')])
         _agregar_columnas_si_faltan('cotizacion_item', [('stock_origen', 'INTEGER'), ('stock_otro', 'INTEGER')])
+        _agregar_columnas_si_faltan('cotizacion_evento', [('tipo_mov', 'VARCHAR(15)'), ('estado_desde', 'VARCHAR(15)'),
+                                                          ('estado_hacia', 'VARCHAR(15)'), ('motivo_categoria', 'VARCHAR(100)')])
         _cot_ok = True
     except Exception as e:
         db.session.rollback()
@@ -180,7 +258,44 @@ with app.app_context():
 
 @app.context_processor
 def _cot_contexto():
-    return {'ESTADOS_COT': ESTADOS_COT, 'ROLES_COT': ROLES_COT}
+    return {'ESTADOS_COT': ESTADOS_COT, 'ROLES_COT': ROLES_COT, 'ORDEN_COT': ORDEN_COT, 'TIPOS_MOV': TIPOS_MOV,
+            'cot_acciones': _cot_acciones}
+
+
+def _cot_ultimo_desde(c, tipo):
+    """Estado que tenía antes de la última anulación / pérdida (del historial; si no hay, el estado previo guardado)."""
+    e = CotizacionEvento.query.filter_by(cotizacion_id=c.id, tipo_mov=tipo).order_by(CotizacionEvento.id.desc()).first()
+    return e.estado_desde if e and e.estado_desde in ESTADOS_COT and e.estado_desde != 'ANULADA' else None
+
+
+def _cot_acciones(c):
+    """Cambios de estado permitidos (v41.3): avanzar en orden (se puede saltar hacia adelante), retroceder UN paso con motivo,
+    perder (antes de Venta) / reabrir, anular desde cualquier estado / restaurar. Todo con registro para Gerencia."""
+    est = c.estado
+    nom = lambda k: ESTADOS_COT[k]['nombre']
+    acc = []
+    if est == 'ANULADA':
+        hacia = _cot_ultimo_desde(c, 'ANULACION') or (c.estado_previo if c.estado_previo in ESTADOS_COT and c.estado_previo != 'ANULADA' else 'BORRADOR')
+        return [{'accion': 'RESTAURACION', 'hacia': hacia, 'etiqueta': f'Restaurar (vuelve a {nom(hacia)})', 'icono': 'bi-arrow-counterclockwise',
+                 'color': '#15803d', 'principal': True}]
+    if est == 'PERDIDA':
+        hacia = _cot_ultimo_desde(c, 'PERDIDA') or (c.estado_previo if c.estado_previo in ORDEN_COT else 'ENVIADA')
+        acc.append({'accion': 'REAPERTURA', 'hacia': hacia, 'etiqueta': f'Reabrir (vuelve a {nom(hacia)})', 'icono': 'bi-arrow-repeat',
+                    'color': '#4338ca', 'principal': True})
+    else:
+        i = ORDEN_COT.index(est)
+        for n, h in enumerate(ORDEN_COT[i + 1:]):
+            acc.append({'accion': 'AVANCE', 'hacia': h, 'etiqueta': f'Pasar a {nom(h)}', 'icono': ESTADOS_COT[h]['icono'],
+                        'color': ESTADOS_COT[h]['color'], 'principal': n == 0})
+        if i > 0:
+            h = ORDEN_COT[i - 1]
+            acc.append({'accion': 'RETROCESO', 'hacia': h, 'etiqueta': f'Regresar a {nom(h)}', 'icono': 'bi-arrow-counterclockwise',
+                        'color': '#b45309', 'principal': False})
+        if est != 'VENTA':
+            acc.append({'accion': 'PERDIDA', 'hacia': 'PERDIDA', 'etiqueta': 'Marcar como perdida', 'icono': 'bi-x-octagon',
+                        'color': '#b45309', 'principal': False})
+    acc.append({'accion': 'ANULACION', 'hacia': 'ANULADA', 'etiqueta': 'Anular', 'icono': 'bi-slash-circle', 'color': '#b91c1c', 'principal': False})
+    return acc
 
 
 def _ruta_cot(como_json=False):
@@ -217,10 +332,11 @@ def _cot_es_mia(c):
     return c.vendedor_id == session.get('user_id')
 
 
-def _cot_evento(c, accion, detalle='', datos=None):
+def _cot_evento(c, accion, detalle='', datos=None, tipo_mov=None, desde=None, hacia=None, motivo=None):
     db.session.add(CotizacionEvento(cotizacion=c, fecha=hora_peru(), user_id=session.get('user_id'), usuario=_cot_usuario(),
                                     accion=accion, detalle=(detalle or '')[:500],
-                                    datos=json.dumps(datos, ensure_ascii=False, default=str) if datos is not None else None))
+                                    datos=json.dumps(datos, ensure_ascii=False, default=str) if datos is not None else None,
+                                    tipo_mov=tipo_mov, estado_desde=desde, estado_hacia=hacia, motivo_categoria=(motivo or None) and motivo[:100]))
 
 
 def _cot_float(v, defecto=0.0):
@@ -363,28 +479,43 @@ def cot_lista():
     conteo['curso'] = sum(conteo[k] for k in ESTADOS_COT_EN_CURSO)
     conteo['todas'] = sum(conteo[k] for k in ESTADOS_COT)
 
+    # Monto por estado (equivalente USD: soles ÷ T.C. de cada cotización) para las tarjetas de arriba
+    usd = {k: 0.0 for k in ESTADOS_COT}
+    for est, mon, tot, tot_div in base.with_entities(Cotizacion.estado, Cotizacion.moneda, func.sum(Cotizacion.total),
+                                                     func.sum(Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0))) \
+                                      .group_by(Cotizacion.estado, Cotizacion.moneda).all():
+        usd[est] = usd.get(est, 0) + float((tot_div if mon == 'PEN' else tot) or 0)
+    usd['curso'] = sum(usd[k] for k in ESTADOS_COT_EN_CURSO)
+
+    # Anuladas: desde qué estado se anularon (para saber, por ejemplo, cuántas se anularon estando en Venta)
+    anuladas_desde = dict(base.filter(Cotizacion.estado == 'ANULADA').with_entities(Cotizacion.estado_previo, func.count(Cotizacion.id))
+                          .group_by(Cotizacion.estado_previo).all())
+    desde_estado = request.args.get('desde_estado', '')
+
     q = base
     if vista == 'curso':
         q = q.filter(Cotizacion.estado.in_(ESTADOS_COT_EN_CURSO))
     elif vista in ESTADOS_COT:
         q = q.filter(Cotizacion.estado == vista)
+        if vista in ('ANULADA', 'PERDIDA') and desde_estado in ESTADOS_COT:
+            q = q.filter(Cotizacion.estado_previo == desde_estado)
     else:
         vista = 'todas'
-
-    # Montos por moneda de lo que se está viendo (sin anuladas)
     montos = {}
-    for mon, est, tot in q.with_entities(Cotizacion.moneda, Cotizacion.estado, func.sum(Cotizacion.total)) \
-                          .group_by(Cotizacion.moneda, Cotizacion.estado).all():
-        if est == 'ANULADA':
-            continue
-        montos.setdefault(mon or 'USD', {}).setdefault(est, 0.0)
-        montos[mon or 'USD'][est] += float(tot or 0)
 
     pagina = max(1, request.args.get('pagina', 1, type=int))
     por_pagina = 50
     total_filas = q.count()
     cotizaciones = q.order_by(Cotizacion.fecha.desc(), Cotizacion.id.desc()) \
                     .offset((pagina - 1) * por_pagina).limit(por_pagina).all()
+    # Retrocesos y restauraciones de cada cotización (se marcan en la lista)
+    marcas = {}
+    if cotizaciones:
+        for cid, tipo, n in db.session.query(CotizacionEvento.cotizacion_id, CotizacionEvento.tipo_mov, func.count(CotizacionEvento.id)) \
+                .filter(CotizacionEvento.cotizacion_id.in_([x.id for x in cotizaciones]),
+                        CotizacionEvento.tipo_mov.in_(['RETROCESO', 'RESTAURACION', 'REAPERTURA'])) \
+                .group_by(CotizacionEvento.cotizacion_id, CotizacionEvento.tipo_mov).all():
+            marcas.setdefault(cid, {})[tipo] = n
 
     vendedores = []
     if ve_todo:
@@ -396,7 +527,8 @@ def cot_lista():
                            texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, vendedores=vendedores,
                            ve_todo=ve_todo, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
                            total_filas=total_filas, hoy=hora_peru().date(), MOTIVOS_COT=_cot_motivos(),
-                           EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK)
+                           EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK, usd=usd, anuladas_desde=anuladas_desde,
+                           desde_estado=desde_estado, marcas=marcas)
 
 
 # ------------------------------------------------ FORMULARIO ------------------------------------------------
@@ -805,34 +937,33 @@ def _cot_subir_oc(c, archivo):
 @app.route('/cotizaciones/<int:cot_id>/estado', methods=['POST'])
 @_ruta_cot(como_json=True)
 def cot_estado(cot_id):
+    """Cambio de estado ORDENADO (ver _cot_acciones). Cada cambio queda en el historial con su tipo, desde / hacia y motivo."""
     c = Cotizacion.query.get_or_404(cot_id)
     if not _cot_es_mia(c):
         return {'status': 'error', 'msg': 'Solo el vendedor dueño puede cambiar el estado.'}, 403
     f = request.form
-    nuevo = (f.get('estado') or '').strip().upper()
+    acc = (f.get('accion') or '').strip().upper()
+    hacia_pedido = (f.get('hacia') or '').strip().upper()
     actual = c.estado
-    if nuevo == 'RESTAURAR':
-        if actual != 'ANULADA':
-            return {'status': 'error', 'msg': 'Solo se restaura una cotización anulada.'}
-        nuevo = c.estado_previo if c.estado_previo in ESTADOS_COT and c.estado_previo != 'ANULADA' else 'BORRADOR'
-    elif actual == 'ANULADA':
-        return {'status': 'error', 'msg': 'Está anulada: primero restáurala.'}
-    if nuevo not in ESTADOS_COT:
-        return {'status': 'error', 'msg': 'Estado no válido.'}
-    if nuevo == actual and nuevo != 'APROBADA':
-        return {'status': 'error', 'msg': f'Ya está en "{ESTADOS_COT[nuevo]["nombre"]}".'}
-
+    opciones = [a for a in _cot_acciones(c) if a['accion'] == acc and (acc != 'AVANCE' or a['hacia'] == hacia_pedido)]
+    if not opciones:
+        return {'status': 'error', 'msg': f'Ese cambio no está permitido desde "{ESTADOS_COT[actual]["nombre"]}". Recarga la página.'}
+    nuevo = opciones[0]['hacia']
     cat = (f.get('motivo_categoria') or '').strip()[:100]
     det = (f.get('motivo_detalle') or '').strip()[:300]
-    if nuevo in ('PERDIDA', 'ANULADA'):
-        if not cat:
-            return {'status': 'error', 'msg': 'Elige el motivo.'}
-        if cat == 'Otro' and not det:
+    if acc in ('PERDIDA', 'ANULACION'):
+        tipo = 'PERDIDA' if acc == 'PERDIDA' else 'ANULADA'
+        if not cat or not _cot_motivo_valido(tipo, cat):
+            return {'status': 'error', 'msg': 'Elige el motivo de la lista.'}
+        if cat == 'Otro' and len(det) < 3:
             return {'status': 'error', 'msg': 'Escribe el motivo.'}
-
+    elif acc in ('RETROCESO', 'REAPERTURA', 'RESTAURACION'):
+        if len(det) < 5:
+            return {'status': 'error', 'msg': 'Explica brevemente por qué (queda registrado para Gerencia).'}
+        cat = ''
     ahora = hora_peru()
     try:
-        if nuevo == 'APROBADA':
+        if nuevo in ('APROBADA', 'VENTA') and acc == 'AVANCE':
             oc = (f.get('orden_compra') or '').strip()[:50]
             if oc and oc != (c.orden_compra or ''):
                 _cot_evento(c, 'OC', f"N° de OC del cliente: {c.orden_compra or '—'} → {oc}")
@@ -843,27 +974,26 @@ def cot_estado(cot_id):
                 if err:
                     db.session.rollback()
                     return {'status': 'error', 'msg': err}
-            if actual != 'APROBADA':
-                c.fecha_aprobada = ahora
-        if nuevo == 'VENTA':
-            c.fecha_venta = ahora
             c.fecha_aprobada = c.fecha_aprobada or ahora
-        if nuevo != actual:
-            if nuevo == 'ANULADA':
-                c.estado_previo = actual
-            c.estado, c.estado_fecha, c.estado_por = nuevo, ahora, _cot_usuario()
-            if nuevo in ('PERDIDA', 'ANULADA'):
-                c.motivo_categoria, c.motivo_detalle = cat, det
-            else:
-                c.motivo_categoria = c.motivo_detalle = None
-            txt = f"{ESTADOS_COT[actual]['nombre']} → {ESTADOS_COT[nuevo]['nombre']}"
-            if f.get('estado', '').upper() == 'RESTAURAR':
-                txt = f"Restaurada ({txt})"
-            if cat:
-                txt += f" · Motivo: {cat}" + (f" ({det})" if det else '')
-            elif det:
-                txt += f" · {det}"
-            _cot_evento(c, 'ESTADO', txt)
+            if nuevo == 'VENTA':
+                c.fecha_venta = ahora
+        if acc == 'RETROCESO':
+            if actual == 'VENTA':
+                c.fecha_venta = None
+            elif actual == 'APROBADA':
+                c.fecha_aprobada = None
+        if acc in ('PERDIDA', 'ANULACION'):
+            c.estado_previo = actual
+            c.motivo_categoria, c.motivo_detalle = cat, det
+        else:
+            c.motivo_categoria = c.motivo_detalle = None
+        c.estado, c.estado_fecha, c.estado_por = nuevo, ahora, _cot_usuario()
+        txt = f"{TIPOS_MOV[acc]['nombre']}: {ESTADOS_COT[actual]['nombre']} → {ESTADOS_COT[nuevo]['nombre']}"
+        if cat:
+            txt += f" · Motivo: {cat}" + (f" ({det})" if det else '')
+        elif det:
+            txt += f" · {det}"
+        _cot_evento(c, 'ESTADO', txt, tipo_mov=acc, desde=actual, hacia=nuevo, motivo=cat or None)
         db.session.commit()
     except Exception as e:
         db.session.rollback()
@@ -1142,12 +1272,14 @@ def cot_config():
         nuevo = {
             'condiciones_pago': _cot_lineas(f.get('condiciones_pago')),
             'validez': _cot_lineas(f.get('validez')),
-            'motivos_perdida': _cot_lineas(f.get('motivos_perdida'), max_len=80),
-            'motivos_anulacion': _cot_lineas(f.get('motivos_anulacion'), max_len=80),
+            'motivos_perdida_g': _cot_texto_a_motivos(f.get('motivos_perdida')),
+            'motivos_anulacion_g': _cot_texto_a_motivos(f.get('motivos_anulacion')),
         }
         errores = []
         if not nuevo['condiciones_pago']:
             errores.append('Pon al menos una condición de pago.')
+        if not nuevo['motivos_perdida_g'] or not nuevo['motivos_anulacion_g']:
+            errores.append('Pon al menos un motivo de perdida y uno de anulación.')
         if not nuevo['validez'] or any(not re.search(r'\d', v) for v in nuevo['validez']):
             errores.append('Cada validez debe tener el número de días (ej: "10 días"): con eso se calcula el vencimiento.')
         try:
@@ -1190,7 +1322,8 @@ def cot_config():
             for e in errores:
                 flash(e, 'error')
             return render_template('cot_config.html', cfg=dict(cfg, **{k: v for k, v in nuevo.items() if k != 'semaforo'}),
-                                   TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO)
+                                   TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, txt_motivos={
+                                       'PERDIDA': f.get('motivos_perdida', ''), 'ANULADA': f.get('motivos_anulacion', '')})
         ahora = hora_peru()
         for clave, valor in nuevo.items():
             r = CotConfig.query.filter_by(clave=clave).first() or CotConfig(clave=clave)
@@ -1202,7 +1335,8 @@ def cot_config():
         flash('Configuración guardada.', 'success')
         return redirect(url_for('cot_config'))
     ult = CotConfig.query.order_by(CotConfig.actualizado_en.desc()).first()
-    return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, ultimo=ult)
+    return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, ultimo=ult, txt_motivos={
+        'PERDIDA': _cot_motivos_a_texto(cfg['motivos_perdida_g']), 'ANULADA': _cot_motivos_a_texto(cfg['motivos_anulacion_g'])})
 
 
 # ------------------------------------------------ v41.2 · CLIENTES Y CONTACTOS (cartera) ------------------------------------------------
@@ -1457,3 +1591,46 @@ def cot_clientes_excel():
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"clientes_y_contactos_{hora_peru().strftime('%Y%m%d_%H%M')}.xlsx",
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+
+# ------------------------------------------------ v41.3 · MOVIMIENTOS DE ESTADO (Gerencia) ------------------------------------------------
+@app.route('/cotizaciones/movimientos')
+@_ruta_cot()
+def cot_estados():
+    """Para Gerencia: qué cotizaciones se anularon (y desde qué estado), retrocesos, pérdidas, reaperturas y restauraciones,
+    con motivo, quién y cuándo."""
+    if not _cot_ve_todo():
+        return "Solo Gerencia.", 403
+    a = request.args
+    tipo, desde_est, vend = a.get('tipo', ''), a.get('desde_estado', ''), a.get('vendedor', '')
+    f_desde, f_hasta = _cot_rango(a.get('desde', ''), a.get('hasta', ''))
+    base = CotizacionEvento.query.join(Cotizacion, CotizacionEvento.cotizacion_id == Cotizacion.id) \
+        .filter(CotizacionEvento.tipo_mov.isnot(None), CotizacionEvento.tipo_mov != 'AVANCE')
+    if vend.isdigit():
+        base = base.filter(Cotizacion.vendedor_id == int(vend))
+    if f_desde:
+        base = base.filter(CotizacionEvento.fecha >= f_desde)
+    if f_hasta:
+        base = base.filter(CotizacionEvento.fecha < f_hasta)
+    por_tipo = dict(base.with_entities(CotizacionEvento.tipo_mov, func.count(CotizacionEvento.id)).group_by(CotizacionEvento.tipo_mov).all())
+    matriz = {}
+    for t, d, n in base.with_entities(CotizacionEvento.tipo_mov, CotizacionEvento.estado_desde, func.count(CotizacionEvento.id)) \
+                       .group_by(CotizacionEvento.tipo_mov, CotizacionEvento.estado_desde).all():
+        matriz.setdefault(t, {})[d] = n
+    motivos = base.filter(CotizacionEvento.motivo_categoria.isnot(None)) \
+        .with_entities(CotizacionEvento.tipo_mov, CotizacionEvento.motivo_categoria, func.count(CotizacionEvento.id)) \
+        .group_by(CotizacionEvento.tipo_mov, CotizacionEvento.motivo_categoria).order_by(func.count(CotizacionEvento.id).desc()).limit(12).all()
+    q = base
+    if tipo in TIPOS_MOV:
+        q = q.filter(CotizacionEvento.tipo_mov == tipo)
+    if desde_est in ESTADOS_COT:
+        q = q.filter(CotizacionEvento.estado_desde == desde_est)
+    pagina = max(1, a.get('pagina', 1, type=int))
+    total = q.count()
+    eventos = q.order_by(CotizacionEvento.fecha.desc(), CotizacionEvento.id.desc()).offset((pagina - 1) * 100).limit(100).all()
+    ids = [r[0] for r in db.session.query(Cotizacion.vendedor_id).distinct().all()]
+    vendedores = User.query.filter(User.id.in_(ids)).order_by(User.nombre_completo).all() if ids else []
+    return render_template('cot_estados.html', eventos=eventos, por_tipo=por_tipo, matriz=matriz, motivos=motivos, total=total,
+                           pagina=pagina, paginas=max(1, math.ceil(total / 100)), vendedores=vendedores, args=a.to_dict(),
+                           tipo=tipo, desde_est=desde_est)

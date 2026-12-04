@@ -178,6 +178,11 @@ class CotizacionEvento(db.Model):
     usuario = db.Column(db.String(150))
     accion = db.Column(db.String(20), nullable=False)
     detalle = db.Column(db.String(500))
+    # v41.3: cambios de estado ordenados (para el reporte de Gerencia "Movimientos de estado")
+    tipo_mov = db.Column(db.String(15), index=True)        # AVANCE / RETROCESO / PERDIDA / REAPERTURA / ANULACION / RESTAURACION
+    estado_desde = db.Column(db.String(15))
+    estado_hacia = db.Column(db.String(15))
+    motivo_categoria = db.Column(db.String(100))
     datos = db.Column(db.Text)                                              # JSON: copia de la versión anterior al editar
 
 
