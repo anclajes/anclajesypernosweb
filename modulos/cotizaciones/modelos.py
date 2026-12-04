@@ -14,7 +14,7 @@ __all__ = ['Cotizacion', 'CotizacionItem', 'CotizacionKitComp', 'CotizacionEvent
 
 class Cotizacion(db.Model):
     """Cabecera. Número correlativo ÚNICO de la empresa por año (COT-2026-0001), se asigna al guardar por primera vez.
-    Estados: BORRADOR → ENVIADA → APROBADA (el cliente aceptó / mandó su OC) → VENTA, o PERDIDA / ANULADA.
+    Estados (v41.6): COTIZADA → APROBADA (el cliente aceptó) → VENTA (con OC, factura o voucher), o PERDIDA / ANULADA. (Borrador y Enviada → Cotizada.)
     El vendedor los cambia libremente (todo queda en el historial). Si se corrige una cotización que ya no es borrador,
     sube su revisión: COT-2026-0001-R1."""
     __tablename__ = 'cotizacion'
@@ -25,7 +25,7 @@ class Cotizacion(db.Model):
     correlativo = db.Column(db.Integer, nullable=False)
     revision = db.Column(db.Integer, default=0)                             # 0 = original; 1 = R1...
     fecha = db.Column(db.DateTime, default=hora_peru, index=True)           # fecha de la cotización (sale en el PDF)
-    estado = db.Column(db.String(15), nullable=False, default='BORRADOR', index=True)
+    estado = db.Column(db.String(15), nullable=False, default='COTIZADA', index=True)
 
     cliente_id = db.Column(db.Integer, db.ForeignKey('client.id'), nullable=False, index=True)
     vendedor_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
@@ -109,6 +109,10 @@ class Cotizacion(db.Model):
             return []
 
     @property
+    def docs_vigentes(self):
+        return [d for d in self.docs if d.vigente]
+
+    @property
     def oc_vigente(self):
         """Último archivo de OC adjuntado que sigue vigente (los reemplazados quedan en el historial)."""
         vigentes = [d for d in self.docs if d.tipo == 'OC' and d.vigente]
@@ -187,11 +191,12 @@ class CotizacionEvento(db.Model):
 
 
 class CotizacionDoc(db.Model):
-    """Archivos de la cotización (por ahora la OC del cliente). Si se reemplaza, el anterior queda NO vigente (no se borra)."""
+    """Archivos de la cotización: OC del cliente, factura o voucher de pago (v41.6). Nunca se borran: si se quita uno queda NO vigente."""
     __tablename__ = 'cotizacion_doc'
     id = db.Column(db.Integer, primary_key=True)
     cotizacion_id = db.Column(db.Integer, db.ForeignKey('cotizacion.id'), nullable=False, index=True)
-    tipo = db.Column(db.String(10), default='OC')
+    tipo = db.Column(db.String(10), default='OC')           # OC / FACTURA / VOUCHER (v41.6)
+    numero = db.Column(db.String(60))                       # v41.6: N° de OC, de factura o de operación
     s3_key = db.Column(db.String(300), nullable=False)
     nombre = db.Column(db.String(200))
     content_type = db.Column(db.String(80))

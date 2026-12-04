@@ -767,6 +767,28 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Config. Cotizaciones. Cualquier otro rol recibe 403 aunque escriba la dirección.
 - **v41.4 · PDF en otra pestaña:** `cot_pdf?ver=1` lo abre en el navegador (inline, `Cache-Control: no-store` para ver siempre
   la última versión). Botón "Ver" en la lista, en la ficha del cliente, en el detalle y en el aviso al guardar; "Descargar" aparte.
+- **v41.5 · 4 estados:** COTIZADA → APROBADA (el cliente aceptó; OC), más PERDIDA (desde Cotizada o Aprobada) y ANULADA (desde
+  cualquiera). Se unieron Borrador + Enviada = Cotizada y Aprobada + Venta = Aprobada. `_cot_migrar_estados()` (en `_asegurar_cot`,
+  se puede correr muchas veces) pasa `estado` y `estado_previo` de los datos antiguos y copia `fecha_venta` a `fecha_aprobada` si
+  faltaba; el historial (`cotizacion_evento`) conserva los nombres antiguos y se muestra con `ESTADOS_HIST` (`ESTADOS_ANTIGUOS`,
+  `ESTADO_AHORA`). Solo Cotizada se edita (Aprobada: "Regresar a Cotizada" con motivo). Revisión -R1: solo si se corrige otro día
+  distinto al de la creación / última corrección (`_cot_crea_revision`); el mismo día es corrección sin revisión. "Todas" = sin
+  anuladas (`ESTADOS_COT_VIVOS`); ya no existe "En curso". Enlaces antiguos con `vista=BORRADOR/VENTA/curso` siguen funcionando.
+- **v41.5 · Montos SIN convertir:** tarjetas de la lista con S/ y $ por separado y cuántas cotizaciones en cada moneda (`por_mon`,
+  `_cot_mon_q`); Clientes (cotizado / aprobado en S/ y $), ficha del cliente y Excel (Total S/ y Total US$, Cotizado / Aprobado S/ y
+  US$, resumen por estado y moneda). "Vendido" pasó a llamarse "Aprobado". Solo el orden "Mayor monto" usa el T.C. internamente.
+- **v41.6 · Vuelve VENTA, con comprobante:** COTIZADA → APROBADA → VENTA (+ PERDIDA antes de Venta, ANULADA). Para pasar a Venta
+  hace falta al menos un comprobante vigente: OC, factura o voucher de pago (`TIPOS_DOC`, `_cot_tiene_comprobante`); el número
+  (N° de OC / factura / operación) es recomendado. `cotizacion_doc.numero` (columna nueva). Varios archivos por cotización y por
+  tipo; nada se borra: "Quitar" deja el documento NO vigente con motivo (una Venta no puede quedarse sin comprobante).
+  Rutas: `POST /cotizaciones/<id>/documentos` (`cot_docs_subir`: tipo_doc, numero_doc, archivos[]), `POST /cotizaciones/documento/
+  <id>/quitar`, `GET /cotizaciones/<id>/documentos.zip`; `cot_estado` acepta los mismos campos al pasar a Aprobada / Venta.
+  Pantalla: componente `CotAdj` en `_cot_acciones.html` (pegar captura con Ctrl+V, arrastrar o elegir; vista previa; PDF/JPG/PNG/WEBP
+  hasta 10 MB, máx. 10 a la vez; las capturas pegadas se renombran `captura_<fecha>_n.png`), `cotAdjuntar`, `cotQuitarDoc`.
+  Detalle: tarjeta "Comprobantes" con miniaturas, ver en pestaña / descargar / .zip; pegar o soltar archivos en cualquier parte del
+  detalle abre "Adjuntar". Lista: columna Comprobantes. Excel: Fecha venta y Comprobantes. "Aprobado (por concretar)" y "Vendido"
+  vuelven a ir por separado. Migración: si v41.5 había pasado una Venta a Aprobada (tiene `fecha_venta`) vuelve a Venta, y el
+  `estado_previo` de anuladas / perdidas se corrige con el historial.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

@@ -15,6 +15,9 @@
     .cl-kpi .t { font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--c); display: flex; align-items: center; gap: 5px; }
     .cl-kpi .n { font-size: 1.5rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .cl-kpi .m { font-size: .72rem; color: #64748b; font-variant-numeric: tabular-nums; }
+    .cl-mon { font-size: .74rem; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.35; }
+    .cl-mon .s { display: inline-block; min-width: 18px; font-weight: 800; color: #64748b; }
+    .cl-mon .c { color: #94a3b8; font-size: .68rem; }
     .cl-filtros { background: #fff; border-radius: 12px; border: 1px solid #e8edf3; padding: 10px 12px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
     .cl-filtros label { font-size: .68rem; font-weight: 800; color: #64748b; text-transform: uppercase; display: block; margin-bottom: 2px; }
     .cl-per { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -52,6 +55,7 @@
     .cl-emp { color: #fff; font-size: .6rem; font-weight: 800; border-radius: 4px; padding: 0 5px; }
     .cl-acc .btn { font-size: .78rem; }
     .cl-sig { font-weight: 800; white-space: nowrap; }
+    .cl-doc { font-size: .74rem; font-weight: 700; text-decoration: none; line-height: 1.5; }
     @media (max-width: 992px) {
         .cl-t thead { display: none; }
         .cl-t tr { display: block; border-bottom: 1px solid #e8edf3; padding: 10px 12px 10px 16px; }
@@ -65,17 +69,19 @@
                         desde=(desde if not periodo else '') or None, hasta=(hasta if not periodo else '') or None,
                         cliente=cliente_f or None, empresa=empresa_f or None, moneda=moneda_f or None, venc=venc_f or None,
                         oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None, dep=dep_f or None) %}
+{% macro mon_lineas(pm) %}
+    <div class="cl-mon"><span class="s">S/</span> <b>{{ '{:,.2f}'.format(pm.PEN[1]) }}</b> <span class="c">{{ pm.PEN[0] }} cot.</span></div>
+    <div class="cl-mon"><span class="s">$</span> <b>{{ '{:,.2f}'.format(pm.USD[1]) }}</b> <span class="c">{{ pm.USD[0] }} cot.</span></div>
+{% endmacro %}
 <div class="cl-kpis">
-    <a href="{{ url_for('cot_lista', vista='curso', **args_base) }}" class="cl-kpi {{ 'activa' if vista == 'curso' }}" style="--c: #0B3D91">
-        <div class="t"><i class="bi bi-lightning-charge-fill"></i> En curso</div>
-        <div class="n">{{ conteo.curso }}</div><div class="m">$ {{ '{:,.2f}'.format(usd.curso) }}</div></a>
     {% for k, e in ESTADOS_COT.items() %}
     <a href="{{ url_for('cot_lista', vista=k, **args_base) }}" class="cl-kpi {{ 'activa' if vista == k }}" style="--c: {{ e.color }}">
         <div class="t"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</div>
-        <div class="n">{{ conteo.get(k, 0) }}</div><div class="m">$ {{ '{:,.2f}'.format(usd.get(k, 0)) }}</div></a>
+        <div class="n">{{ conteo.get(k, 0) }}</div>{{ mon_lineas(por_mon[k]) }}</a>
     {% endfor %}
     <a href="{{ url_for('cot_lista', vista='todas', **args_base) }}" class="cl-kpi {{ 'activa' if vista == 'todas' }}" style="--c: #334155">
-        <div class="t"><i class="bi bi-collection"></i> Todas</div><div class="n">{{ conteo.todas }}</div><div class="m">$ {{ '{:,.2f}'.format(usd_filtro) }}</div></a>
+        <div class="t"><i class="bi bi-collection"></i> Todas <span class="text-lowercase fw-normal">(sin anuladas)</span></div>
+        <div class="n">{{ conteo.todas }}</div>{{ mon_lineas(por_mon.todas) }}</a>
 </div>
 
 {% if vista == 'ANULADA' and anuladas_desde %}
@@ -190,7 +196,9 @@
     {% if alerta_f %}{% set _ = activos.append(('Con alerta de stock', dict(args_base, alerta=None))) %}{% endif %}
     {% if dep_f %}{% set _ = activos.append(('Dpto. ' ~ dep_f, dict(args_base, dep=None))) %}{% endif %}
     <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
-        <span class="cl-res"><b>{{ total_filas }}</b> cotización{{ 'es' if total_filas != 1 }} · <b>$ {{ '{:,.2f}'.format(usd_q) }}</b> <span class="cl-muted">equiv. USD</span></span>
+        <span class="cl-res"><b>{{ total_filas }}</b> cotización{{ 'es' if total_filas != 1 }}
+            · en soles: <b>{{ mon_q.PEN[0] }}</b> por <b>S/ {{ '{:,.2f}'.format(mon_q.PEN[1]) }}</b>
+            · en dólares: <b>{{ mon_q.USD[0] }}</b> por <b>$ {{ '{:,.2f}'.format(mon_q.USD[1]) }}</b></span>
         {% for txt, args in activos %}
         <a class="cl-act" href="{{ url_for('cot_lista', vista=vista, desde_estado=desde_estado or None, **args) }}" title="Quitar este filtro">{{ txt }} <i class="bi bi-x"></i></a>
         {% endfor %}
@@ -224,7 +232,7 @@
 <table class="table cl-t">
     <thead><tr>
         <th style="width: 5px; padding: 0;"></th><th>N° / Avance</th><th>Cliente</th>{% if ve_todo %}<th>Vendedor</th>{% endif %}
-        <th class="text-end">Total</th><th>Estado</th><th>OC cliente</th><th class="text-end pe-3">Acciones</th>
+        <th class="text-end">Total</th><th>Estado</th><th>Comprobantes</th><th class="text-end pe-3">Acciones</th>
     </tr></thead>
     <tbody>
     {% for c in cotizaciones %}{% set e = ESTADOS_COT[c.estado] %}{% set mia = c.vendedor_id == session.get('user_id') %}
@@ -260,9 +268,9 @@
             <span class="cl-badge" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
             <div class="mt-1 d-flex flex-wrap gap-1">
             {% if c.estado in ['PERDIDA', 'ANULADA'] %}
-                {% if c.estado_previo in ESTADOS_COT %}<span class="cl-tag" style="background: {{ ESTADOS_COT[c.estado_previo].fondo }}; color: {{ ESTADOS_COT[c.estado_previo].color }}">desde {{ ESTADOS_COT[c.estado_previo].nombre }}</span>{% endif %}
+                {% if c.estado_previo in ESTADOS_HIST %}<span class="cl-tag" style="background: {{ ESTADOS_HIST[c.estado_previo].fondo }}; color: {{ ESTADOS_HIST[c.estado_previo].color }}">desde {{ ESTADOS_HIST[c.estado_previo].nombre }}</span>{% endif %}
                 {% if c.motivo_categoria %}<span class="cl-muted d-block w-100 text-truncate" style="max-width: 200px;" title="{{ c.motivo_categoria }}{{ ' · ' ~ c.motivo_detalle if c.motivo_detalle }}">{{ c.motivo_categoria }}</span>{% endif %}
-            {% elif c.estado in ['BORRADOR', 'ENVIADA'] and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
+            {% elif c.estado == 'COTIZADA' and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
                 <span class="cl-tag" style="{{ 'background:#fee2e2;color:#b91c1c' if dv < 0 else ('background:#fef3c7;color:#92400e' if dv <= 2 else 'background:#f1f5f9;color:#475569') }}">
                     <i class="bi bi-hourglass-split"></i> {% if dv < 0 %}Vencida hace {{ -dv }} d{% elif dv == 0 %}Vence hoy{% elif dv <= 2 %}Vence en {{ dv }} d{% else %}Vence {{ c.fecha_vence.strftime('%d/%m') }}{% endif %}</span>
             {% endif %}
@@ -273,15 +281,17 @@
             </div>
         </td>
         <td class="small">
-            {% set doc = c.oc_vigente %}
-            {% if doc %}<a href="{{ url_for('cot_doc_ver', doc_id=doc.id) }}" target="_blank" class="text-decoration-none fw-bold"><i class="bi bi-paperclip"></i> {{ c.orden_compra or 'Ver OC' }}</a>
-            {% elif c.orden_compra %}{{ c.orden_compra }}{% else %}<span class="text-muted">—</span>{% endif %}
+            {% set vig = c.docs_vigentes %}
+            {% for d in vig if d.tipo in TIPOS_DOC %}{% set t = TIPOS_DOC[d.tipo] %}
+            <a href="{{ url_for('cot_doc_ver', doc_id=d.id) }}" target="_blank" rel="noopener" class="cl-doc d-block text-truncate" style="max-width: 170px; color: {{ t.color }}"
+               title="{{ t.nombre }} {{ d.numero or '' }} · {{ d.nombre }}"><i class="bi {{ t.icono }}"></i> {{ t.corto }} {{ d.numero or '(sin N°)' }}</a>
+            {% else %}{% if c.orden_compra %}OC {{ c.orden_compra }}{% else %}<span class="text-muted">—</span>{% endif %}{% endfor %}
         </td>
         <td class="pe-3 text-end text-nowrap cl-acc">
             {% if mia %}{% set acs = cot_acciones(c) %}{% set sig = acs | selectattr('principal') | first %}
             {% if sig %}
             <button type="button" class="btn btn-sm cl-sig me-1" style="background: color-mix(in srgb, {{ sig.color }} 12%, white); color: {{ sig.color }}; border: 1px solid color-mix(in srgb, {{ sig.color }} 35%, white);"
-                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ sig.accion }}', '{{ sig.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }})"
+                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ sig.accion }}', '{{ sig.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }}, {{ cot_ya(c) | tojson | forceescape }})"
                     title="{{ sig.etiqueta }}"><i class="bi {{ sig.icono }}"></i> {{ ESTADOS_COT[sig.hacia].nombre if sig.accion == 'AVANCE' else ('Restaurar' if sig.accion == 'RESTAURACION' else 'Reabrir') }}</button>
             {% endif %}{% endif %}
             <div class="btn-group btn-group-sm">
@@ -313,8 +323,8 @@
 </nav>
 {% endif %}
 {% endif %}
-<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Los montos de las tarjetas están en equivalente USD (soles ÷ T.C. de cada cotización).
-    El orden es Borrador → Enviada → Aprobada → Venta; regresar un paso, perder, anular o restaurar pide motivo y queda registrado.</div>
+<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Los montos están en la moneda en que se cotizó (soles y dólares por separado, sin convertir).
+    El orden es Cotizada → Aprobada → Venta (Venta pide OC, factura o voucher); regresar, perder, anular o restaurar pide motivo y queda registrado.</div>
 
 {% include '_cot_acciones.html' %}
 <script>

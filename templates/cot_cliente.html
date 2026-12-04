@@ -39,7 +39,7 @@
     <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones</div><div class="v">{{ resumen.n.values() | sum }}</div>
         {% set partes = [] %}{% for k, e in ESTADOS_COT.items() %}{% if resumen.n.get(k) %}{% set _ = partes.append(e.nombre ~ ' ' ~ resumen.n[k]) %}{% endif %}{% endfor %}<div class="small text-muted">{{ partes | join(' · ') }}</div></div></div></div>
     <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (sin anuladas)</div><div class="v">{{ montos(resumen.cotizado) }}</div></div></div></div>
-    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Aprobado (por cerrar)</div><div class="v" style="color:#4338ca">{{ montos(resumen.aprobado) }}</div></div></div></div>
+    <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Aprobado (por concretar)</div><div class="v" style="color:#4338ca">{{ montos(resumen.aprobado) }}</div></div></div></div>
     <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido</div><div class="v text-success">{{ montos(resumen.vendido) }}</div></div></div></div>
     <div class="col-12 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Tasa de cierre</div>
         <div class="v">{{ resumen.cierre ~ ' %' if resumen.cierre is not none else '—' }}</div><div class="small text-muted">ventas ÷ (ventas + perdidas){% if resumen.ultima %} · última {{ resumen.ultima.strftime('%d/%m/%Y') }}{% endif %}</div></div></div></div>

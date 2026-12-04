@@ -94,9 +94,9 @@
         <td class="text-nowrap">
             <span class="me-pill" style="background: color-mix(in srgb, {{ t.color }} 12%, white); color: {{ t.color }}"><i class="bi {{ t.icono }}"></i> {{ t.nombre }}</span>
             <div class="small mt-1">
-                {% if ev.estado_desde in ESTADOS_COT %}<span style="color: {{ ESTADOS_COT[ev.estado_desde].color }}" class="fw-bold">{{ ESTADOS_COT[ev.estado_desde].nombre }}</span>{% endif %}
+                {% if ev.estado_desde in ESTADOS_HIST %}<span style="color: {{ ESTADOS_HIST[ev.estado_desde].color }}" class="fw-bold">{{ ESTADOS_HIST[ev.estado_desde].nombre }}</span>{% endif %}
                 <i class="bi bi-arrow-right text-muted"></i>
-                {% if ev.estado_hacia in ESTADOS_COT %}<span style="color: {{ ESTADOS_COT[ev.estado_hacia].color }}" class="fw-bold">{{ ESTADOS_COT[ev.estado_hacia].nombre }}</span>{% endif %}
+                {% if ev.estado_hacia in ESTADOS_HIST %}<span style="color: {{ ESTADOS_HIST[ev.estado_hacia].color }}" class="fw-bold">{{ ESTADOS_HIST[ev.estado_hacia].nombre }}</span>{% endif %}
             </div></td>
         <td class="small" style="max-width: 340px;">{% set partes = (ev.detalle or '').split(' · ', 1) %}{{ partes[1] if partes | length > 1 else '' }}</td>
         <td class="small">{{ ev.usuario }}</td>

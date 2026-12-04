@@ -24,11 +24,147 @@
     .ca-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
     .ca-chip { font-size: .72rem; border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px 10px; background: #fff; cursor: pointer; }
     .ca-chip:hover { background: #f1f5f9; }
+    /* v41.6 · adjuntar comprobantes: pegar (Ctrl+V), arrastrar o elegir */
+    .cad-tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .cad-tipo { border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 7px 8px; cursor: pointer; text-align: center; font-size: .78rem; font-weight: 700;
+        color: #334155; background: #fff; margin: 0; transition: all .12s; }
+    .cad-tipo i { display: block; font-size: 1.15rem; margin-bottom: 1px; }
+    .cad-tipo input { display: none; }
+    .cad-tipo.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, white); color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 15%, transparent); }
+    .cad-zona { border: 2px dashed #94a3b8; border-radius: 12px; padding: 16px 10px; text-align: center; cursor: pointer; background: #f8fafc;
+        color: #475569; font-size: .8rem; transition: all .12s; outline: none; }
+    .cad-zona:hover, .cad-zona:focus { border-color: #0B3D91; background: #eff6ff; }
+    .cad-zona.sobre { border-color: #15803d; background: #f0fdf4; color: #166534; }
+    .cad-zona .big { font-size: 1.6rem; color: #0B3D91; display: block; }
+    .cad-zona kbd { font-size: .7rem; }
+    .cad-lista { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .cad-arch { position: relative; width: 92px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px; background: #fff; font-size: .62rem; text-align: center; }
+    .cad-arch img { width: 100%; height: 62px; object-fit: cover; border-radius: 5px; display: block; }
+    .cad-arch .pdf { height: 62px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; color: #dc2626; }
+    .cad-arch .nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .cad-arch .x { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #dc2626; color: #fff;
+        font-size: .7rem; line-height: 20px; padding: 0; cursor: pointer; }
+    .cad-ya { font-size: .74rem; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
     @media (max-width: 576px) { .ca-grid { grid-template-columns: 1fr; } }
 </style>
 <script>
 window.COT_MOTIVOS = {{ MOTIVOS_COT | tojson }};
 window.COT_ESTADOS = {{ ESTADOS_COT | tojson }};
+window.COT_TIPOS_DOC = {{ TIPOS_DOC | tojson }};
+
+/* ---------- v41.6 · Adjuntar comprobantes: pegar captura (Ctrl+V), arrastrar o elegir (PDF / imagen) ---------- */
+window.CotAdj = (function () {
+    let archivos = [], pegar = null;
+    const MAX = 10, MB = 10 * 1024 * 1024, OK = /\.(pdf|jpe?g|png|webp)$/i;
+    const ext = (t) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf' }[t] || '');
+    function html(opts) {
+        opts = opts || {};
+        const tipos = ['OC', 'FACTURA', 'VOUCHER'].filter(k => COT_TIPOS_DOC[k]).map(k => [k, COT_TIPOS_DOC[k]]).map(([k, t]) => `<label class="cad-tipo ${k === (opts.tipo || 'OC') ? 'sel' : ''}" style="--c:${t.color}">
+            <input type="radio" name="cadTipo" value="${k}" ${k === (opts.tipo || 'OC') ? 'checked' : ''}><i class="bi ${t.icono}"></i>${t.nombre}</label>`).join('');
+        const t0 = COT_TIPOS_DOC[opts.tipo || 'OC'];
+        return `${opts.ya ? `<div class="cad-ya"><i class="bi bi-check-circle-fill"></i> Ya tiene: ${opts.ya}. Puedes confirmar así o adjuntar otro.</div>` : ''}
+            <label class="ca-lbl">${opts.requerido ? 'Comprobante *' : 'Tipo de documento'}</label>
+            <div class="cad-tipos mb-2">${tipos}</div>
+            <label class="ca-lbl" id="cadNumLbl">${t0.num} <span class="text-lowercase fw-normal">(recomendado, para el seguimiento)</span></label>
+            <input id="cadNum" class="form-control mb-2" maxlength="60" placeholder="${t0.ej}" value="${_cotEsc(opts.numero || '')}" autocomplete="off">
+            <div id="cadZona" class="cad-zona" tabindex="0">
+                <i class="bi bi-cloud-arrow-up big"></i>
+                <b>Pega una captura (<kbd>Ctrl</kbd>+<kbd>V</kbd>)</b>, arrastra aquí los archivos<br>o <u>haz clic para elegir</u> · PDF o imagen, hasta 10 MB c/u
+            </div>
+            <input id="cadFile" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,image/*,application/pdf" class="d-none">
+            <div id="cadLista" class="cad-lista"></div>`;
+    }
+    function pintar() {
+        const l = document.getElementById('cadLista');
+        if (!l) return;
+        l.innerHTML = '';
+        archivos.forEach((f, i) => {
+            const d = document.createElement('div');
+            d.className = 'cad-arch';
+            d.innerHTML = (f.type === 'application/pdf' ? '<div class="pdf"><i class="bi bi-file-earmark-pdf-fill"></i></div>' : `<img alt="">`)
+                + `<div class="nom" title="${_cotEsc(f.name)}">${_cotEsc(f.name)}</div><button type="button" class="x" title="Quitar">×</button>`;
+            if (f.type !== 'application/pdf') { const u = URL.createObjectURL(f); d.querySelector('img').src = u; }
+            d.querySelector('.x').onclick = () => { archivos.splice(i, 1); pintar(); };
+            l.appendChild(d);
+        });
+    }
+    function agregar(lista, deCaptura) {
+        for (let f of lista) {
+            if (!f) continue;
+            if (!OK.test(f.name || '') && ext(f.type)) {       // capturas pegadas: "image.png" o sin nombre
+                f = new File([f], `captura_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}_${archivos.length + 1}.${ext(f.type)}`, { type: f.type });
+            } else if (deCaptura && /^image\.(png|jpe?g)$/i.test(f.name || '')) {
+                f = new File([f], `captura_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}_${archivos.length + 1}.${f.name.split('.').pop()}`, { type: f.type });
+            }
+            if (!OK.test(f.name || '')) { Swal.showValidationMessage(`"${f.name}": solo PDF o imagen (JPG, PNG, WEBP).`); continue; }
+            if (f.size > MB) { Swal.showValidationMessage(`"${f.name}" pesa más de 10 MB.`); continue; }
+            if (archivos.length >= MAX) { Swal.showValidationMessage(`Máximo ${MAX} archivos a la vez.`); break; }
+            archivos.push(f);
+        }
+        pintar();
+    }
+    function activar(iniciales) {
+        archivos = [];
+        const z = document.getElementById('cadZona'), inp = document.getElementById('cadFile');
+        document.querySelectorAll('input[name="cadTipo"]').forEach(r => r.addEventListener('change', () => {
+            document.querySelectorAll('.cad-tipo').forEach(x => x.classList.toggle('sel', x.querySelector('input').checked));
+            const t = COT_TIPOS_DOC[r.value];
+            document.getElementById('cadNumLbl').innerHTML = `${t.num} <span class="text-lowercase fw-normal">(recomendado, para el seguimiento)</span>`;
+            document.getElementById('cadNum').placeholder = t.ej;
+        }));
+        z.onclick = () => inp.click();
+        z.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+        inp.onchange = () => { agregar(inp.files); inp.value = ''; };
+        ['dragenter', 'dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add('sobre'); }));
+        ['dragleave', 'drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove('sobre'); }));
+        z.addEventListener('drop', e => agregar(e.dataTransfer.files));
+        pegar = (e) => {
+            const fs = [...(e.clipboardData || {}).items || []].filter(i => i.kind === 'file').map(i => i.getAsFile());
+            if (!fs.length) return;            // texto: se pega normal (ej. el número)
+            e.preventDefault();
+            agregar(fs, true);
+        };
+        document.addEventListener('paste', pegar);
+        if (iniciales && iniciales.length) agregar(iniciales, true);
+    }
+    function cerrar() { if (pegar) document.removeEventListener('paste', pegar); pegar = null; }
+    function leer(fd) {
+        const t = document.querySelector('input[name="cadTipo"]:checked');
+        fd.append('tipo_doc', t ? t.value : 'OC');
+        fd.append('numero_doc', (document.getElementById('cadNum').value || '').trim());
+        archivos.forEach(f => fd.append('archivos', f, f.name));
+        return archivos.length;
+    }
+    return { html, activar, cerrar, leer, cuantos: () => archivos.length };
+})();
+
+/* Adjuntar comprobantes sin cambiar el estado (lista, detalle; también al pegar o soltar archivos en el detalle) */
+function cotAdjuntar(id, numero, iniciales, tipo, ya) {
+    Swal.fire({
+        title: 'Adjuntar comprobante', width: '620px',
+        html: `<div class="ca-wrap"><div class="text-center small text-muted mb-2">${_cotEsc(numero)}</div>${CotAdj.html({ tipo: tipo || 'OC', ya: ya })}</div>`,
+        showCancelButton: true, focusConfirm: false, confirmButtonText: '<i class="bi bi-paperclip"></i> Adjuntar', cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#0B3D91', showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
+        didOpen: () => CotAdj.activar(iniciales), willClose: () => CotAdj.cerrar(),
+        preConfirm: () => {
+            const fd = new FormData();
+            if (!CotAdj.leer(fd)) { Swal.showValidationMessage('Pega, arrastra o elige al menos un archivo.'); return false; }
+            return _cotPost(`/cotizaciones/${id}/documentos`, fd);
+        }
+    }).then(_cotListo);
+}
+function cotQuitarDoc(docId, nombre) {
+    Swal.fire({
+        title: 'Quitar documento', input: 'text', inputLabel: `${nombre} · no se borra: queda tachado en el historial`,
+        inputPlaceholder: '¿Por qué lo quitas? (ej: se subió por error)', showCancelButton: true, confirmButtonText: 'Quitar',
+        cancelButtonText: 'Cancelar', confirmButtonColor: '#b91c1c', showLoaderOnConfirm: true,
+        preConfirm: (m) => {
+            if (!m || m.trim().length < 3) { Swal.showValidationMessage('Escribe el motivo.'); return false; }
+            const fd = new FormData(); fd.append('motivo', m.trim());
+            return _cotPost(`/cotizaciones/documento/${docId}/quitar`, fd);
+        }
+    }).then(_cotListo);
+}
 
 function _cotEsc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
 function _cotPill(k) {
@@ -119,17 +255,20 @@ function _cotHtmlTexto(acc) {
  * Cambio de estado ordenado.
  * acc: AVANCE | RETROCESO | PERDIDA | REAPERTURA | ANULACION | RESTAURACION ; hacia: estado destino ; actual: estado actual
  */
-function cotAccion(id, numero, acc, hacia, actual, ocActual) {
+function cotAccion(id, numero, acc, hacia, actual, ocActual, ya) {
     const url = `/cotizaciones/${id}/estado`;
     const E = COT_ESTADOS;
     let titulo = '', html = '', boton = 'Confirmar', color = '#0B3D91', ancho = '560px';
     if (acc === 'AVANCE') {
         titulo = `Pasar a ${E[hacia].nombre}`; color = E[hacia].color;
-        if (hacia === 'ENVIADA') html = `<div class="ca-aviso azul"><i class="bi bi-send"></i><div>Ya se la mandaste al cliente. Desde aquí corre el seguimiento y la fecha de vencimiento.</div></div>`;
-        if (hacia === 'APROBADA') html = _cotHtmlOC(ocActual, '<b>El cliente aceptó la cotización.</b> Si te mandó su orden de compra, regístrala aquí.');
-        if (hacia === 'VENTA') html = `<div class="ca-aviso verde"><i class="bi bi-trophy"></i><div><b>Venta concretada.</b> No mueve stock: la salida la registra Almacén en el Kardex.
-                                       Desde Venta solo se puede regresar a Aprobada (con motivo) o anular.</div></div>` + (ocActual ? '' : _cotHtmlOC('', 'Si tienes la OC del cliente, regístrala (opcional).'));
-        if (ORDEN_SALTO(actual, hacia)) html = `<div class="ca-aviso ambar"><i class="bi bi-skip-forward"></i><div>Saltas pasos (${E[actual].nombre} → ${E[hacia].nombre}). Queda registrado.</div></div>` + html;
+        if (hacia === 'APROBADA') html = `<div class="ca-aviso azul"><i class="bi bi-hand-thumbs-up"></i><div><b>El cliente aceptó la cotización.</b>
+                Si ya te mandó su OC adjúntala aquí (opcional). Para corregirla después tendrás que regresarla a Cotizada (con motivo).</div></div>`
+                + CotAdj.html({ tipo: 'OC', numero: ocActual });
+        if (hacia === 'VENTA') { ancho = '640px';
+            html = `<div class="ca-aviso verde"><i class="bi bi-trophy"></i><div><b>Venta concretada.</b> Necesita al menos un comprobante:
+                <b>orden de compra, factura o voucher de pago</b>. No mueve stock: la salida la registra Almacén en el Kardex.</div></div>`
+                + CotAdj.html({ tipo: (ya && ya.length) ? 'FACTURA' : 'VOUCHER', requerido: true, ya: (ya || []).join(' · ') }); }
+        if (ORDEN_SALTO(actual, hacia) && E[actual]) html = `<div class="ca-aviso ambar"><i class="bi bi-skip-forward"></i><div>Saltas pasos (${E[actual].nombre} → ${E[hacia].nombre}). Queda registrado.</div></div>` + html;
         boton = `<i class="bi ${E[hacia].icono}"></i> Pasar a ${E[hacia].nombre}`;
     } else if (acc === 'RETROCESO') {
         titulo = 'Regresar un paso'; color = '#b45309';
@@ -162,7 +301,8 @@ function cotAccion(id, numero, acc, hacia, actual, ocActual) {
         showCancelButton: true, focusConfirm: false, confirmButtonText: boton, cancelButtonText: 'Cancelar',
         confirmButtonColor: color, cancelButtonColor: '#64748b', showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
-        didOpen: () => { if (document.querySelector('input[name="caMotivo"]')) _cotActivarMotivos(); },
+        didOpen: () => { if (document.querySelector('input[name="caMotivo"]')) _cotActivarMotivos(); if (document.getElementById('cadZona')) CotAdj.activar(); },
+        willClose: () => CotAdj.cerrar(),
         preConfirm: () => {
             const fd = new FormData();
             fd.append('accion', acc); fd.append('hacia', hacia);
@@ -177,7 +317,10 @@ function cotAccion(id, numero, acc, hacia, actual, ocActual) {
                 Swal.showValidationMessage('Explica brevemente por qué (mínimo 5 letras).'); return false;
             }
             fd.append('motivo_detalle', det);
-            if (document.getElementById('cotOcNum') && !_cotLeerOC(fd)) return false;
+            if (document.getElementById('cadZona')) {
+                const n = CotAdj.leer(fd);
+                if (hacia === 'VENTA' && !n && !(ya && ya.length)) { Swal.showValidationMessage('Adjunta al menos un comprobante: OC, factura o voucher de pago (pega la captura, arrástrala o elígela).'); return false; }
+            }
             return _cotPost(url, fd);
         }
     }).then(_cotListo);
@@ -187,24 +330,11 @@ function ORDEN_SALTO(a, b) {
     return o.indexOf(a) > -1 && o.indexOf(b) - o.indexOf(a) > 1;
 }
 
-function cotSubirOC(id, numero, ocActual) {
-    Swal.fire({
-        title: 'OC del cliente', width: '540px',
-        html: `<div class="ca-wrap"><div class="text-center small text-muted mb-2">${_cotEsc(numero)}</div>${_cotHtmlOC(ocActual, 'Número y archivo de la orden de compra del cliente.')}</div>`,
-        showCancelButton: true, focusConfirm: false, confirmButtonText: '<i class="bi bi-save"></i> Guardar', cancelButtonText: 'Cancelar',
-        confirmButtonColor: '#0B3D91', showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
-        preConfirm: () => {
-            const fd = new FormData();
-            if (!_cotLeerOC(fd)) return false;
-            if (!fd.get('orden_compra') && !fd.get('archivo')) { Swal.showValidationMessage('Pon el número o elige el archivo.'); return false; }
-            return _cotPost(`/cotizaciones/${id}/oc`, fd);
-        }
-    }).then(_cotListo);
-}
+function cotSubirOC(id, numero, ocActual) { cotAdjuntar(id, numero, null, 'OC'); }
 
 function cotDuplicar(id, numero) {
     Swal.fire({
-        title: `¿Duplicar ${numero}?`, html: '<div class="small">Se crea una cotización <b>nueva</b> (borrador, con su propio número) con el mismo cliente, condiciones e ítems.</div>',
+        title: `¿Duplicar ${numero}?`, html: '<div class="small">Se crea una cotización <b>nueva</b> (Cotizada, con su propio número) con el mismo cliente, condiciones e ítems.</div>',
         icon: 'question', showCancelButton: true, confirmButtonText: '<i class="bi bi-copy"></i> Sí, duplicar', cancelButtonText: 'No',
         confirmButtonColor: '#0B3D91', showLoaderOnConfirm: true, allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: () => _cotPost(`/cotizaciones/${id}/duplicar`, new FormData())

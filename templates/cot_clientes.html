@@ -73,10 +73,14 @@
 </form>
 
 <div class="row g-2 mb-3 cc-kpi">
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Clientes</div><div class="v">{{ '{:,}'.format(tot.clientes) }}</div></div></div></div>
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones {{ '(' ~ ESTADOS_COT[fx.estado].nombre ~ ')' if fx.estado }}</div><div class="v">{{ '{:,}'.format(tot.n_filtro) }}</div></div></div></div>
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (equiv. USD)</div><div class="v">$ {{ '{:,.2f}'.format(tot.usd_filtro) }}</div></div></div></div>
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido (equiv. USD)</div><div class="v text-success">$ {{ '{:,.2f}'.format(tot.usd_venta) }}</div></div></div></div>
+    <div class="col-6 col-md"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Clientes</div><div class="v">{{ '{:,}'.format(tot.clientes) }}</div></div></div></div>
+    <div class="col-6 col-md"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones {{ '(' ~ ESTADOS_COT[fx.estado].nombre ~ ')' if fx.estado }}</div><div class="v">{{ '{:,}'.format(tot.n_filtro) }}</div></div></div></div>
+    <div class="col-6 col-md"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado</div>
+        <div class="v" style="font-size: 1rem">S/ {{ '{:,.2f}'.format(tot.mon_filtro.PEN) }}<br>$ {{ '{:,.2f}'.format(tot.mon_filtro.USD) }}</div></div></div></div>
+    <div class="col-6 col-md"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Aprobado (por concretar)</div>
+        <div class="v" style="font-size: 1rem; color: #4338ca">S/ {{ '{:,.2f}'.format(tot.mon_aprobado.PEN) }}<br>$ {{ '{:,.2f}'.format(tot.mon_aprobado.USD) }}</div></div></div></div>
+    <div class="col-6 col-md"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido</div>
+        <div class="v text-success" style="font-size: 1rem">S/ {{ '{:,.2f}'.format(tot.mon_vendido.PEN) }}<br>$ {{ '{:,.2f}'.format(tot.mon_vendido.USD) }}</div></div></div></div>
 </div>
 
 {% if not filas %}
@@ -116,6 +120,6 @@
 </nav>
 {% endif %}
 {% endif %}
-<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Los montos salen de las cotizaciones de este módulo, en su moneda; el "equiv. USD" convierte los soles con el T.C. de cada cotización.
+<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Los montos salen de las cotizaciones de este módulo, en la moneda en que se cotizó (soles y dólares por separado, sin convertir).
     {% if not fx.ve_todo %}Ves tus clientes: los que cotizaste o donde guardaste contactos.{% endif %}</div>
 {% endblock %}

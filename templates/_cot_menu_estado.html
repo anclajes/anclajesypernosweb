@@ -1,10 +1,11 @@
-{#- v41.3 · Menú de cambios de estado PERMITIDOS de una cotización (c). Lo usan cot_lista.html y cot_detalle.html. -#}
+{#- v41.3/v41.5 · Menú de cambios de estado PERMITIDOS de una cotización (c). Lo usan cot_lista.html y cot_detalle.html. -#}
 {% for a in cot_acciones(c) %}
 {% if a.accion == 'ANULACION' %}<li><hr class="dropdown-divider"></li>{% endif %}
 <li><a class="dropdown-item d-flex align-items-center gap-2 {{ 'fw-bold' if a.principal }}" href="#"
-       onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }}); return false;">
+       onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }}, {{ cot_ya(c) | tojson | forceescape }}); return false;">
     <i class="bi {{ a.icono }}" style="color: {{ a.color }}"></i> {{ a.etiqueta }}</a></li>
 {% endfor %}
-{% if c.estado in ['APROBADA', 'VENTA'] %}
-<li><a class="dropdown-item d-flex align-items-center gap-2" href="#" onclick="cotSubirOC({{ c.id }}, '{{ c.numero_visual }}', {{ (c.orden_compra or '') | tojson | forceescape }}); return false;"><i class="bi bi-paperclip"></i> Adjuntar / cambiar OC</a></li>
+{% if c.estado != 'ANULADA' %}
+<li><hr class="dropdown-divider"></li>
+<li><a class="dropdown-item d-flex align-items-center gap-2" href="#" onclick="cotAdjuntar({{ c.id }}, '{{ c.numero_visual }}'); return false;"><i class="bi bi-paperclip"></i> Adjuntar OC / factura / voucher</a></li>
 {% endif %}

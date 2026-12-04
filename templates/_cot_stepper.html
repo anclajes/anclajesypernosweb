@@ -1,7 +1,7 @@
-{#- v41.3 · Línea de avance de una cotización: Borrador → Enviada → Aprobada → Venta (y si se perdió / anuló, en qué paso estaba). -#}
+{#- v41.5 · Línea de avance de una cotización: Cotizada → Aprobada → Venta (y si se perdió / anuló, en qué paso estaba). -#}
 {% macro stepper(c, mini=false) %}
 {%- set fuera = c.estado in ['PERDIDA', 'ANULADA'] -%}
-{%- set ref = c.estado_previo if fuera else c.estado -%}
+{%- set ref = ESTADOS_HIST[c.estado_previo].ahora if (fuera and c.estado_previo in ESTADOS_HIST and ESTADOS_HIST[c.estado_previo].ahora) else (c.estado_previo if fuera else c.estado) -%}
 {%- set pos = ORDEN_COT.index(ref) if ref in ORDEN_COT else 0 -%}
 {%- if mini %}
 <div class="stp-mini {{ 'fuera' if fuera }}" title="{% if fuera %}{{ ESTADOS_COT[c.estado].nombre }} estando en {{ ESTADOS_COT[ref].nombre if ref in ESTADOS_COT else '—' }}{% else %}{{ ESTADOS_COT[c.estado].nombre }}{% endif %}">
@@ -16,7 +16,7 @@
     <div class="stp-paso {{ 'on' if loop.index0 <= pos }} {{ 'act' if loop.index0 == pos }}" style="--c: {{ e.color }}">
         <div class="stp-ic"><i class="bi {{ 'bi-check-lg' if loop.index0 < pos else e.icono }}"></i></div>
         <div class="stp-tx">{{ e.nombre }}
-            {% if k == 'BORRADOR' and c.creado_en %}<small>{{ c.creado_en.strftime('%d/%m') }}</small>
+            {% if k == 'COTIZADA' and c.creado_en %}<small>{{ c.creado_en.strftime('%d/%m') }}</small>
             {% elif k == 'APROBADA' and c.fecha_aprobada %}<small>{{ c.fecha_aprobada.strftime('%d/%m') }}</small>
             {% elif k == 'VENTA' and c.fecha_venta %}<small>{{ c.fecha_venta.strftime('%d/%m') }}</small>{% endif %}</div>
     </div>

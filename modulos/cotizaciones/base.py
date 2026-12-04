@@ -4,12 +4,12 @@
 # v41 · COTIZACIONES RÁPIDAS (por vendedor). Ver MAPA.md → "## Cotizaciones".
 #
 #   · Cada vendedor arma, guarda y ordena SUS cotizaciones: sin revisión de Gerencia y sin pasar a Picking.
-#     Las salidas de almacén siguen siendo solo de Almacén (Kardex): pasar una cotización a VENTA no mueve stock.
+#     Las salidas de almacén siguen siendo solo de Almacén (Kardex): aprobar una cotización no mueve stock.
 #   · Mismo formulario que Nueva Venta (cliente + SUNAT, directorio, contactos, inventario de Anclajes / Import Bolts,
 #     servicios de fabricación, armados, descuentos, moneda y T.C.) y el MISMO PDF (pdf_cotizacion.html).
 #   · Número único de la empresa por año: COT-2026-0001 (se asigna al guardar; como nada se borra, no quedan huecos).
 #     Si se corrige una que ya no es borrador → revisión COT-2026-0001-R1 (la versión anterior queda en el historial).
-#   · Estados: BORRADOR → ENVIADA → APROBADA (el cliente aceptó; se puede adjuntar su OC) → VENTA, o PERDIDA (con motivo)
+#   · Estados (v41.6): COTIZADA → APROBADA (el cliente aceptó) → VENTA (pide OC, factura o voucher), o PERDIDA / ANULADA
 #     / ANULADA (con motivo, se puede RESTAURAR). El vendedor los cambia libremente; todo queda en el historial.
 #   · Quién ve qué: cada usuario solo las suyas; Gerencia (admin) ve las de todos (solo lectura de las ajenas).
 #   · NADA se borra: no hay botón de eliminar cotizaciones; los contactos se DESACTIVAN (tabla cot_contacto_baja).
@@ -24,15 +24,30 @@ ROLES_COT = ['vendedor', 'admin']                       # v41.4: solo vendedores
 ROLES_COT_VEN_TODO = ['admin']                          # Gerencia: ve las de todos (por ahora solo Gerencia)
 
 ESTADOS_COT = {
-    'BORRADOR': {'nombre': 'Borrador', 'color': '#64748b', 'fondo': '#f1f5f9', 'icono': 'bi-pencil-square'},
-    'ENVIADA':  {'nombre': 'Enviada', 'color': '#0369a1', 'fondo': '#e0f2fe', 'icono': 'bi-send'},
+    'COTIZADA': {'nombre': 'Cotizada', 'color': '#0369a1', 'fondo': '#e0f2fe', 'icono': 'bi-send'},
     'APROBADA': {'nombre': 'Aprobada', 'color': '#4338ca', 'fondo': '#e0e7ff', 'icono': 'bi-hand-thumbs-up'},
     'VENTA':    {'nombre': 'Venta', 'color': '#15803d', 'fondo': '#dcfce7', 'icono': 'bi-trophy'},
     'PERDIDA':  {'nombre': 'Perdida', 'color': '#b45309', 'fondo': '#fef3c7', 'icono': 'bi-x-octagon'},
     'ANULADA':  {'nombre': 'Anulada', 'color': '#475569', 'fondo': '#e2e8f0', 'icono': 'bi-slash-circle'},
 }
-ESTADOS_COT_EDITABLES = ('BORRADOR', 'ENVIADA', 'APROBADA')
-ESTADOS_COT_EN_CURSO = ('BORRADOR', 'ENVIADA', 'APROBADA')
+# v41.5 · Estados que ya no se usan (se unieron). Solo para mostrar el historial antiguo y pasar los datos al estado nuevo.
+ESTADOS_ANTIGUOS = {
+    'BORRADOR': {'nombre': 'Borrador', 'color': '#64748b', 'fondo': '#f1f5f9', 'icono': 'bi-pencil-square', 'ahora': 'COTIZADA'},
+    'ENVIADA':  {'nombre': 'Enviada', 'color': '#0369a1', 'fondo': '#e0f2fe', 'icono': 'bi-send', 'ahora': 'COTIZADA'},
+}
+ESTADOS_HIST = {**ESTADOS_COT, **ESTADOS_ANTIGUOS}
+ESTADO_AHORA = {k: v['ahora'] for k, v in ESTADOS_ANTIGUOS.items()}
+ESTADOS_COT_EDITABLES = ('COTIZADA',)      # Aprobada: para corregir, primero "Regresar a Cotizada" (con motivo)
+ESTADOS_COT_EN_CURSO = ('COTIZADA',)
+ESTADOS_COT_VIVOS = ('COTIZADA', 'APROBADA', 'VENTA', 'PERDIDA')     # "Todas" = sin anuladas
+
+# v41.6 · Comprobantes: para pasar a VENTA hace falta al menos uno vigente (OC, factura o voucher de pago)
+TIPOS_DOC = {
+    'OC':      {'nombre': 'Orden de compra', 'corto': 'OC', 'num': 'N° de OC', 'ej': 'Ej: OC-2026-0154', 'icono': 'bi-file-earmark-text', 'color': '#4338ca'},
+    'FACTURA': {'nombre': 'Factura', 'corto': 'Factura', 'num': 'N° de factura', 'ej': 'Ej: F001-000123', 'icono': 'bi-receipt', 'color': '#0369a1'},
+    'VOUCHER': {'nombre': 'Voucher de pago', 'corto': 'Voucher', 'num': 'N° de operación', 'ej': 'Ej: 00123456 (BCP, Yape, Plin...)', 'icono': 'bi-cash-coin', 'color': '#15803d'},
+}
+COT_MAX_ARCHIVOS = 10
 
 # Motivos: los del módulo antiguo (Gestión Comercial), agrupados y con descripción. Gerencia los edita en Configuración.
 _G_ADM, _G_OPE, _G_COM, _G_CLI = '🏢 ADMINISTRATIVOS Y SISTEMA', '🚚 OPERACIONES Y LOGÍSTICA', '💼 GESTIÓN COMERCIAL', '👤 MOTIVOS DEL CLIENTE (EXTERNOS)'
@@ -70,7 +85,7 @@ MOTIVOS_COT = MOTIVOS_DEFECTO      # compatibilidad
 COLORES_GRUPO = [('ADMINISTRATIV', '#0d6efd'), ('OPERACION', '#fd7e14'), ('COMERCIAL', '#198754'), ('CLIENTE', '#6f42c1'), ('CALIDAD', '#dc3545')]
 
 # Orden de los estados y movimientos permitidos (v41.3)
-ORDEN_COT = ['BORRADOR', 'ENVIADA', 'APROBADA', 'VENTA']
+ORDEN_COT = ['COTIZADA', 'APROBADA', 'VENTA']
 TIPOS_MOV = {
     'AVANCE':       {'nombre': 'Avance', 'icono': 'bi-arrow-right-circle', 'color': '#0369a1'},
     'RETROCESO':    {'nombre': 'Retroceso', 'icono': 'bi-arrow-counterclockwise', 'color': '#b45309'},
@@ -245,13 +260,33 @@ def _asegurar_cot():
         # v41.1: foto del stock al cotizar (informativo)
         _agregar_columnas_si_faltan('cotizacion', [('alerta_stock', 'VARCHAR(10)'), ('campos_extra', 'TEXT')])
         _agregar_columnas_si_faltan('cotizacion_item', [('stock_origen', 'INTEGER'), ('stock_otro', 'INTEGER')])
+        _agregar_columnas_si_faltan('cotizacion_doc', [('numero', 'VARCHAR(60)')])
         _agregar_columnas_si_faltan('cotizacion_evento', [('tipo_mov', 'VARCHAR(15)'), ('estado_desde', 'VARCHAR(15)'),
                                                           ('estado_hacia', 'VARCHAR(15)'), ('motivo_categoria', 'VARCHAR(100)')])
+        _cot_migrar_estados()
         _cot_ok = True
     except Exception as e:
         db.session.rollback()
         print(f"Aviso: no se pudo preparar el módulo de Cotizaciones: {e}")
     return _cot_ok
+
+
+def _cot_migrar_estados():
+    """Borrador y Enviada → Cotizada (v41.5). v41.6: Venta vuelve a ser un estado; si en v41.5 alguna Venta pasó a Aprobada,
+    se devuelve a Venta (tiene fecha_venta) y su estado previo se corrige con el historial. Nada se borra; se puede correr
+    muchas veces (no hace nada si ya está)."""
+    with db.engine.begin() as cn:
+        for viejo, nuevo in ESTADO_AHORA.items():
+            cn.execute(text("UPDATE cotizacion SET estado = :n WHERE estado = :v"), {'n': nuevo, 'v': viejo})
+            cn.execute(text("UPDATE cotizacion SET estado_previo = :n WHERE estado_previo = :v"), {'n': nuevo, 'v': viejo})
+        cn.execute(text("UPDATE cotizacion SET estado = 'VENTA' WHERE estado = 'APROBADA' AND fecha_venta IS NOT NULL"))
+        filas = cn.execute(text(
+            "SELECT c.id, (SELECT e.estado_desde FROM cotizacion_evento e WHERE e.cotizacion_id = c.id "
+            "AND e.tipo_mov IN ('ANULACION', 'PERDIDA') ORDER BY e.id DESC LIMIT 1) "
+            "FROM cotizacion c WHERE c.estado IN ('ANULADA', 'PERDIDA') AND c.estado_previo = 'APROBADA'")).fetchall()
+        for cid, desde in filas:
+            if desde == 'VENTA':
+                cn.execute(text("UPDATE cotizacion SET estado_previo = 'VENTA' WHERE id = :i"), {'i': cid})
 
 
 with app.app_context():
@@ -260,28 +295,34 @@ with app.app_context():
 
 @app.context_processor
 def _cot_contexto():
-    return {'ESTADOS_COT': ESTADOS_COT, 'ROLES_COT': ROLES_COT, 'ORDEN_COT': ORDEN_COT, 'TIPOS_MOV': TIPOS_MOV,
-            'cot_acciones': _cot_acciones}
+    return {'ESTADOS_COT': ESTADOS_COT, 'ESTADOS_HIST': ESTADOS_HIST, 'TIPOS_DOC': TIPOS_DOC, 'ROLES_COT': ROLES_COT, 'ORDEN_COT': ORDEN_COT, 'TIPOS_MOV': TIPOS_MOV,
+            'cot_acciones': _cot_acciones, 'cot_ya': _cot_ya}
+
+
+def _cot_ya(c):
+    """Comprobantes vigentes en texto corto ('Factura F001-12', 'Voucher 998877') para los avisos de la pantalla."""
+    return [f"{TIPOS_DOC[d.tipo]['corto']} {d.numero or '(sin N°)'}" for d in c.docs if d.vigente and d.tipo in TIPOS_DOC]
 
 
 def _cot_ultimo_desde(c, tipo):
     """Estado que tenía antes de la última anulación / pérdida (del historial; si no hay, el estado previo guardado)."""
     e = CotizacionEvento.query.filter_by(cotizacion_id=c.id, tipo_mov=tipo).order_by(CotizacionEvento.id.desc()).first()
-    return e.estado_desde if e and e.estado_desde in ESTADOS_COT and e.estado_desde != 'ANULADA' else None
+    d = ESTADO_AHORA.get(e.estado_desde, e.estado_desde) if e else None
+    return d if d in ESTADOS_COT and d != 'ANULADA' else None
 
 
 def _cot_acciones(c):
-    """Cambios de estado permitidos (v41.3): avanzar en orden (se puede saltar hacia adelante), retroceder UN paso con motivo,
-    perder (antes de Venta) / reabrir, anular desde cualquier estado / restaurar. Todo con registro para Gerencia."""
+    """Cambios de estado permitidos (v41.6): Cotizada → Aprobada → Venta (se puede saltar hacia adelante; Venta pide OC, factura
+    o voucher); regresar UN paso con motivo; perder (antes de Venta) / reabrir; anular desde cualquier estado / restaurar."""
     est = c.estado
     nom = lambda k: ESTADOS_COT[k]['nombre']
     acc = []
     if est == 'ANULADA':
-        hacia = _cot_ultimo_desde(c, 'ANULACION') or (c.estado_previo if c.estado_previo in ESTADOS_COT and c.estado_previo != 'ANULADA' else 'BORRADOR')
+        hacia = _cot_ultimo_desde(c, 'ANULACION') or (c.estado_previo if c.estado_previo in ESTADOS_COT and c.estado_previo != 'ANULADA' else 'COTIZADA')
         return [{'accion': 'RESTAURACION', 'hacia': hacia, 'etiqueta': f'Restaurar (vuelve a {nom(hacia)})', 'icono': 'bi-arrow-counterclockwise',
                  'color': '#15803d', 'principal': True}]
     if est == 'PERDIDA':
-        hacia = _cot_ultimo_desde(c, 'PERDIDA') or (c.estado_previo if c.estado_previo in ORDEN_COT else 'ENVIADA')
+        hacia = _cot_ultimo_desde(c, 'PERDIDA') or (c.estado_previo if c.estado_previo in ORDEN_COT else 'COTIZADA')
         acc.append({'accion': 'REAPERTURA', 'hacia': hacia, 'etiqueta': f'Reabrir (vuelve a {nom(hacia)})', 'icono': 'bi-arrow-repeat',
                     'color': '#4338ca', 'principal': True})
     else:
@@ -293,7 +334,7 @@ def _cot_acciones(c):
             h = ORDEN_COT[i - 1]
             acc.append({'accion': 'RETROCESO', 'hacia': h, 'etiqueta': f'Regresar a {nom(h)}', 'icono': 'bi-arrow-counterclockwise',
                         'color': '#b45309', 'principal': False})
-        if est != 'VENTA':
+        if est in ('COTIZADA', 'APROBADA'):
             acc.append({'accion': 'PERDIDA', 'hacia': 'PERDIDA', 'etiqueta': 'Marcar como perdida', 'icono': 'bi-x-octagon',
                         'color': '#b45309', 'principal': False})
     acc.append({'accion': 'ANULACION', 'hacia': 'ANULADA', 'etiqueta': 'Anular', 'icono': 'bi-slash-circle', 'color': '#b91c1c', 'principal': False})
@@ -389,6 +430,13 @@ def _cot_descripcion_html(i):
     return ' '.join(partes)
 
 
+def _cot_crea_revision(c):
+    """v41.5 · Corregir el mismo día en que se creó (o se corrigió por última vez) = corrección, sin revisión.
+    Corregir otro día = nueva revisión (-R1, -R2...) porque lo más probable es que el cliente ya la tenga."""
+    ultima = c.actualizado_en or c.creado_en
+    return bool(ultima) and ultima.date() < hora_peru().date()
+
+
 def _cot_numerar(c):
     """Pone el siguiente número del año. Si dos se guardan a la vez, el segundo toma el siguiente."""
     c.anio = hora_peru().year
@@ -470,14 +518,15 @@ def _cot_rango_periodo(p, hoy):
     return hoy.replace(month=1, day=1), hoy
 
 
-def _cot_usd_q(q):
-    """Total en equivalente USD de lo que se está listando (con todos los filtros)."""
-    tot = 0.0
-    for mon, t, tdiv in q.with_entities(Cotizacion.moneda, func.sum(Cotizacion.total),
-                                        func.sum(Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0))) \
-                         .group_by(Cotizacion.moneda).order_by(None).all():
-        tot += float((tdiv if mon == 'PEN' else t) or 0)
-    return tot
+def _cot_mon_q(q):
+    """Cuántas y cuánto (en su moneda, sin convertir) de lo que se está listando: {'PEN': [n, total], 'USD': [n, total]}."""
+    r = {'PEN': [0, 0.0], 'USD': [0, 0.0]}
+    for mon, n, t in q.with_entities(Cotizacion.moneda, func.count(Cotizacion.id), func.sum(Cotizacion.total)) \
+                      .group_by(Cotizacion.moneda).order_by(None).all():
+        m = 'PEN' if mon == 'PEN' else 'USD'
+        r[m][0] += n
+        r[m][1] += float(t or 0)
+    return r
 
 
 def _cot_filtros_lista():
@@ -485,7 +534,7 @@ def _cot_filtros_lista():
     El vendedor SIEMPRE queda limitado a sus propias cotizaciones; solo Gerencia ve las de todos."""
     uid = session.get('user_id')
     ve_todo = _cot_ve_todo()
-    vista = request.args.get('vista', 'curso')
+    vista = request.args.get('vista', 'todas')
     texto = (request.args.get('q') or '').strip()
     vendedor_f = request.args.get('vendedor', '')
     desde, hasta = request.args.get('desde', ''), request.args.get('hasta', '')
@@ -531,9 +580,9 @@ def _cot_filtros_lista():
     if moneda_f in ('USD', 'PEN'):
         base = base.filter(Cotizacion.moneda == moneda_f)
     if venc_f == 'vencidas':
-        base = base.filter(Cotizacion.estado.in_(('BORRADOR', 'ENVIADA')), Cotizacion.fecha_vence < hoy)
+        base = base.filter(Cotizacion.estado == 'COTIZADA', Cotizacion.fecha_vence < hoy)
     elif venc_f == 'por_vencer':
-        base = base.filter(Cotizacion.estado.in_(('BORRADOR', 'ENVIADA')), Cotizacion.fecha_vence >= hoy,
+        base = base.filter(Cotizacion.estado == 'COTIZADA', Cotizacion.fecha_vence >= hoy,
                            Cotizacion.fecha_vence <= hoy + timedelta(days=3))
     hay_doc = db.session.query(CotizacionDoc.id).filter(CotizacionDoc.cotizacion_id == Cotizacion.id,
                                                        CotizacionDoc.vigente.is_(True)).exists()
@@ -571,14 +620,14 @@ def _cot_ordenar(q, orden_f):
 
 
 def _cot_filtrar_vista(q, vista, desde_estado):
-    if vista == 'curso':
-        return q.filter(Cotizacion.estado.in_(ESTADOS_COT_EN_CURSO)), vista
+    if vista in ESTADOS_ANTIGUOS:          # enlaces guardados de antes
+        vista = ESTADO_AHORA[vista]
     if vista in ESTADOS_COT:
         q = q.filter(Cotizacion.estado == vista)
         if vista in ('ANULADA', 'PERDIDA') and desde_estado in ESTADOS_COT:
             q = q.filter(Cotizacion.estado_previo == desde_estado)
         return q, vista
-    return q, 'todas'
+    return q.filter(Cotizacion.estado.in_(ESTADOS_COT_VIVOS)), 'todas'
 
 
 @app.route('/cotizaciones')
@@ -587,24 +636,29 @@ def cot_lista():
     base, F = _cot_filtros_lista()
     uid, ve_todo, vista, hoy = F['uid'], F['ve_todo'], F['vista'], F['hoy']
 
-    # Conteo por estado (con los mismos filtros)
+    # Conteo y monto por estado y MONEDA (v41.5: sin convertir; cada cotización en la moneda en que se hizo)
     conteo = {k: 0 for k in ESTADOS_COT}
-    for est, n in base.with_entities(Cotizacion.estado, func.count(Cotizacion.id)).group_by(Cotizacion.estado).all():
-        conteo[est] = n
-    conteo['curso'] = sum(conteo[k] for k in ESTADOS_COT_EN_CURSO)
-    conteo['todas'] = sum(conteo[k] for k in ESTADOS_COT)
-
-    # Monto por estado (equivalente USD: soles ÷ T.C. de cada cotización) para las tarjetas de arriba
-    usd = {k: 0.0 for k in ESTADOS_COT}
-    for est, mon, tot, tot_div in base.with_entities(Cotizacion.estado, Cotizacion.moneda, func.sum(Cotizacion.total),
-                                                     func.sum(Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0))) \
-                                      .group_by(Cotizacion.estado, Cotizacion.moneda).all():
-        usd[est] = usd.get(est, 0) + float((tot_div if mon == 'PEN' else tot) or 0)
-    usd['curso'] = sum(usd[k] for k in ESTADOS_COT_EN_CURSO)
+    por_mon = {k: {'PEN': [0, 0.0], 'USD': [0, 0.0]} for k in list(ESTADOS_COT) + ['todas']}
+    for est, mon, n, tot in base.with_entities(Cotizacion.estado, Cotizacion.moneda, func.count(Cotizacion.id), func.sum(Cotizacion.total)) \
+                                .group_by(Cotizacion.estado, Cotizacion.moneda).all():
+        est = ESTADO_AHORA.get(est, est)
+        if est not in conteo:
+            continue
+        mon = 'PEN' if mon == 'PEN' else 'USD'
+        conteo[est] += n
+        por_mon[est][mon][0] += n
+        por_mon[est][mon][1] += float(tot or 0)
+        if est in ESTADOS_COT_VIVOS:
+            por_mon['todas'][mon][0] += n
+            por_mon['todas'][mon][1] += float(tot or 0)
+    conteo['todas'] = sum(conteo[k] for k in ESTADOS_COT_VIVOS)
 
     # Anuladas: desde qué estado se anularon (para saber, por ejemplo, cuántas se anularon estando en Venta)
-    anuladas_desde = dict(base.filter(Cotizacion.estado == 'ANULADA').with_entities(Cotizacion.estado_previo, func.count(Cotizacion.id))
-                          .group_by(Cotizacion.estado_previo).all())
+    anuladas_desde = {}
+    for prev, n in base.filter(Cotizacion.estado == 'ANULADA').with_entities(Cotizacion.estado_previo, func.count(Cotizacion.id)) \
+                       .group_by(Cotizacion.estado_previo).all():
+        prev = ESTADO_AHORA.get(prev, prev)
+        anuladas_desde[prev] = anuladas_desde.get(prev, 0) + n
     desde_estado = request.args.get('desde_estado', '')
 
     q, vista = _cot_filtrar_vista(base, vista, desde_estado)
@@ -629,13 +683,13 @@ def cot_lista():
         ids = [r[0] for r in db.session.query(Cotizacion.vendedor_id).distinct().all()]
         vendedores = User.query.filter(User.id.in_(ids)).order_by(User.nombre_completo).all() if ids else []
 
-    pestanas = [('curso', 'En curso')] + [(k, e['nombre']) for k, e in ESTADOS_COT.items()] + [('todas', 'Todas')]
+    pestanas = [(k, e['nombre']) for k, e in ESTADOS_COT.items()] + [('todas', 'Todas')]
     F.pop('vista')
     return render_template('cot_lista.html', cotizaciones=cotizaciones, conteo=conteo, pestanas=pestanas, vista=vista,
                            vendedores=vendedores, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
                            total_filas=total_filas, MOTIVOS_COT=_cot_motivos(), PERIODOS_COT=PERIODOS_COT,
-                           EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK, usd=usd, anuladas_desde=anuladas_desde,
-                           desde_estado=desde_estado, marcas=marcas, usd_filtro=sum(usd[k] for k in ESTADOS_COT), usd_q=_cot_usd_q(q), **F)
+                           EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK, por_mon=por_mon, anuladas_desde=anuladas_desde,
+                           desde_estado=desde_estado, marcas=marcas, mon_q=_cot_mon_q(q), **F)
 
 
 # ------------------------------------------------ FORMULARIO ------------------------------------------------
@@ -727,7 +781,7 @@ def cot_editar(cot_id):
         'origen': 'IMPORTBOLTS' if c.origen_inventario == 'IMPORTBOLTS' else 'ANCLAJES',   # MIXTO → abre en Anclajes
         'extras': {e['id']: e['valor'] for e in c.extras},
     }
-    return render_template('cot_form.html', modo_edicion=True, orden=c, items_json=items_js, datos_cot=datos_cot,
+    return render_template('cot_form.html', modo_edicion=True, orden=c, items_json=items_js, datos_cot=datos_cot, crea_revision=_cot_crea_revision(c),
                            tc=c.tipo_cambio or 1.0, **_cot_datos_formulario())
 
 
@@ -813,9 +867,10 @@ def cot_guardar():
         # 3. CABECERA
         nueva = c is None
         if nueva:
-            c = Cotizacion(vendedor_id=uid, estado='BORRADOR', creado_en=hora_peru())
+            c = Cotizacion(vendedor_id=uid, estado='COTIZADA', creado_en=hora_peru())
         else:
             anterior = _cot_snapshot(c)
+            crea_rev = _cot_crea_revision(c)      # antes de cualquier flush (actualizado_en se actualiza solo)
         ahora = hora_peru()
         c.cliente_id = cliente.id
         c.fecha = ahora
@@ -920,11 +975,11 @@ def cot_guardar():
             _cot_evento(c, 'CREADA', f"{c.numero} · {cliente.nombre} · {moneda} {total:,.2f} · {len(filas)} ítem(s)")
             registrar_log(f"Creó la cotización {c.numero} ({cliente.nombre}, {moneda} {total:,.2f})", 'bi-file-earmark-plus', 'text-success')
         else:
-            if c.estado != 'BORRADOR':
+            if crea_rev:
                 c.revision = (c.revision or 0) + 1
-                det = f"Corregida → {c.numero_visual} (estaba {ESTADOS_COT[c.estado]['nombre']})"
+                det = f"Corregida → {c.numero_visual} (nueva revisión para el cliente)"
             else:
-                det = 'Borrador corregido'
+                det = 'Corregida el mismo día (sin nueva revisión)'
             _cot_evento(c, 'EDITADA', f"{det} · {anterior['moneda']} {anterior['total']:,.2f} → {moneda} {total:,.2f}", datos=anterior)
         db.session.commit()
     except Exception as e:
@@ -1028,31 +1083,55 @@ def cot_pdf(cot_id):
 
 
 # ------------------------------------------------ ESTADOS ------------------------------------------------
-def _cot_subir_oc(c, archivo):
-    """Sube la OC del cliente a S3 (PDF o foto). Las anteriores quedan NO vigentes (no se borran). Devuelve error o None."""
+def _cot_subir_doc(c, archivo, tipo='OC', numero=''):
+    """v41.6 · Sube un comprobante (OC, factura o voucher; PDF o imagen, también capturas pegadas) a S3. Nunca borra los
+    anteriores: se pueden tener varios (ej. voucher en 2 capturas). Devuelve un error (texto) o None."""
+    tipo = tipo if tipo in TIPOS_DOC else 'OC'
+    numero = (numero or '').strip()[:60]
     nombre = archivo.filename or ''
     ext = nombre.rsplit('.', 1)[-1].lower() if '.' in nombre else ''
     if ext not in COT_EXT_DOC:
-        return 'La OC debe ser PDF o foto (JPG, PNG, WEBP).'
+        return f'"{nombre or "archivo"}": solo PDF o imagen (JPG, PNG, WEBP).'
     datos = archivo.read()
     if not datos:
-        return 'El archivo está vacío.'
+        return f'"{nombre}" está vacío.'
     if len(datos) > COT_MAX_BYTES:
-        return 'El archivo pesa más de 10 MB.'
+        return f'"{nombre}" pesa más de 10 MB.'
     cab = datos[:12]
     if (ext == 'pdf' and not cab.startswith(b'%PDF')) or (ext in ('jpg', 'jpeg') and not cab.startswith(b'\xff\xd8\xff')) \
             or (ext == 'png' and not cab.startswith(b'\x89PNG')) or (ext == 'webp' and not (cab[:4] == b'RIFF' and cab[8:12] == b'WEBP')):
         return f'"{nombre}" no es un archivo válido (o su extensión no coincide).'
-    key = f"cotizaciones/{c.numero}/oc_{uuid.uuid4().hex[:12]}.{ext}"
+    key = f"cotizaciones/{c.numero}/{tipo.lower()}_{uuid.uuid4().hex[:12]}.{ext}"
     s3_client.upload_fileobj(io.BytesIO(datos), S3_BUCKET_NAME, key, ExtraArgs={'ContentType': COT_EXT_DOC[ext]})
-    for d in c.docs:
-        if d.tipo == 'OC' and d.vigente:
-            d.vigente = False
-    c.docs.append(CotizacionDoc(tipo='OC', s3_key=key, nombre=secure_filename(nombre)[:200] or f'oc.{ext}',
+    c.docs.append(CotizacionDoc(tipo=tipo, numero=numero or None, s3_key=key, nombre=secure_filename(nombre)[:200] or f'{tipo.lower()}.{ext}',
                                 content_type=COT_EXT_DOC[ext], bytes=len(datos), vigente=True, subido_por=_cot_usuario(),
                                 fecha=hora_peru()))
-    _cot_evento(c, 'OC', f"Adjuntó la OC del cliente: {nombre[:150]}")
+    if tipo == 'OC' and numero and numero != (c.orden_compra or ''):
+        c.orden_compra = numero[:50]
+    _cot_evento(c, 'OC', f"Adjuntó {TIPOS_DOC[tipo]['nombre'].lower()}{' N° ' + numero if numero else ' (sin número)'}: {nombre[:120]}")
     return None
+
+
+def _cot_subir_oc(c, archivo):
+    return _cot_subir_doc(c, archivo, 'OC', c.orden_compra or '')
+
+
+def _cot_recibir_docs(c, form, files):
+    """Lee del formulario: tipo_doc, numero_doc y archivos (varios: elegidos, arrastrados o pegados). Devuelve (n_subidos, error)."""
+    archivos = [f for f in files.getlist('archivos') if f and f.filename]
+    if len(archivos) > COT_MAX_ARCHIVOS:
+        return 0, f'Máximo {COT_MAX_ARCHIVOS} archivos a la vez.'
+    tipo = (form.get('tipo_doc') or 'OC').strip().upper()
+    numero = form.get('numero_doc') or ''
+    for f in archivos:
+        err = _cot_subir_doc(c, f, tipo, numero)
+        if err:
+            return 0, err
+    return len(archivos), None
+
+
+def _cot_tiene_comprobante(c):
+    return any(d.vigente and d.tipo in TIPOS_DOC for d in c.docs)
 
 
 @app.route('/cotizaciones/<int:cot_id>/estado', methods=['POST'])
@@ -1095,6 +1174,13 @@ def cot_estado(cot_id):
                 if err:
                     db.session.rollback()
                     return {'status': 'error', 'msg': err}
+            n, err = _cot_recibir_docs(c, f, request.files)
+            if err:
+                db.session.rollback()
+                return {'status': 'error', 'msg': err}
+            if nuevo == 'VENTA' and not _cot_tiene_comprobante(c):
+                db.session.rollback()
+                return {'status': 'error', 'msg': 'Para pasar a Venta adjunta al menos un comprobante: orden de compra, factura o voucher de pago.'}
             c.fecha_aprobada = c.fecha_aprobada or ahora
             if nuevo == 'VENTA':
                 c.fecha_venta = ahora
@@ -1150,6 +1236,76 @@ def cot_oc_subir(cot_id):
     return {'status': 'success', 'msg': 'OC guardada.'}
 
 
+@app.route('/cotizaciones/<int:cot_id>/documentos', methods=['POST'])
+@_ruta_cot(como_json=True)
+def cot_docs_subir(cot_id):
+    """v41.6 · Adjuntar comprobantes (OC, factura, voucher) sin cambiar el estado: archivos elegidos, arrastrados o pegados."""
+    c = Cotizacion.query.get_or_404(cot_id)
+    if not _cot_es_mia(c):
+        return {'status': 'error', 'msg': 'Solo el vendedor dueño puede adjuntar documentos.'}, 403
+    if c.estado == 'ANULADA':
+        return {'status': 'error', 'msg': 'Está anulada: primero restáurala.'}
+    try:
+        n, err = _cot_recibir_docs(c, request.form, request.files)
+        if err:
+            db.session.rollback()
+            return {'status': 'error', 'msg': err}
+        if not n:
+            return {'status': 'error', 'msg': 'Pega, arrastra o elige al menos un archivo.'}
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return {'status': 'error', 'msg': f'No se pudo guardar: {e}'}, 500
+    return {'status': 'success', 'msg': f'{n} archivo(s) adjuntado(s).'}
+
+
+@app.route('/cotizaciones/documento/<int:doc_id>/quitar', methods=['POST'])
+@_ruta_cot(como_json=True)
+def cot_doc_quitar(doc_id):
+    """No se borra: queda NO vigente (tachado) con el motivo en el historial. Una Venta no puede quedarse sin comprobante."""
+    d = CotizacionDoc.query.get_or_404(doc_id)
+    c = d.cotizacion
+    if not _cot_es_mia(c):
+        return {'status': 'error', 'msg': 'Solo el vendedor dueño puede quitar documentos.'}, 403
+    motivo = (request.form.get('motivo') or '').strip()[:200]
+    if len(motivo) < 3:
+        return {'status': 'error', 'msg': 'Escribe por qué lo quitas.'}
+    d.vigente = False
+    if c.estado == 'VENTA' and not _cot_tiene_comprobante(c):
+        db.session.rollback()
+        return {'status': 'error', 'msg': 'Es el único comprobante de esta Venta. Adjunta otro antes de quitarlo.'}
+    _cot_evento(c, 'OC', f"Quitó {TIPOS_DOC.get(d.tipo, {}).get('nombre', d.tipo).lower()} {d.numero or ''} ({d.nombre}): {motivo}")
+    db.session.commit()
+    return {'status': 'success', 'msg': 'Documento quitado (queda en el historial).'}
+
+
+@app.route('/cotizaciones/<int:cot_id>/documentos.zip')
+@_ruta_cot()
+def cot_docs_zip(cot_id):
+    """Todos los comprobantes vigentes de la cotización en un .zip (nombre: tipo_numero_archivo)."""
+    import zipfile
+    c = Cotizacion.query.get_or_404(cot_id)
+    if not _cot_puede_ver(c):
+        return "No autorizado", 403
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        usados = set()
+        for d in c.docs_vigentes:
+            try:
+                datos = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=d.s3_key)['Body'].read()
+            except Exception:
+                continue
+            base_n = re.sub(r'[^A-Za-z0-9._-]+', '_', f"{TIPOS_DOC.get(d.tipo, {}).get('corto', d.tipo)}_{d.numero or 'sin_numero'}_{d.nombre}")
+            n, k = base_n, 1
+            while n in usados:
+                k += 1
+                n = f"{k}_{base_n}"
+            usados.add(n)
+            z.writestr(n, datos)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"{c.numero_visual}_comprobantes.zip", mimetype='application/zip')
+
+
 @app.route('/cotizaciones/documento/<int:doc_id>')
 @_ruta_cot()
 def cot_doc_ver(doc_id):
@@ -1161,7 +1317,7 @@ def cot_doc_ver(doc_id):
     except Exception as e:
         return f"<h3>No se pudo recuperar el archivo</h3><p>{html.escape(str(e))}</p>", 404
     resp = send_file(io.BytesIO(obj['Body'].read()), mimetype=d.content_type or 'application/octet-stream',
-                     as_attachment=request.args.get('download') == '1', download_name=d.nombre or 'oc')
+                     as_attachment=request.args.get('download') == '1', download_name=d.nombre or 'documento')
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     resp.headers['Cache-Control'] = 'private, max-age=300'
     return resp
@@ -1185,13 +1341,13 @@ def cot_nota(cot_id):
 @app.route('/cotizaciones/<int:cot_id>/duplicar', methods=['POST'])
 @_ruta_cot(como_json=True)
 def cot_duplicar(cot_id):
-    """Copia la cotización (cliente, condiciones e ítems) como un BORRADOR nuevo con su propio número."""
+    """Copia la cotización (cliente, condiciones e ítems) como una COTIZADA nueva con su propio número."""
     o = Cotizacion.query.get_or_404(cot_id)
     if not _cot_puede_ver(o):
         return {'status': 'error', 'msg': 'No autorizado.'}, 403
     ahora = hora_peru()
     try:
-        c = Cotizacion(vendedor_id=session.get('user_id'), estado='BORRADOR', creado_en=ahora, fecha=ahora, duplicada_de_id=o.id,
+        c = Cotizacion(vendedor_id=session.get('user_id'), estado='COTIZADA', creado_en=ahora, fecha=ahora, duplicada_de_id=o.id,
                        estado_fecha=ahora, estado_por=_cot_usuario())
         for campo in ('cliente_id', 'atencion', 'contacto_telefono', 'contacto_area', 'contacto_correo',
                       'origen_inventario', 'moneda', 'tipo_cambio', 'subtotal', 'igv', 'total', 'descuento_tipo', 'descuento_valor',
@@ -1502,6 +1658,7 @@ def _cot_metricas(vendedor_id=None, desde=None, hasta=None, por='cliente', ids=N
     for clave, est, mon, n, tot, tot_div, ult in q.group_by(campo, Cotizacion.estado, Cotizacion.moneda).all():
         if clave is None:
             continue
+        est = ESTADO_AHORA.get(est, est)
         x = m.setdefault(clave, {'n': {}, 'monto': {}, 'usd': {}, 'ultima': None})
         x['n'][est] = x['n'].get(est, 0) + n
         x['monto'].setdefault(est, {})
@@ -1570,7 +1727,7 @@ def _cot_filas_cartera(fx):
             continue
         filas.append({'c': c, 'm': x, 'n_filtro': n_filtro, 'usd_filtro': _cot_suma(x, fx['estados']),
                       'monto_filtro': _cot_suma(x, fx['estados'], 'monto'), 'usd_venta': _cot_suma(x, ['VENTA']),
-                      'monto_venta': _cot_suma(x, ['VENTA'], 'monto'), 'ultima': x['ultima'] if x else None})
+                      'monto_venta': _cot_suma(x, ['VENTA'], 'monto'), 'monto_aprob': _cot_suma(x, ['APROBADA'], 'monto'), 'ultima': x['ultima'] if x else None})
     claves = {'vendido': lambda f: (-f['usd_venta'], -f['usd_filtro'], f['c'].nombre or ''),
               'cotizado': lambda f: (-f['usd_filtro'], f['c'].nombre or ''),
               'reciente': lambda f: (-(f['ultima'].timestamp() if f['ultima'] else 0), f['c'].nombre or ''),
@@ -1594,8 +1751,10 @@ def cot_clientes():
     fx = _cot_filtros_cartera()
     filas, _ = _cot_filas_cartera(fx)
     # totales de lo que se está viendo
-    tot = {'clientes': len(filas), 'usd_filtro': sum(f['usd_filtro'] for f in filas), 'usd_venta': sum(f['usd_venta'] for f in filas),
-           'n_filtro': sum(f['n_filtro'] for f in filas)}
+    tot = {'clientes': len(filas), 'n_filtro': sum(f['n_filtro'] for f in filas),
+           'mon_filtro': {m: sum(f['monto_filtro'].get(m, 0) for f in filas) for m in ('PEN', 'USD')},
+           'mon_aprobado': {m: sum(f['monto_aprob'].get(m, 0) for f in filas) for m in ('PEN', 'USD')},
+           'mon_vendido': {m: sum(f['monto_venta'].get(m, 0) for f in filas) for m in ('PEN', 'USD')}}
     pagina = max(1, request.args.get('pagina', 1, type=int))
     por_pagina = 50
     vista = filas[(pagina - 1) * por_pagina: pagina * por_pagina]
@@ -1640,8 +1799,9 @@ def cot_cliente(cliente_id):
         'cotizado': _cot_suma(met, vivos, 'monto'), 'aprobado': _cot_suma(met, ['APROBADA'], 'monto'), 'vendido': _cot_suma(met, ['VENTA'], 'monto'),
         'n': met['n'] if met else {}, 'ultima': met['ultima'] if met else None,
     }
-    cerradas = resumen['n'].get('VENTA', 0) + resumen['n'].get('PERDIDA', 0)
-    resumen['cierre'] = round(100 * resumen['n'].get('VENTA', 0) / cerradas) if cerradas else None
+    ganadas = resumen['n'].get('APROBADA', 0) + resumen['n'].get('VENTA', 0)
+    cerradas = ganadas + resumen['n'].get('PERDIDA', 0)
+    resumen['cierre'] = round(100 * ganadas / cerradas) if cerradas else None
     rubro = ClientRubroVendedor.query.filter_by(client_id=c.id, vendedor_id=uid).first()
     return render_template('cot_cliente.html', c=c, cotizaciones=cotizaciones, total_cot=len(todas), estado=estado, resumen=resumen,
                            contactos=contactos, bajas=bajas, met_ct=met_ct, ve_todo=ve_todo, vivos=vivos,
@@ -1653,8 +1813,8 @@ TIPOS_ITEM_XLS = {'PRODUCTO': 'Producto', 'FABRICACION': 'Fabricación', 'GLB': 
 EMPRESA_XLS = {'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'MIXTO': 'Mixta (ANC + IB)'}
 
 
-def _cot_usd(c):
-    return round((c.total or 0) / (c.tipo_cambio or 1) if c.moneda == 'PEN' else (c.total or 0), 2)
+def _cot_mon(c):
+    return 'PEN' if c.moneda == 'PEN' else 'USD'
 
 
 def _cot_xls_libro():
@@ -1701,7 +1861,7 @@ def _cot_xls_hoja(wb, titulo, columnas, filas):
 
 
 def _cot_xls_resumen(wb, titulo, lineas, cots, por_vendedor):
-    """Primera hoja: de quién es la data, filtros, totales por estado y (Gerencia general) resumen por vendedor."""
+    """Primera hoja: de quién es la data, filtros, totales por estado y moneda (sin convertir) y (general) por vendedor."""
     from openpyxl.styles import Font, PatternFill, Alignment
     ws = wb.create_sheet('Resumen', 0)
     ws['A1'] = titulo
@@ -1727,32 +1887,37 @@ def _cot_xls_resumen(wb, titulo, lineas, cots, por_vendedor):
             fila += 1
         fila += 1
 
-    por_est = {k: [0, 0.0] for k in ESTADOS_COT}
-    for c in cots:
-        por_est[c.estado][0] += 1
-        por_est[c.estado][1] += _cot_usd(c)
-    tabla(['Estado', 'N° cotizaciones', 'Monto (equiv. USD)'],
-          [[ESTADOS_COT[k]['nombre'], v[0], round(v[1], 2)] for k, v in por_est.items()] +
-          [['TOTAL (sin anuladas)', sum(v[0] for k, v in por_est.items() if k != 'ANULADA'),
-            round(sum(v[1] for k, v in por_est.items() if k != 'ANULADA'), 2)]])
+    def acum(lista):
+        r = {k: {'PEN': [0, 0.0], 'USD': [0, 0.0]} for k in ESTADOS_COT}
+        for c in lista:
+            x = r[ESTADO_AHORA.get(c.estado, c.estado)][_cot_mon(c)]
+            x[0] += 1
+            x[1] += c.total or 0
+        return r
+
+    r = acum(cots)
+    datos = [[ESTADOS_COT[k]['nombre'], v['PEN'][0], round(v['PEN'][1], 2), v['USD'][0], round(v['USD'][1], 2)] for k, v in r.items()]
+    datos.append(['TOTAL (sin anuladas)'] + [f(sum(r[k][m][i] for k in ESTADOS_COT_VIVOS)) for m in ('PEN', 'USD') for i, f in ((0, int), (1, lambda x: round(x, 2)))])
+    tabla(['Estado', 'N° en soles', 'Monto S/', 'N° en dólares', 'Monto US$'], datos)
     if por_vendedor:
-        vend = {}
+        grupos = {}
         for c in cots:
-            nom = c.vendedor.nombre_completo if c.vendedor else '—'
-            v = vend.setdefault(nom, {k: [0, 0.0] for k in ESTADOS_COT})
-            v[c.estado][0] += 1
-            v[c.estado][1] += _cot_usd(c)
+            grupos.setdefault(c.vendedor.nombre_completo if c.vendedor else '—', []).append(c)
         datos = []
-        for nom, v in sorted(vend.items(), key=lambda x: -x[1]['VENTA'][1]):
-            cerradas = v['VENTA'][0] + v['PERDIDA'][0]
-            datos.append([nom, sum(x[0] for k, x in v.items() if k != 'ANULADA'), v['APROBADA'][0], v['VENTA'][0], v['PERDIDA'][0],
-                          v['ANULADA'][0], round(sum(x[1] for k, x in v.items() if k != 'ANULADA'), 2), round(v['VENTA'][1], 2),
-                          f"{round(100 * v['VENTA'][0] / cerradas)}%" if cerradas else '—'])
-        tabla(['Vendedor', 'Cotizaciones (sin anuladas)', 'Aprobadas', 'Ventas', 'Perdidas', 'Anuladas', 'Cotizado (equiv. USD)',
-               'Vendido (equiv. USD)', '% cierre (ventas / ventas+perdidas)'], datos)
-    ws.cell(row=fila, column=1, value='Montos "equiv. USD": soles ÷ tipo de cambio de cada cotización. En cada hoja puedes filtrar y '
-                                      'ordenar con las flechas de la cabecera (cliente, departamento, estado, vendedor...).').font = Font(italic=True, color='64748B')
-    for col, w in zip('ABCDEFGHI', (30, 16, 14, 12, 12, 12, 18, 18, 18)):
+        for nom, lista in sorted(grupos.items()):
+            v = acum(lista)
+            n = lambda k: v[k]['PEN'][0] + v[k]['USD'][0]
+            ganadas = n('APROBADA') + n('VENTA')
+            cerradas = ganadas + n('PERDIDA')
+            datos.append([nom, sum(n(k) for k in ESTADOS_COT_VIVOS), n('APROBADA'), n('VENTA'), n('PERDIDA'), n('ANULADA'),
+                          round(sum(v[k]['PEN'][1] for k in ESTADOS_COT_VIVOS), 2), round(sum(v[k]['USD'][1] for k in ESTADOS_COT_VIVOS), 2),
+                          round(v['VENTA']['PEN'][1], 2), round(v['VENTA']['USD'][1], 2),
+                          f"{round(100 * ganadas / cerradas)}%" if cerradas else '—'])
+        tabla(['Vendedor', 'Cotizaciones (sin anuladas)', 'Aprobadas', 'Ventas', 'Perdidas', 'Anuladas', 'Cotizado S/', 'Cotizado US$',
+               'Vendido S/', 'Vendido US$', '% cierre (aprobadas+ventas / +perdidas)'], datos)
+    ws.cell(row=fila, column=1, value='Los montos están en la moneda en que se cotizó (sin convertir). En cada hoja puedes filtrar y '
+                                      'ordenar con las flechas de la cabecera (cliente, departamento, estado, moneda, vendedor...).').font = Font(italic=True, color='64748B')
+    for col, w in zip('ABCDEFGHIJK', (30, 14, 14, 14, 14, 14, 14, 14, 14, 14, 18)):
         ws.column_dimensions[col].width = w
 
 
@@ -1761,8 +1926,8 @@ def _cot_xls_cotizaciones(wb, cots, con_vendedor):
            ('Rubro', 16, 'txt'), ('Departamento', 14, 'txt'), ('Provincia', 14, 'txt'), ('Distrito', 16, 'txt'), ('Atención', 22, 'txt')]
     col += [('Vendedor', 22, 'txt')] if con_vendedor else []
     col += [('Empresa', 13, 'txt'), ('Moneda', 8, 'txt'), ('Valor venta', 13, 'num'), ('IGV', 11, 'num'), ('Total', 13, 'num'),
-            ('Total equiv. USD', 14, 'num'), ('Condición de pago', 16, 'txt'), ('OC cliente', 14, 'txt'), ('Fecha aprobada', 12, 'fecha'),
-            ('Fecha venta', 12, 'fecha'), ('Válida hasta', 12, 'fecha'), ('Motivo (perdida / anulada)', 28, 'txt'), ('Estaba en', 11, 'txt')]
+            ('Total S/', 13, 'num'), ('Total US$', 13, 'num'), ('Condición de pago', 16, 'txt'), ('OC cliente', 14, 'txt'), ('Fecha aprobada', 12, 'fecha'),
+            ('Fecha venta', 12, 'fecha'), ('Comprobantes', 40, 'largo'), ('Válida hasta', 12, 'fecha'), ('Motivo (perdida / anulada)', 28, 'txt'), ('Estaba en', 11, 'txt')]
     filas = []
     for c in cots:
         cl = c.cliente
@@ -1770,9 +1935,11 @@ def _cot_xls_cotizaciones(wb, cots, con_vendedor):
              cl.provincia or '', cl.distrito or '', c.atencion or '']
         f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
         f += [EMPRESA_XLS.get(c.origen_inventario, c.origen_inventario or ''), c.moneda, round(c.subtotal or 0, 2), round(c.igv or 0, 2),
-              round(c.total or 0, 2), _cot_usd(c), c.condicion_pago or '', c.orden_compra or '', c.fecha_aprobada, c.fecha_venta, c.fecha_vence,
+              round(c.total or 0, 2), round(c.total or 0, 2) if _cot_mon(c) == 'PEN' else None,
+              round(c.total or 0, 2) if _cot_mon(c) == 'USD' else None, c.condicion_pago or '', c.orden_compra or '', c.fecha_aprobada, c.fecha_venta,
+              ' | '.join(f"{TIPOS_DOC[d.tipo]['corto']} {d.numero or '(sin N°)'}" for d in c.docs if d.vigente and d.tipo in TIPOS_DOC), c.fecha_vence,
               (c.motivo_categoria or '') if c.estado in ('PERDIDA', 'ANULADA') else '',
-              ESTADOS_COT[c.estado_previo]['nombre'] if c.estado in ('PERDIDA', 'ANULADA') and c.estado_previo in ESTADOS_COT else '']
+              ESTADOS_HIST[c.estado_previo]['nombre'] if c.estado in ('PERDIDA', 'ANULADA') and c.estado_previo in ESTADOS_HIST else '']
         filas.append(f)
     _cot_xls_hoja(wb, 'Cotizaciones', col, filas)
 
@@ -1781,7 +1948,7 @@ def _cot_xls_items(wb, cots, con_vendedor):
     col = [('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('Cliente', 30, 'txt'), ('Departamento', 14, 'txt')]
     col += [('Vendedor', 20, 'txt')] if con_vendedor else []
     col += [('Tipo', 13, 'txt'), ('Empresa', 12, 'txt'), ('Código', 16, 'txt'), ('Descripción', 50, 'largo'), ('U.M.', 7, 'txt'),
-            ('Cantidad', 10, 'ent'), ('Moneda', 8, 'txt'), ('P. unit', 11, 'num'), ('Subtotal', 12, 'num'), ('Subtotal equiv. USD', 13, 'num')]
+            ('Cantidad', 10, 'ent'), ('Moneda', 8, 'txt'), ('P. unit', 11, 'num'), ('Subtotal', 12, 'num')]
     filas = []
     for c in cots:
         for i in c.items:
@@ -1790,8 +1957,7 @@ def _cot_xls_items(wb, cots, con_vendedor):
             f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
             sub = round(i.subtotal or 0, 2)
             f += [TIPOS_ITEM_XLS.get(i.item_type, i.item_type), EMPRESA_XLS.get(i.origen_inventario, '') if i.item_type == 'PRODUCTO' else '',
-                  i.sku or '', (desc or '')[:2000], i.um or '', i.cantidad or 0, c.moneda, round(i.precio_aplicado or 0, 4), sub,
-                  round(sub / (c.tipo_cambio or 1), 2) if c.moneda == 'PEN' else sub]
+                  i.sku or '', (desc or '')[:2000], i.um or '', i.cantidad or 0, c.moneda, round(i.precio_aplicado or 0, 4), sub]
             filas.append(f)
     _cot_xls_hoja(wb, 'Items', col, filas)
 
@@ -1835,7 +2001,7 @@ def cot_lista_excel():
     elif F['desde'] or F['hasta']:
         filtros.append(f"Fechas {F['desde'] or '…'} a {F['hasta'] or '…'}")
     if vista != 'todas':
-        filtros.append('En curso' if vista == 'curso' else ESTADOS_COT[vista]['nombre'])
+        filtros.append(ESTADOS_COT[vista]['nombre'])
     if F['cliente_f'].isdigit():
         cl = Client.query.get(int(F['cliente_f']))
         filtros.append(f"Cliente {cl.nombre if cl else ''}")
@@ -1893,17 +2059,19 @@ def cot_clientes_excel():
            ('Distrito', 16, 'txt'), ('Dirección', 36, 'txt')]
     col += [('Vendedores', 26, 'txt')] if general else []
     col += [('Contactos', 10, 'ent'), ('Cotizaciones', 12, 'ent'), ('Aprobadas', 10, 'ent'), ('Ventas', 9, 'ent'), ('Perdidas', 9, 'ent'),
-            ('Cotizado (equiv. USD)', 15, 'num'), ('Vendido (equiv. USD)', 15, 'num'), ('Vendido S/', 13, 'num'), ('Vendido US$', 13, 'num'),
+            ('Cotizado S/', 13, 'num'), ('Cotizado US$', 13, 'num'), ('Vendido S/', 13, 'num'), ('Vendido US$', 13, 'num'),
             ('% cierre', 9, 'txt'), ('Última cotización', 13, 'fecha')]
     datos = []
     for f in filas:
         c, n = f['c'], (f['m']['n'] if f['m'] else {})
-        cerradas = n.get('VENTA', 0) + n.get('PERDIDA', 0)
+        ganadas = n.get('APROBADA', 0) + n.get('VENTA', 0)
+        cerradas = ganadas + n.get('PERDIDA', 0)
+        coti = _cot_suma(f['m'], vivos, 'monto')
         d = [c.documento, c.nombre, c.rubro or '', c.departamento or '', c.provincia or '', c.distrito or '', c.direccion or '']
         d += [', '.join(sorted(vendedores_de.get(c.id, [])))] if general else []
         d += [sum(1 for x in contactos if x.client_id == c.id), sum(n.get(k, 0) for k in vivos), n.get('APROBADA', 0), n.get('VENTA', 0),
-              n.get('PERDIDA', 0), round(_cot_suma(f['m'], vivos), 2), round(f['usd_venta'], 2), round(f['monto_venta'].get('PEN', 0), 2),
-              round(f['monto_venta'].get('USD', 0), 2), f"{round(100 * n.get('VENTA', 0) / cerradas)}%" if cerradas else '—', f['ultima']]
+              n.get('PERDIDA', 0), round(coti.get('PEN', 0), 2), round(coti.get('USD', 0), 2), round(f['monto_venta'].get('PEN', 0), 2),
+              round(f['monto_venta'].get('USD', 0), 2), f"{round(100 * ganadas / cerradas)}%" if cerradas else '—', f['ultima']]
         datos.append(d)
     _cot_xls_hoja(wb, 'Clientes', col, datos)
 
@@ -1911,7 +2079,7 @@ def cot_clientes_excel():
     col = [('RUC / DNI', 13, 'txt'), ('Cliente', 34, 'txt'), ('Departamento', 14, 'txt'), ('Contacto', 26, 'txt'), ('Área', 18, 'txt'),
            ('Teléfono', 13, 'txt'), ('Correo', 28, 'txt'), ('Estado', 11, 'txt')]
     col += [('Vendedor', 22, 'txt')] if general else []
-    col += [('Cotizaciones', 12, 'ent'), ('Ventas', 9, 'ent'), ('Vendido (equiv. USD)', 15, 'num'), ('Última cotización', 13, 'fecha')]
+    col += [('Cotizaciones', 12, 'ent'), ('Ventas', 9, 'ent'), ('Vendido S/', 13, 'num'), ('Vendido US$', 13, 'num'), ('Última cotización', 13, 'fecha')]
     datos = []
     for x in contactos:
         m = met_ct.get(x.id) or {'n': {}, 'ultima': None}
@@ -1919,7 +2087,8 @@ def cot_clientes_excel():
         d = [c.documento if c else '', c.nombre if c else '', (c.departamento or '') if c else '', x.nombre, x.area or '', x.telefono or '',
              x.correo or '', 'Desactivado' if x.id in bajas else 'Activo']
         d += [x.creado_por.nombre_completo if x.creado_por else ''] if general else []
-        d += [sum(m['n'].get(k, 0) for k in vivos), m['n'].get('VENTA', 0), round(_cot_suma(met_ct.get(x.id), ['VENTA']), 2), m['ultima']]
+        ap = _cot_suma(met_ct.get(x.id), ['VENTA'], 'monto')
+        d += [sum(m['n'].get(k, 0) for k in vivos), m['n'].get('VENTA', 0), round(ap.get('PEN', 0), 2), round(ap.get('USD', 0), 2), m['ultima']]
         datos.append(d)
     _cot_xls_hoja(wb, 'Contactos', col, datos)
     _cot_xls_cotizaciones(wb, cots, general)
@@ -1960,7 +2129,8 @@ def cot_estados():
     matriz = {}
     for t, d, n in base.with_entities(CotizacionEvento.tipo_mov, CotizacionEvento.estado_desde, func.count(CotizacionEvento.id)) \
                        .group_by(CotizacionEvento.tipo_mov, CotizacionEvento.estado_desde).all():
-        matriz.setdefault(t, {})[d] = n
+        d = ESTADO_AHORA.get(d, d)      # historial antiguo (Borrador / Enviada / Venta) se suma a su estado actual
+        matriz.setdefault(t, {})[d] = matriz.get(t, {}).get(d, 0) + n
     motivos = base.filter(CotizacionEvento.motivo_categoria.isnot(None)) \
         .with_entities(CotizacionEvento.tipo_mov, CotizacionEvento.motivo_categoria, func.count(CotizacionEvento.id)) \
         .group_by(CotizacionEvento.tipo_mov, CotizacionEvento.motivo_categoria).order_by(func.count(CotizacionEvento.id).desc()).limit(12).all()
@@ -1968,7 +2138,7 @@ def cot_estados():
     if tipo in TIPOS_MOV:
         q = q.filter(CotizacionEvento.tipo_mov == tipo)
     if desde_est in ESTADOS_COT:
-        q = q.filter(CotizacionEvento.estado_desde == desde_est)
+        q = q.filter(CotizacionEvento.estado_desde.in_([desde_est] + [k for k, v in ESTADO_AHORA.items() if v == desde_est]))
     pagina = max(1, a.get('pagina', 1, type=int))
     total = q.count()
     eventos = q.order_by(CotizacionEvento.fecha.desc(), CotizacionEvento.id.desc()).offset((pagina - 1) * 100).limit(100).all()

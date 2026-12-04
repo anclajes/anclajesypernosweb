@@ -2,7 +2,7 @@
 {% block title %}Cotizaciones{% endblock %}
 {% block subtitle %}{{ c.numero_visual }}{% endblock %}
 {% block content %}
-{#- v41.3 · modulos/cotizaciones/base.py (cot_detalle): cotización, OC del cliente e historial (versiones anteriores, estados, notas). -#}
+{#- v41.3 · modulos/cotizaciones/base.py (cot_detalle): cotización, comprobantes (OC / factura / voucher) e historial (versiones anteriores, estados, notas). -#}
 {% from '_cot_stepper.html' import stepper, estilos with context %}
 {{ estilos() }}
 {% include '_cot_nav.html' %}
@@ -17,6 +17,14 @@
     .cot-ev::before { content: ''; position: absolute; left: -7px; top: 8px; width: 11px; height: 11px; border-radius: 50%; background: #cbd5e1; }
     .cot-ev.ESTADO::before { background: #0B3D91; } .cot-ev.EDITADA::before { background: #f59e0b; } .cot-ev.OC::before { background: #4338ca; }
     .cot-ev.NOTA::before { background: #16a34a; } .cot-ev.CREADA::before { background: #0ea5e9; }
+    .cdoc { display: flex; gap: 9px; align-items: center; border: 1px solid #eef2f7; border-radius: 10px; padding: 6px; margin-bottom: 6px; }
+    .cdoc-mini { width: 54px; height: 54px; flex: 0 0 54px; border-radius: 8px; overflow: hidden; background: #f1f5f9; display: flex;
+        align-items: center; justify-content: center; font-size: 1.6rem; color: #dc2626; }
+    .cdoc-mini img { width: 100%; height: 100%; object-fit: cover; }
+    .cdoc-tipo { font-size: .66rem; font-weight: 800; border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+    .cdoc-pista { font-size: .72rem; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 5px 8px; margin-top: 6px; text-align: center; }
+    #cotDocsCard.sobre { outline: 3px dashed #15803d; outline-offset: 2px; background: #f0fdf4; }
+    .min-w-0 { min-width: 0; }
 </style>
 
 <div class="card border-0 shadow-sm mb-3" style="border-left: 6px solid #0B3D91 !important;">
@@ -31,7 +39,7 @@
             </div>
             {% if c.estado in ['PERDIDA', 'ANULADA'] and c.motivo_categoria %}
             <div class="small mt-1" style="color: {{ e.color }}"><i class="bi bi-chat-left-text"></i> Motivo: <b>{{ c.motivo_categoria }}</b>{% if c.motivo_detalle %} — {{ c.motivo_detalle }}{% endif %}</div>
-            {% elif c.estado in ['BORRADOR', 'ENVIADA'] and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
+            {% elif c.estado == 'COTIZADA' and c.fecha_vence %}{% set dv = (c.fecha_vence - hoy).days %}
             <div class="small mt-1 {{ 'text-danger fw-bold' if dv < 0 else ('text-warning fw-bold' if dv <= 2 else 'text-muted') }}">
                 <i class="bi bi-hourglass-split"></i> {% if dv < 0 %}Vencida hace {{ -dv }} día(s){% elif dv == 0 %}Vence hoy{% else %}Vence el {{ c.fecha_vence.strftime('%d/%m/%Y') }} ({{ dv }} día(s)){% endif %}
             </div>
@@ -55,7 +63,7 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
             {% for a in acs if a.principal %}
             <button class="btn btn-sm fw-bold text-white" style="background: {{ a.color }}; border-color: {{ a.color }};"
-                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }})">
+                    onclick="cotAccion({{ c.id }}, '{{ c.numero_visual }}', '{{ a.accion }}', '{{ a.hacia }}', '{{ c.estado }}', {{ (c.orden_compra or '') | tojson | forceescape }}, {{ cot_ya(c) | tojson | forceescape }})">
                 <i class="bi {{ a.icono }}"></i> {{ a.etiqueta }}</button>
             {% endfor %}
             {% for a in acs if a.accion == 'RETROCESO' %}
@@ -143,21 +151,66 @@
     </div>
 
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <div class="cot-dato mb-0"><i class="bi bi-paperclip"></i> OC del cliente</div>
-                {% if es_mia and c.estado != 'ANULADA' %}<button class="btn btn-sm btn-outline-primary py-0" onclick="cotSubirOC({{ c.id }}, '{{ c.numero_visual }}', {{ (c.orden_compra or '') | tojson | forceescape }})"><i class="bi bi-upload"></i> {{ 'Cambiar' if c.oc_vigente else 'Adjuntar' }}</button>{% endif %}
+        {#- v41.6 · Comprobantes: OC, factura, voucher. Se pegan (Ctrl+V), se arrastran o se eligen; nunca se borran. -#}
+        {% set puede_adj = es_mia and c.estado != 'ANULADA' %}
+        <div class="card border-0 shadow-sm mb-3" id="cotDocsCard"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-1">
+                <div class="cot-dato mb-0"><i class="bi bi-paperclip"></i> Comprobantes</div>
+                <div class="d-flex gap-1">
+                    {% if c.docs_vigentes %}<a href="{{ url_for('cot_docs_zip', cot_id=c.id) }}" class="btn btn-sm btn-light border py-0" title="Descargar todos (.zip)"><i class="bi bi-file-earmark-zip"></i> Todos</a>{% endif %}
+                    {% if puede_adj %}<button class="btn btn-sm btn-outline-primary py-0 fw-bold" onclick="cotAdjuntar({{ c.id }}, '{{ c.numero_visual }}')"><i class="bi bi-plus-lg"></i> Adjuntar</button>{% endif %}
+                </div>
             </div>
-            <div class="cot-val fw-bold">{{ c.orden_compra or 'Sin número' }}</div>
-            {% for d in c.docs if d.tipo == 'OC' %}
-            <div class="small mt-1 {{ '' if d.vigente else 'text-muted' }}">
-                <a href="{{ url_for('cot_doc_ver', doc_id=d.id) }}" target="_blank" class="{{ '' if d.vigente else 'text-muted' }}">{% if not d.vigente %}<s>{% endif %}{{ d.nombre }}{% if not d.vigente %}</s>{% endif %}</a>
-                · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}{% if not d.vigente %} (reemplazada){% endif %}
+            {% if c.orden_compra %}<div class="small mb-2"><span class="text-muted">N° de OC del cliente:</span> <b>{{ c.orden_compra }}</b></div>{% endif %}
+            {% for d in c.docs if d.vigente %}{% set t = TIPOS_DOC.get(d.tipo, TIPOS_DOC.OC) %}{% set url = url_for('cot_doc_ver', doc_id=d.id) %}
+            <div class="cdoc">
+                <a href="{{ url }}" target="_blank" rel="noopener" class="cdoc-mini" title="Ver en otra pestaña">
+                    {% if (d.content_type or '').startswith('image/') %}<img src="{{ url }}" alt="" loading="lazy">{% else %}<i class="bi bi-file-earmark-pdf-fill"></i>{% endif %}</a>
+                <div class="flex-grow-1 min-w-0">
+                    <div><span class="cdoc-tipo" style="background: color-mix(in srgb, {{ t.color }} 12%, white); color: {{ t.color }}"><i class="bi {{ t.icono }}"></i> {{ t.corto }}</span>
+                        <b class="ms-1">{{ d.numero or '' }}</b>{% if not d.numero %}<span class="text-warning small fw-bold" title="Recomendado: pon el número para el seguimiento"> sin N°</span>{% endif %}</div>
+                    <div class="small text-muted text-truncate" title="{{ d.nombre }}">{{ d.nombre }}</div>
+                    <div class="small text-muted">{{ d.fecha.strftime('%d/%m/%Y %H:%M') if d.fecha }}{% if d.subido_por %} · {{ d.subido_por }}{% endif %}</div>
+                </div>
+                <div class="d-flex flex-column gap-1">
+                    <a href="{{ url }}" target="_blank" rel="noopener" class="btn btn-sm btn-light border py-0" title="Ver en otra pestaña"><i class="bi bi-box-arrow-up-right"></i></a>
+                    <a href="{{ url_for('cot_doc_ver', doc_id=d.id, download=1) }}" class="btn btn-sm btn-light border py-0" title="Descargar"><i class="bi bi-download"></i></a>
+                    {% if puede_adj %}<button class="btn btn-sm btn-light border py-0 text-danger" title="Quitar (no se borra)" onclick="cotQuitarDoc({{ d.id }}, {{ d.nombre | tojson | forceescape }})"><i class="bi bi-x-lg"></i></button>{% endif %}
+                </div>
             </div>
-            {% else %}<div class="small text-muted">Sin archivo. Se adjunta al pasarla a <b>Aprobada</b> o con el botón.</div>{% endfor %}
+            {% else %}
+            <div class="small text-muted">Sin comprobantes. Para pasar a <b>Venta</b> se necesita al menos uno: OC, factura o voucher de pago.</div>
+            {% endfor %}
+            {% if puede_adj %}<div class="cdoc-pista"><i class="bi bi-clipboard-plus"></i> Pega aquí una captura (<kbd>Ctrl</kbd>+<kbd>V</kbd>) o arrastra archivos a esta página.</div>{% endif %}
+            {% set quitados = c.docs | rejectattr('vigente') | list %}
+            {% if quitados %}<details class="small mt-2"><summary class="text-muted">Quitados ({{ quitados | length }})</summary>
+                {% for d in quitados %}<div class="text-muted"><s>{{ TIPOS_DOC.get(d.tipo, {}).get('corto', d.tipo) }} {{ d.numero or '' }} · {{ d.nombre }}</s>
+                    <a href="{{ url_for('cot_doc_ver', doc_id=d.id) }}" target="_blank" rel="noopener" class="text-muted">ver</a></div>{% endfor %}</details>{% endif %}
             {% if c.fecha_aprobada %}<div class="small text-muted mt-2">Aprobada el {{ c.fecha_aprobada.strftime('%d/%m/%Y') }}</div>{% endif %}
             {% if c.fecha_venta %}<div class="small text-success fw-bold">Venta el {{ c.fecha_venta.strftime('%d/%m/%Y') }}</div>{% endif %}
         </div></div>
+        {% if puede_adj %}
+        <script>
+        // Pegar (Ctrl+V) una captura o soltar archivos en cualquier parte del detalle → abre "Adjuntar comprobante" con ellos
+        (function () {
+            const abrir = (fs) => { if (fs.length && !(window.Swal && Swal.isVisible())) cotAdjuntar({{ c.id }}, '{{ c.numero_visual }}', fs); };
+            document.addEventListener('paste', (e) => {
+                if (window.Swal && Swal.isVisible()) return;
+                const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+                const fs = [...((e.clipboardData || {}).items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+                if (fs.length) { e.preventDefault(); abrir(fs); }
+            });
+            const card = document.getElementById('cotDocsCard');
+            document.addEventListener('dragover', (e) => { if (window.Swal && Swal.isVisible()) return; if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); card.classList.add('sobre'); } });
+            document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) card.classList.remove('sobre'); });
+            document.addEventListener('drop', (e) => {
+                if (window.Swal && Swal.isVisible()) return;
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault(); card.classList.remove('sobre'); abrir([...e.dataTransfer.files]);
+            });
+        })();
+        </script>
+        {% endif %}
 
         <div class="card border-0 shadow-sm"><div class="card-body">
             <div class="cot-dato mb-2"><i class="bi bi-clock-history"></i> Historial</div>
