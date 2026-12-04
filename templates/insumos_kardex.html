@@ -34,6 +34,12 @@
     tr.mov-anulado td.kx-motivo { opacity: .75; }
     .kx-sp { display: inline-block; font-size: .6rem; font-weight: 800; border-radius: 5px; padding: 1px 6px; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .kx-oc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+    /* v39.3: quién pidió / aprobó cada salida y si vino de la tableta */
+    .kx-quien { margin-top: 4px; font-size: .74rem; line-height: 1.35; border-left: 3px solid #e2e8f0; padding-left: 7px; }
+    .kx-quien.tab { border-left-color: #7c3aed; }
+    .kx-orig { display: inline-block; font-size: .64rem; font-weight: 800; border-radius: 6px; padding: 0 6px; background: #f1f5f9; color: #334155; margin-bottom: 1px; }
+    .kx-quien.tab .kx-orig { background: #ede9fe; color: #6d28d9; }
+    .kx-pdf a { font-weight: 700; text-decoration: none; margin-right: 8px; white-space: nowrap; }
     .kx-oc .oc-chip { font-size: .62rem; font-weight: 800; color: #1e3a8a; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 5px; padding: 1px 6px; text-decoration: none; }
     .oc-pend { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px; }
     .oc-pend .fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px dashed #fde68a; font-size: .8rem; }
@@ -172,6 +178,18 @@
                         {% if oc_m or docs_ing.get(ing.id) %}<div class="kx-oc">
                             {% if oc_m %}<a class="oc-chip" href="{{ url_for('oc_pdf', orden_id=oc_m.id, ver=1) }}" target="_blank" title="Ver el PDF de la orden de compra"><i class="bi bi-cart-check"></i> {{ oc_codigo(oc_m) }}</a>{% endif %}
                             {{ menu_docs_compra(ing, docs_ing.get(ing.id, []), oc_m, docs_oc.get(oc_m.id, []) if oc_m else [], texto='Documentos') }}
+                        </div>{% endif %}{% endif %}
+                        {#- v39.3: de dónde salió (tableta o almacén), quién pidió, quién aprobó/entregó, y su PDF -#}
+                        {% if m.salida_id and m.concepto == 'CONSUMO' %}{% set s_m = salidas_k.get(m.salida_id) %}{% set p_m = pedidos_k.get(m.salida_id) %}
+                        {% if s_m %}<div class="kx-quien {{ 'tab' if p_m }}">
+                            {% if p_m %}<span class="kx-orig" title="Lo pidió el trabajador en la tableta de almacén{{ ' el ' ~ p_m.fecha.strftime('%d/%m %H:%M') if p_m.fecha }}"><i class="bi bi-tablet"></i> TABLETA · pedido N° {{ p_m.id }}</span>
+                            {% elif s_m.motivo_detalle and s_m.motivo_detalle.startswith('Regulariza') %}<span class="kx-orig"><i class="bi bi-hourglass-split"></i> REGULARIZA UNA SALIDA PENDIENTE</span>
+                            {% else %}<span class="kx-orig"><i class="bi bi-pc-display"></i> REGISTRADA EN ALMACÉN</span>{% endif %}
+                            <div><span class="text-muted">Pidió:</span> <b>{{ p_m.trabajador.nombre if p_m and p_m.trabajador else (s_m.solicitado_por.nombre if s_m.solicitado_por else '-') }}</b>
+                                {% if s_m.recibido_por and (not s_m.solicitado_por or s_m.recibido_por_id != s_m.solicitado_por_id) %} · <span class="text-muted">Recibió:</span> {{ s_m.recibido_por.nombre }}{% endif %}</div>
+                            <div><span class="text-muted">{{ 'Aprobó y entregó' if p_m else 'Entregó' }}:</span> <b>{{ p_m.atendido_por if p_m and p_m.atendido_por else (s_m.usuario.nombre_completo if s_m.usuario else '-') }}</b>
+                                {% if s_m.autorizado_por %} · <span class="text-muted">Autorizó (jefe):</span> {{ s_m.autorizado_por.nombre }}{% endif %}</div>
+                            <div class="kx-pdf"><a href="{{ url_for('insumos_salida_pdf', salida_id=s_m.id, ver=1) }}" target="_blank" title="Ver el PDF de la salida"><i class="bi bi-eye"></i> Ver PDF</a><a href="{{ url_for('insumos_salida_pdf', salida_id=s_m.id) }}" title="Descargar el PDF de la salida"><i class="bi bi-download"></i> Descargar</a>{% if s_m.firma_s3_key %}<span class="text-success fw-bold">✍️ firmado</span>{% endif %}</div>
                         </div>{% endif %}{% endif %}
                         {% if m.observacion %}<div class="kx-obs"><i class="bi bi-chat-left-text"></i> {% if m.concepto == 'AJUSTE_COSTO' %}Motivo: {% endif %}{{ m.observacion }}</div>{% endif %}
                     </td>

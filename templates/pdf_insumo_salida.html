@@ -39,7 +39,8 @@
     </tr>
 </table>
 <table class="sin-borde" style="margin-top: 4px;">
-    <tr><td style="width: 77%;">{% if sal.estado == 'ANULADA' %}<b style="color: #b00;">ANULADA el {{ sal.fecha_anulacion.strftime('%d/%m/%Y') if sal.fecha_anulacion else '' }}: {{ sal.motivo_anulacion }}</b>{% else %}&nbsp;{% endif %}</td>
+    {% set ped = insumos_pedido_de_salida(sal) %}
+    <tr><td style="width: 77%;">{% if sal.estado == 'ANULADA' %}<b style="color: #b00;">ANULADA el {{ sal.fecha_anulacion.strftime('%d/%m/%Y') if sal.fecha_anulacion else '' }}: {{ sal.motivo_anulacion }}</b>{% elif ped %}<span class="etq">PEDIDO DESDE LA TABLETA N° {{ ped.id }}:</span> lo pidió {{ ped.trabajador.nombre if ped.trabajador else '' }}{{ ' el ' ~ ped.fecha.strftime('%d/%m/%Y %H:%M') if ped.fecha }} · aprobó {{ ped.atendido_por or '' }}{{ ' el ' ~ ped.fecha_atencion.strftime('%d/%m/%Y %H:%M') if ped.fecha_atencion }}{% else %}&nbsp;{% endif %}</td>
         <td style="width: 23%; border: 0.8px solid #000;" class="consumo">CONSUMO N° {{ '%06d'|format(sal.numero) }}</td></tr>
 </table>
 <table style="margin-top: 6px;">

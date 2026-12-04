@@ -193,6 +193,10 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
   (ya salió parte del lote): primero se anula la salida.
 - v39.1: `registrar_log` (app.py) corta el texto a 255 letras (antes un texto largo hacía fallar el guardado entero: pasó al
   ingresar una OC que descontaba 4 pendientes). En el ingreso, "Almacén donde se guarda" es obligatorio si el catálogo tiene almacenes.
+- v39.3: Kardex de insumos, en cada CONSUMO: de dónde salió (TABLETA · pedido N° / registrada en almacén / regulariza un pendiente),
+  quién pidió, quién aprobó y entregó (`pedidos_k` = `_pedidos_de_salidas`, que lee InsumoPedido.salida_ids), y "Ver PDF"
+  (`insumos_salida_pdf?ver=1`, en el navegador) / "Descargar". El detalle y el PDF de la salida también dicen el pedido de la tableta
+  (template global `insumos_pedido_de_salida`).
 
 ## Tableta de almacén (v37, modulos/insumos/tableta.py)
 

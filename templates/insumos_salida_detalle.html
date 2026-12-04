@@ -19,9 +19,14 @@
             <h4 class="mb-0 fw-bold">CONSUMO N° {{ '%06d'|format(sal.numero) }}
                 {% if sal.estado == 'ANULADA' %}<span class="badge bg-secondary align-middle">ANULADA</span>{% endif %}</h4>
             <div class="small text-muted">{{ sal.fecha.strftime('%d/%m/%Y') }} · registrado por {{ sal.usuario.nombre_completo if sal.usuario else '-' }} el {{ sal.fecha_registro.strftime('%d/%m/%Y %H:%M') if sal.fecha_registro else '' }}</div>
+            {#- v39.3: si vino de la tableta, quién lo pidió y quién lo aprobó -#}
+            {% set ped = insumos_pedido_de_salida(sal) %}
+            {% if ped %}<div class="small mt-1"><span class="badge" style="background:#ede9fe; color:#6d28d9;"><i class="bi bi-tablet"></i> TABLETA · pedido N° {{ ped.id }}</span>
+                pidió <b>{{ ped.trabajador.nombre if ped.trabajador else '-' }}</b>{{ ' el ' ~ ped.fecha.strftime('%d/%m/%Y %H:%M') if ped.fecha }} · aprobó <b>{{ ped.atendido_por or '-' }}</b>{{ ' el ' ~ ped.fecha_atencion.strftime('%d/%m/%Y %H:%M') if ped.fecha_atencion }}</div>{% endif %}
         </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('insumos_salida_pdf', salida_id=sal.id, ver=1) }}" target="_blank" class="btn btn-outline-danger fw-bold"><i class="bi bi-eye"></i> Ver PDF</a>
         <a href="{{ url_for('insumos_salida_pdf', salida_id=sal.id) }}" class="btn btn-danger fw-bold"><i class="bi bi-file-earmark-pdf"></i> Descargar PDF</a>
         {% if session.get('role') in ['admin', 'logistica', 'almacen'] and sal.estado == 'REGISTRADA' %}
         <button class="btn btn-outline-secondary" onclick="anular()"><i class="bi bi-x-octagon"></i> Anular</button>

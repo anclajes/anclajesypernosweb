@@ -1086,8 +1086,35 @@ def insumos_salida_pdf(salida_id):
     filas = list(sal.detalles) + [None] * max(0, 10 - len(sal.detalles))
     html_renderizado = render_template('pdf_insumo_salida.html', sal=sal, emp=emp, logo=_logo_pdf_insumos(sal.empresa),
                                        firma=firma, formato=cfg, filas=filas)
-    return _generar_respuesta_pdf(html_renderizado, f"salida_{emp['corto'].replace(' ', '')}_{sal.numero:06d}.pdf",
-                                  "el PDF de la salida de materiales")
+    nombre = f"salida_{emp['corto'].replace(' ', '')}_{sal.numero:06d}.pdf"
+    resp = _generar_respuesta_pdf(html_renderizado, nombre, "el PDF de la salida de materiales")
+    if request.args.get('ver') and not isinstance(resp, tuple):
+        resp.headers['Content-Disposition'] = f'inline; filename="{nombre}"'      # v39.3: ?ver=1 lo abre en el navegador (vista previa)
+    return resp
+
+
+def _pedidos_de_salidas(ids):
+    """v39.3 · {salida_id: InsumoPedido} de las salidas que salieron de un pedido de la TABLETA (pedido.salida_ids = "12,13")."""
+    ids = {int(i) for i in ids if i}
+    r = {}
+    if not ids:
+        return r
+    try:
+        for p in InsumoPedido.query.filter(InsumoPedido.salida_ids.isnot(None), InsumoPedido.estado == 'ENTREGADO').all():
+            for x in (p.salida_ids or '').split(','):
+                if x.strip().isdigit() and int(x) in ids:
+                    r[int(x)] = p
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('No se pudieron leer los pedidos de la tableta de estas salidas')
+    return r
+
+
+def _pedido_de_salida(sal):
+    return _pedidos_de_salidas([sal.id]).get(sal.id) if sal is not None else None
+
+
+app.add_template_global(_pedido_de_salida, 'insumos_pedido_de_salida')
 
 
 # ---------------------------- KARDEX VALORIZADO ----------------------------
@@ -1142,6 +1169,10 @@ def insumos_kardex():
     stock = _stock_de(insumo_id, empresa, crear=False) if insumo_id else None
     ids_ing = {m.ingreso_id for m in movs if m.ingreso_id}
     ingresos = {i.id: i for i in InsumoIngreso.query.filter(InsumoIngreso.id.in_(list(ids_ing) or [0])).all()}
+    # v39.3: de cada salida, quién la pidió, quién la aprobó/entregó y si vino de la TABLETA
+    ids_sal = {m.salida_id for m in movs if m.salida_id}
+    salidas_k = {s.id: s for s in InsumoSalida.query.filter(InsumoSalida.id.in_(list(ids_sal) or [0])).all()}
+    pedidos_k = _pedidos_de_salidas(ids_sal)
     # la OC de cada compra y los documentos (de la orden y del ingreso): ver y descargar desde el Kardex
     ocs, docs_oc = _ocs_de_ingresos(list(ingresos.values()))
     docs_ing = {}
@@ -1160,7 +1191,7 @@ def insumos_kardex():
         db.session.rollback()
         app.logger.exception("No se pudieron leer las OC pendientes para el Kardex de insumos")
         oc_pend, docs_pend = [], {}
-    return render_template('insumos_kardex.html', ingresos=ingresos, ocs=ocs, docs_oc=docs_oc, docs_ing=docs_ing,
+    return render_template('insumos_kardex.html', ingresos=ingresos, ocs=ocs, salidas_k=salidas_k, pedidos_k=pedidos_k, docs_oc=docs_oc, docs_ing=docs_ing,
                            oc_pend=oc_pend, docs_pend=docs_pend, puede_editar=session.get('role') in ROLES_INSUMOS_EDITAN, empresa=empresa,
                            anulado=anulado, n_anulados=len(anulado), ocultar=ocultar, total_movs=total_movs, sc_ent=sc_ent, sc_sal=sc_sal,
                            lotes_ficha=lotes_ficha, empresas=EMPRESAS_INSUMOS, movs=movs, insumo=insumo, stock=stock,
