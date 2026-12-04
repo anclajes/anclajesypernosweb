@@ -82,7 +82,7 @@
             </div>
             {% if not cotizaciones %}<div class="text-muted small py-3 text-center">No hay cotizaciones aquí.</div>{% else %}
             <div class="table-responsive"><table class="table table-sm table-hover mb-0 cf-t">
-                <thead class="table-light"><tr><th>N° / Fecha</th><th>Atención</th>{% if ve_todo %}<th>Vendedor</th>{% endif %}<th class="text-end">Total</th><th>Estado</th></tr></thead>
+                <thead class="table-light"><tr><th>N° / Fecha</th><th>Atención</th>{% if ve_todo %}<th>Vendedor</th>{% endif %}<th class="text-end">Total</th><th>Estado</th><th class="text-end">PDF</th></tr></thead>
                 <tbody>
                 {% for q in cotizaciones %}{% set e = ESTADOS_COT[q.estado] %}
                 <tr>
@@ -92,6 +92,7 @@
                     <td class="text-end fw-bold text-nowrap">{{ 'S/' if q.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(q.total or 0) }}</td>
                     <td><span class="cot-badge" style="background: {{ e.fondo }}; color: {{ e.color }}"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</span>
                         {% if q.motivo_categoria and q.estado in ['PERDIDA', 'ANULADA'] %}<div class="small text-muted">{{ q.motivo_categoria }}</div>{% endif %}</td>
+                    <td class="text-end text-nowrap"><a href="{{ url_for('cot_pdf', cot_id=q.id, ver=1) }}" target="_blank" rel="noopener" class="btn btn-sm btn-light border text-danger py-0" title="Ver PDF en otra pestaña"><i class="bi bi-file-earmark-pdf-fill"></i> Ver</a></td>
                 </tr>
                 {% endfor %}
                 </tbody>

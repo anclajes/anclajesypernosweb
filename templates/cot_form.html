@@ -4311,7 +4311,10 @@ function mostrarModalResumen() {
                 title: titulo, icon: 'success', showConfirmButton: false, allowOutsideClick: false,
                 html: `<p class="mb-3 small">${texto}</p>
                     <div class="d-grid gap-2">
-                        <a href="${data.url_pdf}" class="btn btn-primary fw-bold"><i class="bi bi-file-earmark-pdf-fill"></i> DESCARGAR PDF</a>
+                        <div class="d-flex gap-2">
+                            <a href="${data.url_pdf}?ver=1" target="_blank" rel="noopener" class="btn btn-primary fw-bold flex-fill"><i class="bi bi-box-arrow-up-right"></i> VER PDF</a>
+                            <a href="${data.url_pdf}" class="btn btn-outline-primary fw-bold" title="Descargar PDF"><i class="bi bi-download"></i> Descargar</a>
+                        </div>
                         <a href="${data.url_detalle}" class="btn btn-outline-primary fw-bold"><i class="bi bi-eye"></i> Ver cotización</a>
                         <a href="${data.url_editar}" class="btn btn-outline-secondary"><i class="bi bi-pencil"></i> Seguir editando</a>
                         <div class="d-flex gap-2">

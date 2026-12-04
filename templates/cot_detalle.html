@@ -40,7 +40,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ url_for('cot_lista') }}" class="btn btn-sm btn-outline-secondary fw-bold"><i class="bi bi-list-ul"></i> Lista</a>
-            <a href="{{ url_for('cot_pdf', cot_id=c.id, ver=1) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-bold"><i class="bi bi-eye"></i> Ver PDF</a>
+            <a href="{{ url_for('cot_pdf', cot_id=c.id, ver=1) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-danger fw-bold" title="Se abre en otra pestaña, sin descargar"><i class="bi bi-box-arrow-up-right"></i> Ver PDF</a>
             <a href="{{ url_for('cot_pdf', cot_id=c.id) }}" class="btn btn-sm btn-danger fw-bold"><i class="bi bi-file-earmark-pdf-fill"></i> Descargar PDF</a>
             {% if es_mia and c.estado in EDITABLES %}
             <a href="{{ url_for('cot_editar', cot_id=c.id) }}" class="btn btn-sm btn-primary fw-bold"><i class="bi bi-pencil-square"></i> Editar</a>

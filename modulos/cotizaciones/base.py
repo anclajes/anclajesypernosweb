@@ -1021,7 +1021,10 @@ def cot_pdf(cot_id):
         return "<h3>No se pudo generar el PDF de la cotización.</h3>", 500
     buf.seek(0)
     nombre = "".join(ch for ch in f"{c.numero_visual}_{c.cliente.nombre[:20]}" if ch.isalnum() or ch in (' ', '.', '-', '_')).strip()
-    return send_file(buf, as_attachment=request.args.get('ver') != '1', download_name=f"{nombre}.pdf", mimetype='application/pdf')
+    # ?ver=1 → se abre en la pestaña del navegador (sin descargar); sin caché para ver siempre la última versión
+    resp = send_file(buf, as_attachment=request.args.get('ver') != '1', download_name=f"{nombre}.pdf", mimetype='application/pdf')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 # ------------------------------------------------ ESTADOS ------------------------------------------------

@@ -285,7 +285,8 @@
                     title="{{ sig.etiqueta }}"><i class="bi {{ sig.icono }}"></i> {{ ESTADOS_COT[sig.hacia].nombre if sig.accion == 'AVANCE' else ('Restaurar' if sig.accion == 'RESTAURACION' else 'Reabrir') }}</button>
             {% endif %}{% endif %}
             <div class="btn-group btn-group-sm">
-                <a href="{{ url_for('cot_pdf', cot_id=c.id) }}" class="btn btn-light border text-danger" title="Descargar PDF"><i class="bi bi-file-earmark-pdf-fill"></i></a>
+                <a href="{{ url_for('cot_pdf', cot_id=c.id, ver=1) }}" target="_blank" rel="noopener" class="btn btn-light border text-danger fw-bold" title="Ver el PDF en otra pestaña (sin descargar)"><i class="bi bi-file-earmark-pdf-fill"></i> Ver</a>
+                <a href="{{ url_for('cot_pdf', cot_id=c.id) }}" class="btn btn-light border text-danger" title="Descargar PDF"><i class="bi bi-download"></i></a>
                 {% if mia and c.estado in EDITABLES %}
                 <a href="{{ url_for('cot_editar', cot_id=c.id) }}" class="btn btn-light border text-primary" title="Editar"><i class="bi bi-pencil-square"></i></a>
                 {% endif %}
