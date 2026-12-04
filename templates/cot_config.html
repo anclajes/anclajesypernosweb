@@ -106,6 +106,13 @@
                             <select class="form-select form-select-sm e-logo" onchange="this.closest('.tab-pane').querySelector('.emp-logo').src = '{{ url_for('static', filename='img/') }}' + this.value">
                                 {% for f in LOGOS %}<option value="{{ f }}" {{ 'selected' if f == d.logo }}>{{ f }}</option>{% endfor %}
                             </select></div>
+                        <div class="col-md-6"><label class="cfg-lbl">Nombre en el PDF <span class="text-lowercase fw-normal">(imagen con el nombre de la empresa; si eliges una, reemplaza al texto de la razón social)</span></label>
+                            <select class="form-select form-select-sm e-tit" onchange="const i = this.closest('.tab-pane').querySelector('.emp-tit'); i.src = this.value ? '{{ url_for('static', filename='img/') }}' + this.value : ''; i.classList.toggle('d-none', !this.value)">
+                                <option value="">— Usar el texto de la razón social —</option>
+                                {% for f in LOGOS %}<option value="{{ f }}" {{ 'selected' if f == d.logo_titulo }}>{{ f }}</option>{% endfor %}
+                            </select></div>
+                        <div class="col-md-6 d-flex align-items-end"><img class="emp-tit {{ 'd-none' if not d.logo_titulo }}" style="height: 34px; max-width: 100%; object-fit: contain;"
+                            src="{{ url_for('static', filename='img/' ~ d.logo_titulo) if d.logo_titulo else '' }}" alt=""></div>
                         <div class="col-md-6"><label class="cfg-lbl">Datos de la cabecera del PDF <span class="text-lowercase fw-normal">(una línea por fila: dirección, ciudad, teléfono, correo…)</span></label>
                             <textarea class="form-control form-control-sm e-lin" rows="4">{{ d.lineas | join('\n') }}</textarea></div>
                         <div class="col-md-3">
@@ -200,6 +207,7 @@ function cfgEnviar() {
     document.querySelectorAll('#cfgEmpresas .tab-pane').forEach(p => {
         emp[p.dataset.emp] = {
             razon_social: p.querySelector('.e-rs').value, ruc: p.querySelector('.e-ruc').value, logo: p.querySelector('.e-logo').value,
+            logo_titulo: p.querySelector('.e-tit').value,
             lineas: p.querySelector('.e-lin').value, email_defecto: p.querySelector('.e-mail').value, siguiente: p.querySelector('.e-sig').value,
             cuentas: [...p.querySelectorAll('tbody tr')].map(tr => ({
                 banco: tr.querySelector('.c-bco').value, banco_nombre: tr.querySelector('.c-bnom').value, moneda: tr.querySelector('.c-mon').value,

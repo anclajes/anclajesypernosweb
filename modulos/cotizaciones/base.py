@@ -148,12 +148,14 @@ CUENTAS_ANCLAJES_IMAGEN = [
 ]
 EMPRESAS_DATOS_DEFECTO = {
     'ANCLAJES': {
-        'razon_social': 'ANCLAJES Y PERNOS S.A.C.', 'ruc': '20611624671', 'logo': 'logo.png',
+        'razon_social': 'ANCLAJES Y PERNOS S.A.C.', 'ruc': '20611624671', 'logo': 'logo.png', 'logo_titulo': '',
         'lineas': ['JR. E.CORREA 407 SANTA LUZMILA', 'LIMA – COMAS', 'Cel: 940 479 303', 'Email: victorm@anclajesperu.com'],
         'email_defecto': 'ventas@anclajesperu.com', 'cuentas': [], 'imagen_bancos': 'bancos.png', 'siguiente': None,
     },
     'IMPORTBOLTS': {
-        'razon_social': 'IMPORT BOLTS & ESTRUCTURE S.A.C.', 'ruc': '20601850509', 'logo': 'logo_import.png',
+        # logo = la tuerca (izquierda); logo_titulo = el nombre del logo, que reemplaza al título en texto (centro)
+        'razon_social': 'IMPORT BOLTS & ESTRUCTURE S.A.C.', 'ruc': '20601850509', 'logo': 'logo_import_icono.png',
+        'logo_titulo': 'logo_import_texto.png',
         'lineas': ['AV. SANTA ANA MZ S/N LOTE 40A', 'COMAS – LIMA – PERÚ', 'Telf: 660 2131 - 660 2137'],
         'email_defecto': 'ventas@importbolts.com', 'imagen_bancos': '', 'siguiente': None,
         'cuentas': [   # del PDF "Cta Cte Impor bolts & Estructure SAC"
@@ -195,6 +197,9 @@ def _cot_cfg():
         db.session.rollback()
     emp = cfg.get('empresas') if isinstance(cfg.get('empresas'), dict) else {}
     cfg['empresas'] = {k: dict(json.loads(json.dumps(EMPRESAS_DATOS_DEFECTO[k])), **(emp.get(k) or {})) for k in EMPRESAS_COT}
+    ib = emp.get('IMPORTBOLTS') or {}
+    if 'logo_titulo' not in ib and ib.get('logo') == 'logo_import.png':     # guardado antes de separar el logo en 2 partes
+        cfg['empresas']['IMPORTBOLTS']['logo'] = 'logo_import_icono.png'
     if not isinstance(cfg.get('permisos_empresa'), dict):
         cfg['permisos_empresa'] = {}
     g.cot_cfg = cfg
@@ -274,9 +279,11 @@ def _cot_empresa_pdf(emp):
     grupos = _cot_cuentas_agrupadas(d.get('cuentas'))
     filas = [grupos[i:i + 2] for i in range(0, len(grupos), 2)]      # 2 bancos por fila, como la imagen de Anclajes
     logo, prop = _cot_logo_rec(d.get('logo') or 'logo.png')
-    ancho = prop >= 1.8                  # logo alargado (ej. Import Bolts): columna más ancha
+    titulo = _cot_logo_rec(d['logo_titulo'])[0] if d.get('logo_titulo') else ''
+    ancho = prop >= 1.8 and not titulo   # logo alargado con el nombre incluido: columna más ancha
     return {'razon_social': d.get('razon_social') or '', 'ruc': d.get('ruc') or '', 'lineas': d.get('lineas') or [],
-            'logo_path': logo, 'logo_col': 34 if ancho else 20, 'logo_w': 185 if ancho else 95, 'bancos_filas': filas,
+            'logo_path': logo, 'logo_col': 34 if ancho else 20, 'logo_w': 185 if ancho else (78 if titulo else 95),
+            'titulo_path': titulo, 'bancos_filas': filas,
             'bancos_img': ruta(d.get('imagen_bancos')) if not grupos and d.get('imagen_bancos') else ''}
 
 
@@ -1882,6 +1889,8 @@ def _cot_leer_empresas(texto, cfg):
         e['email_defecto'] = str(d.get('email_defecto', e.get('email_defecto', ''))).strip()[:120]
         if d.get('logo') in logos:
             e['logo'] = d['logo']
+        if 'logo_titulo' in d:
+            e['logo_titulo'] = d['logo_titulo'] if d['logo_titulo'] in logos else ''
         if not e['razon_social']:
             errores.append(f'{nom}: falta la razón social.')
         if len(e['ruc']) != 11:

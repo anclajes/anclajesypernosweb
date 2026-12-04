@@ -115,7 +115,11 @@
             </td>
             <td style="width: {{ 70 - lc }}%; vertical-align: middle;">
                 {% if empresa_pdf %}
+                {% if empresa_pdf.titulo_path %}
+                <div style="text-align: center; margin-bottom: 4px;"><img src="{{ empresa_pdf.titulo_path }}" style="width: 245pt; height: auto;"></div>
+                {% else %}
                 <div class="empresa-nombre" {% if empresa_pdf.razon_social | length > 26 %}style="font-size: 11.5pt;"{% endif %}>{{ empresa_pdf.razon_social }}</div>
+                {% endif %}
                 <div class="empresa-datos">{% for l in empresa_pdf.lineas %}{{ l }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
                 {% else %}
                 <div class="empresa-nombre">ANCLAJES Y PERNOS S.A.C.</div>

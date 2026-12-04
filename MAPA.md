@@ -809,6 +809,8 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Logos: `_cot_logo_rec(nombre)` recorta los márgenes blancos (Pillow) y guarda la copia en la carpeta temporal (`cot_logos/`);
   la usan el PDF (logo alargado → columna de 34% y 185pt; cuadrado → 20% y 95pt) y la pantalla (`/cotizaciones/logo/<emp>`,
   `cot_logo`). El formulario muestra el logo grande en un recuadro del color de la empresa y el borde del encabezado cambia de color.
+  Import Bolts: el logo se separó en `logo_import_icono.png` (tuerca, izquierda) y `logo_import_texto.png` (nombre + "Fabricación e
+  importación"); `logo_titulo` (Configuración → "Nombre en el PDF") reemplaza al título en texto para no repetir el nombre.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)
