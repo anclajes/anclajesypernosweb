@@ -65,6 +65,9 @@
     .entrega-cab { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 14px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: .74rem; color: #334155; }
     .entrega-cab .ent-n { font-weight: 800; color: #0f172a; font-size: .8rem; }
     @media (max-width: 767.98px) { #modalKardex .modal-dialog { margin: .5rem; } }
+    /* v39.2: el <form> va entre .modal-content y .modal-body, y así Bootstrap no hacía scroll: los botones de abajo quedaban fuera de la pantalla */
+    .modal-dialog-scrollable .modal-content > form { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
+    .modal-dialog-scrollable .modal-content > form > .modal-body { overflow-y: auto; }
     /* empresa de la orden: logo + nombre bien visibles en cada tarjeta */
     .emp-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; background: color-mix(in srgb, var(--e) 7%, #fff);
                 border-bottom: 1px solid color-mix(in srgb, var(--e) 18%, #fff); }
