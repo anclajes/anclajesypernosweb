@@ -60,6 +60,12 @@
                                 <label class="form-label small text-muted fw-bold">Email Corporativo</label>
                                 <input type="email" name="email_empresa" class="form-control" value="{{ u.email_empresa or '' }}" placeholder="nombre@empresa.com">
                             </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold">Cargo</label>
+                                <input type="text" name="cargo_formal" class="form-control text-uppercase" value="{{ u.cargo_formal or '' }}" maxlength="100"
+                                       placeholder="Ej: ASESOR COMERCIAL">
+                                <div class="form-text">Tu nombre, cargo, celular y correo salen en la firma de tus cotizaciones. Si dejas el cargo vacío sale "Asesor Comercial".</div>
+                            </div>
                         </div>
                     </div>
                 </div>

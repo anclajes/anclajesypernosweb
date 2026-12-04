@@ -793,6 +793,19 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   detalle abre "Adjuntar". Lista: columna Comprobantes. Excel: Fecha venta y Comprobantes. "Aprobado (por concretar)" y "Vendido"
   vuelven a ir por separado. Migración: si v41.5 había pasado una Venta a Aprobada (tiene `fecha_venta`) vuelve a Venta, y el
   `estado_previo` de anuladas / perdidas se corrige con el historial.
+- **v41.7 · Dos empresas que emiten (Anclajes / Import Bolts):** `cotizacion.empresa` (columna nueva; las de antes = ANCLAJES con
+  su mismo número). Correlativo propio por empresa y año (mismo formato COT-AAAA-NNNN); unicidad (empresa, anio, correlativo) y
+  (empresa, numero) — `_cot_migrar_empresa()` cambia los índices en Postgres. "Siguiente número" opcional por empresa (solo para ese
+  año; debe ser mayor al último). Selector "Cotiza como" en el formulario (fijo al guardar; cambia logo e inventario si el carrito
+  está vacío). Permisos: Gerencia marca en Configuración por qué empresa puede CREAR cada vendedor (`permisos_empresa`,
+  `_cot_empresas_de`; sin configurar = solo Anclajes; Gerencia siempre las dos); quitar el permiso no toca lo ya hecho (se puede
+  corregir, no crear ni duplicar). Datos editables por empresa en Configuración (`cfg['empresas']`: razón social, RUC, líneas de la
+  cabecera, logo de static/img, correo por defecto, cuentas bancarias con banco / moneda / cuenta / CCI / nota y orden). El PDF
+  (`pdf_cotizacion.html`, compartido con Nueva Venta) usa `empresa_pdf` si viene: cabecera y cuentas en tabla 2×2 con logos de
+  `static/img/bancos/` (mismo diseño que la imagen de Anclajes). Anclajes sigue con la imagen `bancos.png` hasta que Gerencia pulse
+  "Pasar la imagen a lista editable" (`CUENTAS_ANCLAJES_IMAGEN`, revisar antes de guardar). "Ver PDF de ejemplo"
+  (`cot_config_pdf_prueba`). Lista: etiqueta y filtro "Emite" (`emisora`); el filtro de antes ahora se llama "Inventario". Excel:
+  columnas Emite e Inventario. Perfil (`perfil_usuario` en app.py): cada usuario edita su **cargo** (`cargo_formal`, firma del PDF).
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

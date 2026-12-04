@@ -12,12 +12,21 @@
     .cfg-ayuda { font-size: .74rem; color: #64748b; }
     #tablaCampos td { vertical-align: middle; font-size: .84rem; }
     #tablaCampos tr.inactivo td { opacity: .5; }
+    .emp-tabs .nav-link { font-weight: 800; color: #475569; }
+    .emp-tabs .nav-link.active { color: var(--c); border-bottom: 3px solid var(--c); }
+    .emp-logo { height: 54px; max-width: 200px; object-fit: contain; border: 1px solid #eef2f7; border-radius: 8px; padding: 3px; background: #fff; }
+    .tabla-ctas td { vertical-align: middle; padding: 3px 4px; }
+    .tabla-ctas input, .tabla-ctas select { font-size: .8rem; }
+    .bco-mini { height: 18px; max-width: 60px; object-fit: contain; }
+    .perm-tbl td, .perm-tbl th { vertical-align: middle; }
 </style>
 
 {#- Los mensajes (guardado / errores) los muestra base.html como avisos. -#}
 
 <form method="POST" id="formCfg" onsubmit="return cfgEnviar()">
     <input type="hidden" name="campos_json" id="campos_json">
+    <input type="hidden" name="empresas_json" id="empresas_json">
+    <input type="hidden" name="permisos_json" id="permisos_json">
     <div class="row g-3">
         <div class="col-lg-5">
             <div class="cfg-card">
@@ -77,6 +86,81 @@
             </div>
         </div>
     </div>
+    {# ---------- v41.7 · Empresas que emiten y permisos por vendedor ---------- #}
+    <div class="cfg-card mt-3" id="cfgEmpresas">
+        <div class="h d-flex justify-content-between align-items-center"><span><i class="bi bi-buildings"></i> Empresas que emiten cotizaciones</span>
+            <span class="cfg-ayuda fw-normal">Cada empresa tiene su propio correlativo, sus datos y sus cuentas en el PDF.</span></div>
+        <div class="b">
+            <ul class="nav emp-tabs mb-3" role="tablist">
+                {% for k, E in EMPRESAS_COT.items() %}
+                <li class="nav-item"><button type="button" class="nav-link {{ 'active' if loop.first }}" style="--c: {{ E.color }}" data-bs-toggle="tab" data-bs-target="#emp-{{ k }}">{{ E.nombre }}</button></li>
+                {% endfor %}
+            </ul>
+            <div class="tab-content">
+                {% for k, E in EMPRESAS_COT.items() %}{% set d = cfg.empresas[k] %}
+                <div class="tab-pane fade {{ 'show active' if loop.first }}" id="emp-{{ k }}" data-emp="{{ k }}">
+                    <div class="row g-2">
+                        <div class="col-md-6"><label class="cfg-lbl">Razón social</label><input class="form-control form-control-sm e-rs" maxlength="120" value="{{ d.razon_social }}"></div>
+                        <div class="col-md-3"><label class="cfg-lbl">RUC</label><input class="form-control form-control-sm e-ruc" maxlength="11" value="{{ d.ruc }}" inputmode="numeric"></div>
+                        <div class="col-md-3"><label class="cfg-lbl">Logo</label>
+                            <select class="form-select form-select-sm e-logo" onchange="this.closest('.tab-pane').querySelector('.emp-logo').src = '{{ url_for('static', filename='img/') }}' + this.value">
+                                {% for f in LOGOS %}<option value="{{ f }}" {{ 'selected' if f == d.logo }}>{{ f }}</option>{% endfor %}
+                            </select></div>
+                        <div class="col-md-6"><label class="cfg-lbl">Datos de la cabecera del PDF <span class="text-lowercase fw-normal">(una línea por fila: dirección, ciudad, teléfono, correo…)</span></label>
+                            <textarea class="form-control form-control-sm e-lin" rows="4">{{ d.lineas | join('\n') }}</textarea></div>
+                        <div class="col-md-3">
+                            <label class="cfg-lbl">Correo si el vendedor no tiene</label><input class="form-control form-control-sm e-mail mb-2" maxlength="120" value="{{ d.email_defecto or '' }}">
+                            <label class="cfg-lbl">Siguiente número ({{ anio }})</label>
+                            {% set sg = d.siguiente if (d.siguiente and d.siguiente.anio == anio and d.siguiente.numero > ultimos[k]) else none %}
+                            <input class="form-control form-control-sm e-sig" inputmode="numeric" value="{{ sg.numero if sg else '' }}" placeholder="Sigue el {{ '%04d' | format(ultimos[k] + 1) }}">
+                            <div class="cfg-ayuda">Último de {{ anio }}: {{ ('COT-%d-%04d' | format(anio, ultimos[k])) if ultimos[k] else 'ninguno' }}. Déjalo vacío para seguir el orden normal.</div>
+                        </div>
+                        <div class="col-md-3 text-center">
+                            <img class="emp-logo mt-3" src="{{ url_for('static', filename='img/' ~ d.logo) }}" alt="logo">
+                            <div class="mt-2"><a href="{{ url_for('cot_config_pdf_prueba', emp=k) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-danger fw-bold"><i class="bi bi-file-earmark-pdf"></i> Ver PDF de ejemplo</a></div>
+                            <div class="cfg-ayuda">Con lo ya guardado.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-end mt-3 mb-1">
+                        <label class="cfg-lbl mb-0">Cuentas bancarias <span class="text-lowercase fw-normal">(en el PDF salen 2 bancos por fila, en este orden)</span></label>
+                        <div class="d-flex gap-1">
+                            {% if k == 'ANCLAJES' %}<button type="button" class="btn btn-sm btn-light border e-img-btn" onclick="ctasDesdeImagen(this)" title="Carga las cuentas que hoy están en la imagen bancos.png para editarlas"><i class="bi bi-image"></i> Pasar la imagen a lista editable</button>{% endif %}
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="ctaFila(this.closest('.tab-pane'))"><i class="bi bi-plus-lg"></i> Agregar cuenta</button>
+                        </div>
+                    </div>
+                    <div class="e-aviso-img alert alert-info py-2 small mb-2 {{ 'd-none' if d.cuentas or not d.imagen_bancos }}">
+                        <i class="bi bi-image"></i> Hoy las cuentas salen de la imagen <b>{{ d.imagen_bancos }}</b>. Para poder editarlas, usa "Pasar la imagen a lista editable", <b>revisa cada número</b> y guarda.</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm tabla-ctas mb-0">
+                            <thead class="table-light small"><tr><th style="width: 215px;">Banco</th><th style="width: 120px;">Moneda</th><th>N° de cuenta</th><th>CCI</th><th style="width: 120px;">Nota</th><th style="width: 92px;"></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="cfg-card" id="cfgPermisos">
+        <div class="h"><i class="bi bi-person-check"></i> ¿Por qué empresa puede cotizar cada vendedor?</div>
+        <div class="b">
+            <p class="cfg-ayuda">Marca las empresas con las que cada vendedor puede <b>crear</b> cotizaciones. Si le quitas una, sus cotizaciones de antes se mantienen; solo ya no podrá crear nuevas por esa empresa. Gerencia puede siempre por las dos.</p>
+            {% if vendedores_cfg %}
+            <table class="table table-sm perm-tbl mb-0" style="max-width: 640px;">
+                <thead class="table-light small"><tr><th>Vendedor</th>{% for k, E in EMPRESAS_COT.items() %}<th class="text-center" style="color: {{ E.color }}">{{ E.nombre }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for v in vendedores_cfg %}
+                    <tr data-uid="{{ v.id }}"><td class="fw-bold">{{ v.nombre_completo }}</td>
+                        {% for k, E in EMPRESAS_COT.items() %}<td class="text-center"><input type="checkbox" class="form-check-input p-emp" value="{{ k }}" {{ 'checked' if k in permisos[v.id|string] }}></td>{% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}<div class="text-muted small">No hay usuarios con rol vendedor.</div>{% endif %}
+        </div>
+    </div>
+    <div class="d-flex justify-content-end mb-4"><button class="btn btn-warning fw-bold px-4"><i class="bi bi-save"></i> Guardar configuración</button></div>
 </form>
 
 <script>
@@ -111,8 +195,63 @@ function cfgEnviar() {
         obligatorio: tr.querySelector('.f-ob').checked, pdf: tr.querySelector('.f-pdf').checked, activo: tr.querySelector('.f-act').checked
     })).filter(f => f.etiqueta);
     document.getElementById('campos_json').value = JSON.stringify(filas);
+    // Empresas
+    const emp = {};
+    document.querySelectorAll('#cfgEmpresas .tab-pane').forEach(p => {
+        emp[p.dataset.emp] = {
+            razon_social: p.querySelector('.e-rs').value, ruc: p.querySelector('.e-ruc').value, logo: p.querySelector('.e-logo').value,
+            lineas: p.querySelector('.e-lin').value, email_defecto: p.querySelector('.e-mail').value, siguiente: p.querySelector('.e-sig').value,
+            cuentas: [...p.querySelectorAll('tbody tr')].map(tr => ({
+                banco: tr.querySelector('.c-bco').value, banco_nombre: tr.querySelector('.c-bnom').value, moneda: tr.querySelector('.c-mon').value,
+                cuenta: tr.querySelector('.c-cta').value, cci: tr.querySelector('.c-cci').value, nota: tr.querySelector('.c-nota').value
+            })).filter(c => c.cuenta.trim() || c.cci.trim())
+        };
+    });
+    document.getElementById('empresas_json').value = JSON.stringify(emp);
+    const per = {};
+    document.querySelectorAll('#cfgPermisos tr[data-uid]').forEach(tr => {
+        per[tr.dataset.uid] = [...tr.querySelectorAll('.p-emp:checked')].map(x => x.value);
+    });
+    document.getElementById('permisos_json').value = JSON.stringify(per);
     return true;
 }
+// ----- Cuentas bancarias (v41.7) -----
+const BANCOS = {{ BANCOS_COT | tojson }};
+const MONEDAS = {{ MONEDAS_CTA | tojson }};
+const CTAS_IMG_ANC = {{ CUENTAS_ANC_IMG | tojson }};
+const URL_IMG = "{{ url_for('static', filename='img/') }}";
+function ctaFila(pane, c) {
+    c = c || { banco: 'BCP', moneda: 'SOLES', cuenta: '', cci: '', nota: '' };
+    const tr = document.createElement('tr');
+    const orden = ['BCP', 'BBVA', 'INTERBANK', 'SCOTIABANK', 'BN', 'OTRO'];
+    tr.innerHTML = `
+        <td><div class="d-flex align-items-center gap-1"><img class="bco-mini" alt="">
+            <select class="form-select form-select-sm c-bco" style="min-width: 150px;">${orden.map(k => `<option value="${k}" ${k === c.banco ? 'selected' : ''}>${BANCOS[k].nombre}</option>`).join('')}</select></div>
+            <input class="form-control form-control-sm c-bnom mt-1 ${c.banco === 'OTRO' ? '' : 'd-none'}" maxlength="40" placeholder="Nombre del banco" value="${cfgEsc(c.banco_nombre || '')}"></td>
+        <td><select class="form-select form-select-sm c-mon" style="min-width: 110px;">${MONEDAS.map(m => `<option ${m === c.moneda ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+        <td><input class="form-control form-control-sm c-cta font-monospace" maxlength="40" value="${cfgEsc(c.cuenta)}" placeholder="191-1234567-0-00"></td>
+        <td><input class="form-control form-control-sm c-cci font-monospace" maxlength="40" value="${cfgEsc(c.cci)}" placeholder="002-191-..."></td>
+        <td><input class="form-control form-control-sm c-nota text-uppercase" maxlength="30" value="${cfgEsc(c.nota)}" placeholder="Ej: DETRACCIÓN"></td>
+        <td class="text-nowrap text-end">
+            <button type="button" class="btn btn-sm btn-light border py-0 px-1" title="Subir" onclick="const t=this.closest('tr'); t.previousElementSibling && t.parentNode.insertBefore(t, t.previousElementSibling)"><i class="bi bi-arrow-up"></i></button>
+            <button type="button" class="btn btn-sm btn-light border py-0 px-1" title="Bajar" onclick="const t=this.closest('tr'); t.nextElementSibling && t.parentNode.insertBefore(t.nextElementSibling, t)"><i class="bi bi-arrow-down"></i></button>
+            <button type="button" class="btn btn-sm btn-light border py-0 px-1 text-danger" title="Quitar" onclick="this.closest('tr').remove()"><i class="bi bi-x-lg"></i></button></td>`;
+    const sel = tr.querySelector('.c-bco'), img = tr.querySelector('.bco-mini');
+    const pintar = () => { const l = BANCOS[sel.value].logo; img.src = l ? URL_IMG + l : ''; img.style.visibility = l ? 'visible' : 'hidden';
+                           tr.querySelector('.c-bnom').classList.toggle('d-none', sel.value !== 'OTRO'); };
+    sel.addEventListener('change', pintar); pintar();
+    pane.querySelector('tbody').appendChild(tr);
+    const av = pane.querySelector('.e-aviso-img'); if (av) av.classList.add('d-none');
+    return tr;
+}
+function ctasDesdeImagen(btn) {
+    const pane = btn.closest('.tab-pane');
+    if (pane.querySelectorAll('tbody tr').length && !confirm('Se reemplazarán las cuentas de la tabla por las de la imagen. ¿Continuar?')) return;
+    pane.querySelector('tbody').innerHTML = '';
+    CTAS_IMG_ANC.forEach(c => ctaFila(pane, c));
+}
+{% for k in EMPRESAS_COT %}(({{ cfg.empresas[k].cuentas | tojson }}) || []).forEach(c => ctaFila(document.getElementById('emp-{{ k }}'), c));
+{% endfor %}
 CFG_CAMPOS.forEach(c => cfgFila(c));
 </script>
 {% endblock %}

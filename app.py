@@ -3884,6 +3884,8 @@ def perfil_usuario():
             usuario.nombre_completo = request.form['nombre_completo'].strip().title()
             usuario.celular = request.form.get('celular', '').strip()
             usuario.email_empresa = request.form.get('email_empresa', '').strip().lower()
+            # v41.7: cada trabajador puede poner su cargo (sale en la firma de las cotizaciones)
+            usuario.cargo_formal = request.form.get('cargo_formal', '').strip().upper()[:100] or None
             
             # 2. CAMBIO DE CONTRASEÑA (Lógica Segura)
             pass_actual = request.form.get('current_password')

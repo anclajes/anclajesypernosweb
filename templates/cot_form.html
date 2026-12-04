@@ -126,7 +126,9 @@
 <div class="cz-card cz-head mb-3">
     <div class="cz-b d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
         <div class="d-flex align-items-center gap-3">
-            <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo" style="height: 38px; object-fit: contain;" class="d-none d-sm-block">
+            {% set logos_emp = {'ANCLAJES': 'img/logo.png', 'IMPORTBOLTS': 'img/logo_import.png'} %}
+            <img id="czLogoEmp" src="{{ url_for('static', filename=logos_emp.get(empresa_actual or 'ANCLAJES', 'img/logo.png')) }}" alt="Logo" style="height: 38px; max-width: 120px; object-fit: contain;" class="d-none d-sm-block"
+                 data-anc="{{ url_for('static', filename='img/logo.png') }}" data-ib="{{ url_for('static', filename='img/logo_import.png') }}">
             <div>
                 <h4 class="cz-tit">
                     <i class="bi bi-file-earmark-text"></i>
@@ -139,11 +141,29 @@
                     {% endif %}
                 </h4>
                 <span class="text-muted small">Cotizaciones · {{ session.get('nombre') or session.get('username') }}
-                    {% if modo_edicion and orden.estado != 'BORRADOR' %}· <span class="text-warning fw-bold">al guardar se crea la revisión {{ orden.numero }}-R{{ (orden.revision or 0) + 1 }}</span>{% endif %}
+                    {% if modo_edicion and crea_revision %}· <span class="text-warning fw-bold" title="Se corrige otro día: lo más probable es que el cliente ya la tenga">al guardar se crea la revisión {{ orden.numero }}-R{{ (orden.revision or 0) + 1 }}</span>
+                    {% elif modo_edicion %}· <span class="text-muted">corrección del mismo día (no crea revisión)</span>{% endif %}
                 </span>
             </div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+            {#- v41.7 · Empresa que emite: cada una tiene su correlativo, sus datos y sus cuentas en el PDF. Fija al guardar. -#}
+            <input type="hidden" id="czEmpresa" value="{{ empresa_actual or 'ANCLAJES' }}">
+            {% if not modo_edicion and empresa_actual == 'IMPORTBOLTS' %}
+            <script>document.addEventListener('DOMContentLoaded', () => setTimeout(() => window.cotCambiarEmpresa && cotCambiarEmpresa('IMPORTBOLTS'), 300));</script>
+            {% endif %}
+            {% if empresas_ok | length > 1 %}
+            <div class="btn-group btn-group-sm cz-emp" role="group" title="¿Por cuál empresa cotizas? (no se puede cambiar después de guardar)">
+                <span class="btn btn-light border fw-bold text-muted disabled" style="opacity: 1;">Cotiza como</span>
+                {% for e in empresas_ok %}{% set E = EMPRESAS_COT[e] %}
+                <input type="radio" class="btn-check" name="czEmpOpt" id="czEmp{{ e }}" value="{{ e }}" {{ 'checked' if e == empresa_actual }} onchange="cotCambiarEmpresa('{{ e }}')">
+                <label class="btn btn-outline-primary fw-bold" for="czEmp{{ e }}" style="--bs-btn-active-bg: {{ E.color }}; --bs-btn-active-border-color: {{ E.color }}; --bs-btn-color: {{ E.color }}; --bs-btn-border-color: {{ E.color }}; --bs-btn-hover-bg: {{ E.fondo }}; --bs-btn-hover-color: {{ E.color }};">{{ E.nombre }}</label>
+                {% endfor %}
+            </div>
+            {% else %}{% set E = EMPRESAS_COT[empresa_actual or 'ANCLAJES'] %}
+            <span class="badge rounded-pill px-3 py-2" style="background: {{ E.fondo }}; color: {{ E.color }}; font-size: .78rem;" title="{{ 'La empresa no cambia después de guardar' if modo_edicion else 'Es la única empresa que tienes habilitada' }}">
+                <i class="bi bi-building"></i> Cotiza como {{ E.nombre }}</span>
+            {% endif %}
             <div class="input-group input-group-sm" style="width: auto;">
                 <span class="input-group-text fw-bold text-white border-0" style="background-color: var(--theme-primary);"><i class="bi bi-currency-exchange"></i></span>
                 <select id="selectMoneda" class="form-select fw-bold" style="color: var(--theme-primary); max-width: 160px;" onchange="window.iniciarCambioMoneda(this)">
@@ -4208,6 +4228,17 @@ function mostrarModalResumen() {
         cotGuardar();
     };
 
+    // v41.7 · Cambiar la empresa que emite (solo antes de guardar): cambia el logo y, si el carrito está vacío, el inventario
+    window.cotCambiarEmpresa = function (emp) {
+        document.getElementById('czEmpresa').value = emp;
+        const lg = document.getElementById('czLogoEmp');
+        if (lg) lg.src = emp === 'IMPORTBOLTS' ? lg.dataset.ib : lg.dataset.anc;
+        if (!(carrito || []).length) {
+            const r = document.getElementById(emp === 'IMPORTBOLTS' ? 'invImportBolts' : 'invAnclajes');
+            if (r && !r.checked) { r.checked = true; if (window.cambiarInventario) window.cambiarInventario(emp); }
+        }
+    };
+
     function cotGuardar() {
         if (window.cotGuardando) return;
         // 1. Totales (el servidor los vuelve a calcular)
@@ -4246,6 +4277,7 @@ function mostrarModalResumen() {
 
         const payload = {
             cot_id: document.getElementById('hidden_order_id').value,
+            empresa: document.getElementById('czEmpresa').value,
             cliente_ruc: $('#cli_doc_select').val(),
             cliente_nombre: $('#cli_nom').val(),
             cliente_dir: $('#cli_dir').val(),
@@ -4302,8 +4334,8 @@ function mostrarModalResumen() {
         .then(data => {
             window.cotGuardando = false;
             if (data.status !== 'success') { Swal.fire('No se guardó', data.msg || 'Error', 'error'); return; }
-            const titulo = data.nueva ? `${data.numero} guardada` : `${data.numero} actualizada`;
-            let texto = data.nueva ? 'Quedó como <b>Borrador</b> en tus cotizaciones. Cambia su estado cuando la envíes al cliente.'
+            const titulo = (data.nueva ? `${data.numero} guardada` : `${data.numero} actualizada`) + (data.empresa_nombre ? ` · ${data.empresa_nombre}` : '');
+            let texto = data.nueva ? 'Quedó como <b>Cotizada</b> en tus cotizaciones. Cuando el cliente la acepte, pásala a <b>Aprobada</b> y adjunta su OC.'
                                      : 'Los cambios quedaron guardados (la versión anterior está en el historial).';
             if (data.alerta_stock === 'COMPLETA') texto += '<div class="alert alert-warning py-1 px-2 mt-2 mb-0 small"><i class="bi bi-info-circle"></i> Hay ítems que solo alcanzan <b>sumando Anclajes + Import Bolts</b>. Confirma el stock físico con Almacén.</div>';
             if (data.alerta_stock === 'FALTA') texto += '<div class="alert alert-danger py-1 px-2 mt-2 mb-0 small"><i class="bi bi-info-circle"></i> Hay ítems <b>sin stock suficiente</b> ni sumando las dos empresas (informativo). Coordina con Almacén / Logística.</div>';

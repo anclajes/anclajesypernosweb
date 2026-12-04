@@ -52,6 +52,7 @@
     .cl-monto { font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .92rem; }
     .cl-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
     .cl-tag { display: inline-flex; align-items: center; gap: 3px; font-size: .66rem; font-weight: 800; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+    .cl-emisora { display: inline-block; font-size: .6rem; font-weight: 800; border-radius: 4px; padding: 0 6px; text-transform: uppercase; letter-spacing: .02em; vertical-align: middle; }
     .cl-emp { color: #fff; font-size: .6rem; font-weight: 800; border-radius: 4px; padding: 0 5px; }
     .cl-acc .btn { font-size: .78rem; }
     .cl-sig { font-weight: 800; white-space: nowrap; }
@@ -68,7 +69,7 @@
 {% set args_base = dict(q=texto or None, vendedor=vendedor_f or None, periodo=periodo or None,
                         desde=(desde if not periodo else '') or None, hasta=(hasta if not periodo else '') or None,
                         cliente=cliente_f or None, empresa=empresa_f or None, moneda=moneda_f or None, venc=venc_f or None,
-                        oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None, dep=dep_f or None) %}
+                        oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None, dep=dep_f or None, emisora=emisora_f or None) %}
 {% macro mon_lineas(pm) %}
     <div class="cl-mon"><span class="s">S/</span> <b>{{ '{:,.2f}'.format(pm.PEN[1]) }}</b> <span class="c">{{ pm.PEN[0] }} cot.</span></div>
     <div class="cl-mon"><span class="s">$</span> <b>{{ '{:,.2f}'.format(pm.USD[1]) }}</b> <span class="c">{{ pm.USD[0] }} cot.</span></div>
@@ -132,9 +133,14 @@
                 {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor_f == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}
             </select></div>
         {% endif %}
-        <div><label>Empresa</label>
-            <select name="empresa" class="form-select form-select-sm cl-auto">
-                <option value="">Todas</option>
+        <div><label>Emite</label>
+            <select name="emisora" class="form-select form-select-sm cl-auto">
+                <option value="">Las dos</option>
+                {% for k, E in EMPRESAS_COT.items() %}<option value="{{ k }}" {{ 'selected' if emisora_f == k }}>{{ E.nombre }}</option>{% endfor %}
+            </select></div>
+        <div><label>Inventario</label>
+            <select name="empresa" class="form-select form-select-sm cl-auto" title="De qué inventario son los productos">
+                <option value="">Todos</option>
                 <option value="ANCLAJES" {{ 'selected' if empresa_f == 'ANCLAJES' }}>Anclajes</option>
                 <option value="IMPORTBOLTS" {{ 'selected' if empresa_f == 'IMPORTBOLTS' }}>Import Bolts</option>
                 <option value="MIXTO" {{ 'selected' if empresa_f == 'MIXTO' }}>Mixta (ANC + IB)</option>
@@ -189,7 +195,8 @@
     {% if texto %}{% set _ = activos.append(('"' ~ texto ~ '"', dict(args_base, q=None))) %}{% endif %}
     {% if cliente_f %}{% for cid, cnom, cdoc, n in clientes_cot if cliente_f == cid|string %}{% set _ = activos.append((cnom, dict(args_base, cliente=None))) %}{% endfor %}{% endif %}
     {% if vendedor_f %}{% for v in vendedores if vendedor_f == v.id|string %}{% set _ = activos.append(('Vendedor: ' ~ v.nombre_completo, dict(args_base, vendedor=None))) %}{% endfor %}{% endif %}
-    {% if empresa_f %}{% set _ = activos.append(({'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'MIXTO': 'Mixta'}[empresa_f] or empresa_f, dict(args_base, empresa=None))) %}{% endif %}
+    {% if emisora_f in EMPRESAS_COT %}{% set _ = activos.append(('Emite ' ~ EMPRESAS_COT[emisora_f].nombre, dict(args_base, emisora=None))) %}{% endif %}
+    {% if empresa_f %}{% set _ = activos.append(('Inventario ' ~ ({'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'MIXTO': 'Mixta'}[empresa_f] or empresa_f), dict(args_base, empresa=None))) %}{% endif %}
     {% if moneda_f %}{% set _ = activos.append(('Soles' if moneda_f == 'PEN' else 'Dólares', dict(args_base, moneda=None))) %}{% endif %}
     {% if venc_f %}{% set _ = activos.append(('Vencidas' if venc_f == 'vencidas' else 'Por vencer', dict(args_base, venc=None))) %}{% endif %}
     {% if oc_f %}{% set _ = activos.append(('Con OC' if oc_f == 'si' else 'Sin OC', dict(args_base, oc=None))) %}{% endif %}
@@ -240,6 +247,8 @@
     <tr>
         <td class="barra" style="--c: {{ e.color }}"></td>
         <td>
+            {% set EM = EMPRESAS_COT.get(c.empresa or 'ANCLAJES') %}
+            <span class="cl-emisora" style="background: {{ EM.fondo }}; color: {{ EM.color }}" title="Emite {{ EM.nombre }}">{{ EM.nombre }}</span>
             <a class="cl-num" href="{{ url_for('cot_detalle', cot_id=c.id) }}">{{ c.numero_visual }}</a>
             <div class="cl-muted mb-1">{{ c.fecha.strftime('%d/%m/%Y · %H:%M') if c.fecha }}</div>
             {{ stepper(c, mini=true) }}
@@ -258,9 +267,9 @@
         <td class="text-end">
             <div class="cl-monto">{{ 'S/' if c.moneda == 'PEN' else '$' }} {{ '{:,.2f}'.format(c.total or 0) }}</div>
             <div class="cl-muted">{{ c.items|length }} ítem(s)
-                {% if c.origen_inventario == 'MIXTO' %}<span class="cl-emp" style="background:#475569">ANC+IB</span>
-                {% elif c.origen_inventario == 'IMPORTBOLTS' %}<span class="cl-emp" style="background:#1B5E20">IB</span>
-                {% else %}<span class="cl-emp" style="background:#0B3D91">ANC</span>{% endif %}
+                {% if c.origen_inventario == 'MIXTO' %}<span class="cl-emp" style="background:#475569" title="Productos de los dos inventarios">ANC+IB</span>
+                {% elif c.origen_inventario == 'IMPORTBOLTS' %}<span class="cl-emp" style="background:#1B5E20" title="Productos del inventario de Import Bolts">IB</span>
+                {% else %}<span class="cl-emp" style="background:#0B3D91" title="Productos del inventario de Anclajes">ANC</span>{% endif %}
                 {% if c.alerta_stock and c.alerta_stock != 'OK' %}{% set al = ALERTAS_STOCK[c.alerta_stock] %}<i class="bi {{ al.icono }}" style="color: {{ al.color }}" title="Al cotizar: {{ al.txt }}"></i>{% endif %}
             </div>
         </td>

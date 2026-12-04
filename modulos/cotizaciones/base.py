@@ -115,11 +115,59 @@ NOMBRES_PAGINA.update({
     'cot_config': ('Cotizaciones', 'Configuración'),
     'cot_estados': ('Cotizaciones', 'Movimientos de estado'),
     'cot_lista_excel': ('Cotizaciones', 'Excel de cotizaciones'),
+    'cot_config_pdf_prueba': ('Cotizaciones', 'PDF de ejemplo de empresa'),
 })
 
 # ------------------------------------------------ configuración (Gerencia) ------------------------------------------------
 TIPOS_CAMPO = {'texto': 'Texto', 'numero': 'Número', 'lista': 'Lista de opciones', 'sino': 'Sí / No', 'fecha': 'Fecha'}
 SECCIONES_CAMPO = {'CONDICIONES': 'Condiciones comerciales', 'ENTREGA': 'Entrega'}
+# v41.7 · Empresas que emiten cotizaciones (cada una con su correlativo, datos, logo y cuentas; todo editable en Configuración)
+EMPRESAS_COT = {
+    'ANCLAJES':    {'nombre': 'Anclajes', 'corto': 'ANC', 'color': '#0B3D91', 'fondo': '#e0e7ff'},
+    'IMPORTBOLTS': {'nombre': 'Import Bolts', 'corto': 'IB', 'color': '#15803d', 'fondo': '#dcfce7'},
+}
+BANCOS_COT = {
+    'BCP': {'nombre': 'BCP', 'logo': 'bancos/bcp.png'},
+    'BBVA': {'nombre': 'BBVA', 'logo': 'bancos/bbva.png'},
+    'INTERBANK': {'nombre': 'Interbank', 'logo': 'bancos/interbank.png'},
+    'SCOTIABANK': {'nombre': 'Scotiabank', 'logo': 'bancos/scotiabank.png'},
+    'BN': {'nombre': 'Banco de la Nación', 'logo': 'bancos/bn.png', 'ancho': 58},
+    'OTRO': {'nombre': 'Otro banco', 'logo': ''},
+}
+MONEDAS_CTA = ['SOLES', 'DÓLARES']
+# Cuentas de Anclajes: hoy salen de la imagen static/img/bancos.png. Esta lista (copiada de esa imagen) solo se carga si Gerencia
+# pulsa "Pasar a lista editable" en Configuración, para que la revise antes de guardarla.
+CUENTAS_ANCLAJES_IMAGEN = [
+    {'banco': 'BCP', 'moneda': 'DÓLARES', 'cuenta': '191-7331588-1-52', 'cci': '002-191-007331588152-51', 'nota': ''},
+    {'banco': 'BCP', 'moneda': 'SOLES', 'cuenta': '191-7332877-0-62', 'cci': '002-191-007332877062-50', 'nota': ''},
+    {'banco': 'BN', 'moneda': 'SOLES', 'cuenta': '00-026-082927', 'cci': '', 'nota': 'DETRACCIÓN'},
+    {'banco': 'BBVA', 'moneda': 'DÓLARES', 'cuenta': '0011-0847-0100025510-17', 'cci': '011-847-000-100025510-17', 'nota': ''},
+    {'banco': 'BBVA', 'moneda': 'SOLES', 'cuenta': '0011-0847-0100025502-14', 'cci': '011-847-000-100052502-14', 'nota': ''},
+    {'banco': 'SCOTIABANK', 'moneda': 'DÓLARES', 'cuenta': '53386086', 'cci': '009 170 000005338608 22', 'nota': ''},
+    {'banco': 'SCOTIABANK', 'moneda': 'SOLES', 'cuenta': '4985456', 'cci': '009 170 000004985456 25', 'nota': ''},
+]
+EMPRESAS_DATOS_DEFECTO = {
+    'ANCLAJES': {
+        'razon_social': 'ANCLAJES Y PERNOS S.A.C.', 'ruc': '20611624671', 'logo': 'logo.png',
+        'lineas': ['JR. E.CORREA 407 SANTA LUZMILA', 'LIMA – COMAS', 'Cel: 940 479 303', 'Email: victorm@anclajesperu.com'],
+        'email_defecto': 'ventas@anclajesperu.com', 'cuentas': [], 'imagen_bancos': 'bancos.png', 'siguiente': None,
+    },
+    'IMPORTBOLTS': {
+        'razon_social': 'IMPORT BOLTS & ESTRUCTURE S.A.C.', 'ruc': '20601850509', 'logo': 'logo_import.png',
+        'lineas': ['AV. SANTA ANA MZ S/N LOTE 40A', 'COMAS – LIMA – PERÚ', 'Telf: 660 2131 - 660 2137'],
+        'email_defecto': 'ventas@importbolts.com', 'imagen_bancos': '', 'siguiente': None,
+        'cuentas': [   # del PDF "Cta Cte Impor bolts & Estructure SAC"
+            {'banco': 'BCP', 'moneda': 'DÓLARES', 'cuenta': '191-2616700-1-22', 'cci': '002-191-00261670012256', 'nota': ''},
+            {'banco': 'BCP', 'moneda': 'SOLES', 'cuenta': '191-2663514-0-80', 'cci': '002-191-00266351408054', 'nota': ''},
+            {'banco': 'BN', 'moneda': 'SOLES', 'cuenta': '00-026-053013', 'cci': '', 'nota': 'DETRACCIÓN'},
+            {'banco': 'INTERBANK', 'moneda': 'DÓLARES', 'cuenta': '200-3003452830', 'cci': '003-200-003003452830-34', 'nota': ''},
+            {'banco': 'INTERBANK', 'moneda': 'SOLES', 'cuenta': '200-3003452822', 'cci': '003-200-0030034528222-31', 'nota': ''},
+            {'banco': 'SCOTIABANK', 'moneda': 'DÓLARES', 'cuenta': '000-5312966', 'cci': '009-010-000005312966-04', 'nota': ''},
+            {'banco': 'SCOTIABANK', 'moneda': 'SOLES', 'cuenta': '000-4731784', 'cci': '009-170-000004731784-27', 'nota': ''},
+        ],
+    },
+}
+
 COT_CFG_DEFECTO = {
     'condiciones_pago': ['Contado', 'Contra-entrega', 'Crédito 7 días', 'Crédito 15 días', 'Crédito 30 días', 'Factura Negociable', 'Adelanto'],
     'validez': ['5 días', '7 días', '15 días', '30 días'],
@@ -127,6 +175,8 @@ COT_CFG_DEFECTO = {
     'motivos_anulacion_g': MOTIVOS_DEFECTO['ANULADA'],
     'campos': [],                                   # [{id, etiqueta, tipo, opciones, obligatorio, pdf, seccion, activo}]
     'semaforo': {'reciente': 30, 'medio': 90},
+    'empresas': EMPRESAS_DATOS_DEFECTO,             # v41.7: datos de cada empresa para el PDF (editables)
+    'permisos_empresa': {},                         # v41.7: {user_id: ['ANCLAJES', 'IMPORTBOLTS']}; sin dato = solo Anclajes
 }
 
 
@@ -143,8 +193,51 @@ def _cot_cfg():
                 pass
     except Exception:
         db.session.rollback()
+    emp = cfg.get('empresas') if isinstance(cfg.get('empresas'), dict) else {}
+    cfg['empresas'] = {k: dict(json.loads(json.dumps(EMPRESAS_DATOS_DEFECTO[k])), **(emp.get(k) or {})) for k in EMPRESAS_COT}
+    if not isinstance(cfg.get('permisos_empresa'), dict):
+        cfg['permisos_empresa'] = {}
     g.cot_cfg = cfg
     return cfg
+
+
+def _cot_empresas_de(uid=None, rol=None):
+    """v41.7 · Empresas por las que el usuario puede CREAR cotizaciones. Gerencia: todas. Vendedor: lo que Gerencia le habilitó
+    en Configuración (si nunca se le configuró, solo Anclajes, como hasta ahora)."""
+    uid = session.get('user_id') if uid is None else uid
+    rol = session.get('role') if rol is None else rol
+    if rol == 'admin':
+        return list(EMPRESAS_COT)
+    p = _cot_cfg()['permisos_empresa'].get(str(uid))
+    if p is None:
+        return ['ANCLAJES']
+    return [e for e in EMPRESAS_COT if e in p]
+
+
+def _cot_cuentas_agrupadas(cuentas):
+    """Cuentas por banco (en el orden en que se escribieron), con la ruta del logo para el PDF."""
+    grupos = []
+    for cta in cuentas or []:
+        b = cta.get('banco') if cta.get('banco') in BANCOS_COT else 'OTRO'
+        if not grupos or grupos[-1]['banco'] != b or (b == 'OTRO' and grupos[-1].get('nombre_libre') != cta.get('banco_nombre')):
+            logo = BANCOS_COT[b]['logo']
+            grupos.append({'banco': b, 'nombre': cta.get('banco_nombre') or BANCOS_COT[b]['nombre'], 'nombre_libre': cta.get('banco_nombre'),
+                           'ancho': BANCOS_COT[b].get('ancho', 50),
+                           'logo_path': os.path.join(app.root_path, 'static', 'img', logo).replace('\\', '/') if logo else '',
+                           'cuentas': []})
+        grupos[-1]['cuentas'].append(cta)
+    return grupos
+
+
+def _cot_empresa_pdf(emp):
+    """Datos de la empresa emisora para el PDF (pdf_cotizacion.html los usa si vienen; si no, sale lo de Anclajes de siempre)."""
+    d = _cot_cfg()['empresas'].get(emp) or EMPRESAS_DATOS_DEFECTO['ANCLAJES']
+    ruta = lambda f: os.path.join(app.root_path, 'static', 'img', f).replace('\\', '/') if f else ''
+    grupos = _cot_cuentas_agrupadas(d.get('cuentas'))
+    filas = [grupos[i:i + 2] for i in range(0, len(grupos), 2)]      # 2 bancos por fila, como la imagen de Anclajes
+    return {'razon_social': d.get('razon_social') or '', 'ruc': d.get('ruc') or '', 'lineas': d.get('lineas') or [],
+            'logo_path': ruta(d.get('logo') or 'logo.png'), 'bancos_filas': filas,
+            'bancos_img': ruta(d.get('imagen_bancos')) if not grupos and d.get('imagen_bancos') else ''}
 
 
 def _cot_color_grupo(titulo):
@@ -261,6 +354,8 @@ def _asegurar_cot():
         _agregar_columnas_si_faltan('cotizacion', [('alerta_stock', 'VARCHAR(10)'), ('campos_extra', 'TEXT')])
         _agregar_columnas_si_faltan('cotizacion_item', [('stock_origen', 'INTEGER'), ('stock_otro', 'INTEGER')])
         _agregar_columnas_si_faltan('cotizacion_doc', [('numero', 'VARCHAR(60)')])
+        _agregar_columnas_si_faltan('cotizacion', [('empresa', "VARCHAR(15) DEFAULT 'ANCLAJES'")])
+        _cot_migrar_empresa()
         _agregar_columnas_si_faltan('cotizacion_evento', [('tipo_mov', 'VARCHAR(15)'), ('estado_desde', 'VARCHAR(15)'),
                                                           ('estado_hacia', 'VARCHAR(15)'), ('motivo_categoria', 'VARCHAR(100)')])
         _cot_migrar_estados()
@@ -269,6 +364,28 @@ def _asegurar_cot():
         db.session.rollback()
         print(f"Aviso: no se pudo preparar el módulo de Cotizaciones: {e}")
     return _cot_ok
+
+
+def _cot_migrar_empresa():
+    """v41.7 · Correlativo propio por empresa: las cotizaciones de antes quedan como Anclajes (mismo número) y la unicidad pasa
+    de (año, correlativo) / número a (empresa, año, correlativo) / (empresa, número). Se puede correr muchas veces."""
+    with db.engine.begin() as cn:
+        cn.execute(text("UPDATE cotizacion SET empresa = 'ANCLAJES' WHERE empresa IS NULL OR empresa = ''"))
+    if db.engine.dialect.name != 'postgresql':
+        return
+    for sql in ("ALTER TABLE cotizacion DROP CONSTRAINT IF EXISTS uq_cotizacion_anio_correlativo",
+                "ALTER TABLE cotizacion DROP CONSTRAINT IF EXISTS cotizacion_numero_key",
+                "DROP INDEX IF EXISTS ix_cotizacion_numero_unico",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_cot_empresa_anio_corr ON cotizacion (empresa, anio, correlativo)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_cot_empresa_numero ON cotizacion (empresa, numero)",
+                "CREATE INDEX IF NOT EXISTS ix_cotizacion_empresa ON cotizacion (empresa)",
+                "ALTER TABLE cotizacion ALTER COLUMN empresa SET NOT NULL"):
+        try:
+            with db.engine.begin() as cn:
+                cn.execute(text("SET LOCAL lock_timeout = '5s'"))
+                cn.execute(text(sql))
+        except Exception as e:
+            app.logger.warning("Cotizaciones: %s → %s", sql, e)
 
 
 def _cot_migrar_estados():
@@ -295,7 +412,7 @@ with app.app_context():
 
 @app.context_processor
 def _cot_contexto():
-    return {'ESTADOS_COT': ESTADOS_COT, 'ESTADOS_HIST': ESTADOS_HIST, 'TIPOS_DOC': TIPOS_DOC, 'ROLES_COT': ROLES_COT, 'ORDEN_COT': ORDEN_COT, 'TIPOS_MOV': TIPOS_MOV,
+    return {'ESTADOS_COT': ESTADOS_COT, 'ESTADOS_HIST': ESTADOS_HIST, 'TIPOS_DOC': TIPOS_DOC, 'EMPRESAS_COT': EMPRESAS_COT, 'ROLES_COT': ROLES_COT, 'ORDEN_COT': ORDEN_COT, 'TIPOS_MOV': TIPOS_MOV,
             'cot_acciones': _cot_acciones, 'cot_ya': _cot_ya}
 
 
@@ -438,10 +555,15 @@ def _cot_crea_revision(c):
 
 
 def _cot_numerar(c):
-    """Pone el siguiente número del año. Si dos se guardan a la vez, el segundo toma el siguiente."""
+    """Pone el siguiente número del año DE SU EMPRESA (cada empresa tiene su correlativo). Si dos se guardan a la vez, el segundo
+    toma el siguiente. Gerencia puede fijar desde qué número sigue (Configuración → Empresas), solo para ese año."""
     c.anio = hora_peru().year
+    c.empresa = c.empresa or 'ANCLAJES'
+    sig = (_cot_cfg()['empresas'].get(c.empresa) or {}).get('siguiente') or {}
+    minimo = int(sig.get('numero') or 0) if isinstance(sig, dict) and sig.get('anio') == c.anio else 0
     for _ in range(8):
-        n = (db.session.query(func.max(Cotizacion.correlativo)).filter(Cotizacion.anio == c.anio).scalar() or 0) + 1
+        n = (db.session.query(func.max(Cotizacion.correlativo)).filter(Cotizacion.anio == c.anio, Cotizacion.empresa == c.empresa).scalar() or 0) + 1
+        n = max(n, minimo)
         c.correlativo, c.numero = n, f"COT-{c.anio}-{n:04d}"
         try:
             with db.session.begin_nested():
@@ -548,6 +670,7 @@ def _cot_filtros_lista():
     alerta_f = request.args.get('alerta', '')
     orden_f = request.args.get('orden', '')
     dep_f = request.args.get('dep', '')
+    emisora_f = request.args.get('emisora', '')
 
     hoy = hora_peru().date()
     if periodo in PERIODOS_COT:
@@ -590,6 +713,8 @@ def _cot_filtros_lista():
         base = base.filter(or_(hay_doc, and_(Cotizacion.orden_compra.isnot(None), Cotizacion.orden_compra != '')))
     elif oc_f == 'no':
         base = base.filter(~hay_doc, or_(Cotizacion.orden_compra.is_(None), Cotizacion.orden_compra == ''))
+    if emisora_f in EMPRESAS_COT:
+        base = base.filter(Cotizacion.empresa == emisora_f)
     if dep_f:
         base = base.filter(Cotizacion.cliente_id.in_(db.session.query(Client.id).filter(Client.departamento == dep_f)))
     if alerta_f == 'si':
@@ -605,7 +730,7 @@ def _cot_filtros_lista():
         Client.id.in_([x[0] for x in clientes_cot]), Client.departamento.isnot(None), Client.departamento != '').distinct()})
     return base, dict(uid=uid, ve_todo=ve_todo, vista=vista, texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, periodo=periodo,
                       cliente_f=cliente_f, empresa_f=empresa_f, moneda_f=moneda_f, venc_f=venc_f, oc_f=oc_f, alerta_f=alerta_f,
-                      orden_f=orden_f, dep_f=dep_f, deps=deps, hoy=hoy, clientes_cot=clientes_cot)
+                      orden_f=orden_f, dep_f=dep_f, emisora_f=emisora_f, deps=deps, hoy=hoy, clientes_cot=clientes_cot)
 
 
 def _cot_ordenar(q, orden_f):
@@ -711,8 +836,13 @@ def _cot_datos_formulario():
 @app.route('/cotizaciones/nueva')
 @_ruta_cot()
 def cot_nueva():
+    empresas = _cot_empresas_de()
+    if not empresas:
+        flash('No tienes habilitada ninguna empresa para crear cotizaciones. Pídele a Gerencia que te habilite Anclajes o Import Bolts.', 'error')
+        return redirect(url_for('cot_lista'))
     tc_hoy = obtener_tipo_cambio(usuario_solicitante="Sistema Automático")
-    return render_template('cot_form.html', tc=tc_hoy, modo_edicion=False, orden=None, **_cot_datos_formulario())
+    return render_template('cot_form.html', tc=tc_hoy, modo_edicion=False, orden=None, empresas_ok=empresas,
+                           empresa_actual=empresas[0], **_cot_datos_formulario())
 
 
 @app.route('/cotizaciones/<int:cot_id>/editar')
@@ -723,8 +853,8 @@ def cot_editar(cot_id):
         flash('Solo el vendedor dueño puede editar esta cotización.', 'error')
         return redirect(url_for('cot_detalle', cot_id=c.id))
     if c.estado not in ESTADOS_COT_EDITABLES:
-        flash(f'La cotización está en "{ESTADOS_COT[c.estado]["nombre"]}". Para corregirla, cámbiala primero a Borrador, '
-              f'Enviada o Aprobada.', 'error')
+        flash(f'La cotización está en "{ESTADOS_COT[c.estado]["nombre"]}". Para corregirla, primero regrésala a Cotizada '
+              f'(con motivo).', 'error')
         return redirect(url_for('cot_detalle', cot_id=c.id))
 
     items_js = []
@@ -782,6 +912,7 @@ def cot_editar(cot_id):
         'extras': {e['id']: e['valor'] for e in c.extras},
     }
     return render_template('cot_form.html', modo_edicion=True, orden=c, items_json=items_js, datos_cot=datos_cot, crea_revision=_cot_crea_revision(c),
+                           empresas_ok=[c.empresa or 'ANCLAJES'], empresa_actual=c.empresa or 'ANCLAJES',
                            tc=c.tipo_cambio or 1.0, **_cot_datos_formulario())
 
 
@@ -867,7 +998,11 @@ def cot_guardar():
         # 3. CABECERA
         nueva = c is None
         if nueva:
-            c = Cotizacion(vendedor_id=uid, estado='COTIZADA', creado_en=hora_peru())
+            emp = data.get('empresa') if data.get('empresa') in EMPRESAS_COT else 'ANCLAJES'
+            if emp not in _cot_empresas_de():
+                db.session.rollback()
+                return {'status': 'error', 'msg': f'No tienes permiso para cotizar por {EMPRESAS_COT[emp]["nombre"]}. Pídeselo a Gerencia.'}
+            c = Cotizacion(vendedor_id=uid, estado='COTIZADA', creado_en=hora_peru(), empresa=emp)
         else:
             anterior = _cot_snapshot(c)
             crea_rev = _cot_crea_revision(c)      # antes de cualquier flush (actualizado_en se actualiza solo)
@@ -988,6 +1123,7 @@ def cot_guardar():
         return {'status': 'error', 'msg': f'No se pudo guardar: {e}'}, 500
 
     return {'status': 'success', 'cot_id': c.id, 'numero': c.numero_visual, 'nueva': nueva, 'alerta_stock': c.alerta_stock,
+            'empresa': c.empresa, 'empresa_nombre': EMPRESAS_COT.get(c.empresa, {}).get('nombre', ''),
             'url_pdf': url_for('cot_pdf', cot_id=c.id), 'url_detalle': url_for('cot_detalle', cot_id=c.id),
             'url_editar': url_for('cot_editar', cot_id=c.id), 'url_lista': url_for('cot_lista'),
             'url_nueva': url_for('cot_nueva')}
@@ -1052,7 +1188,7 @@ def cot_pdf(cot_id):
         'plazo_entrega': texto_entrega,
         'vendedor_nombre': v.nombre_completo if v else '',
         'vendedor_cargo': (v.cargo_formal or "Asesor Comercial") if v else "Asesor Comercial",
-        'vendedor_email': (v.email_empresa or "ventas@importbolts.com") if v else "ventas@importbolts.com",
+        'vendedor_email': (v.email_empresa if v and v.email_empresa else _cot_cfg()['empresas'][c.empresa or 'ANCLAJES'].get('email_defecto', '')),
         'tbl_contents': lista_items,
         'simbolo': simbolo,
         'subtotal_bruto': f"{c.subtotal_bruto:,.2f}",
@@ -1068,6 +1204,7 @@ def cot_pdf(cot_id):
         'campos_extra': [{'etiqueta': e['etiqueta'], 'valor': e.get('texto', e['valor'])} for e in c.extras if e.get('pdf')],
         'logo_path': os.path.join(app.root_path, 'static', 'img', 'logo.png').replace('\\', '/'),
         'bancos_path': os.path.join(app.root_path, 'static', 'img', 'bancos.png').replace('\\', '/'),
+        'empresa_pdf': _cot_empresa_pdf(c.empresa or 'ANCLAJES'),      # v41.7: datos, logo y cuentas de la empresa que emite
     }
     html_pdf = render_template('pdf_cotizacion.html', **context)
     buf = io.BytesIO()
@@ -1101,7 +1238,7 @@ def _cot_subir_doc(c, archivo, tipo='OC', numero=''):
     if (ext == 'pdf' and not cab.startswith(b'%PDF')) or (ext in ('jpg', 'jpeg') and not cab.startswith(b'\xff\xd8\xff')) \
             or (ext == 'png' and not cab.startswith(b'\x89PNG')) or (ext == 'webp' and not (cab[:4] == b'RIFF' and cab[8:12] == b'WEBP')):
         return f'"{nombre}" no es un archivo válido (o su extensión no coincide).'
-    key = f"cotizaciones/{c.numero}/{tipo.lower()}_{uuid.uuid4().hex[:12]}.{ext}"
+    key = f"cotizaciones/{c.empresa or 'ANCLAJES'}/{c.numero}/{tipo.lower()}_{uuid.uuid4().hex[:12]}.{ext}"
     s3_client.upload_fileobj(io.BytesIO(datos), S3_BUCKET_NAME, key, ExtraArgs={'ContentType': COT_EXT_DOC[ext]})
     c.docs.append(CotizacionDoc(tipo=tipo, numero=numero or None, s3_key=key, nombre=secure_filename(nombre)[:200] or f'{tipo.lower()}.{ext}',
                                 content_type=COT_EXT_DOC[ext], bytes=len(datos), vigente=True, subido_por=_cot_usuario(),
@@ -1345,9 +1482,12 @@ def cot_duplicar(cot_id):
     o = Cotizacion.query.get_or_404(cot_id)
     if not _cot_puede_ver(o):
         return {'status': 'error', 'msg': 'No autorizado.'}, 403
+    if (o.empresa or 'ANCLAJES') not in _cot_empresas_de():
+        return {'status': 'error', 'msg': f'No tienes permiso para cotizar por {EMPRESAS_COT[o.empresa or "ANCLAJES"]["nombre"]}.'}
     ahora = hora_peru()
     try:
         c = Cotizacion(vendedor_id=session.get('user_id'), estado='COTIZADA', creado_en=ahora, fecha=ahora, duplicada_de_id=o.id,
+                       empresa=o.empresa or 'ANCLAJES',
                        estado_fecha=ahora, estado_por=_cot_usuario())
         for campo in ('cliente_id', 'atencion', 'contacto_telefono', 'contacto_area', 'contacto_correo',
                       'origen_inventario', 'moneda', 'tipo_cambio', 'subtotal', 'igv', 'total', 'descuento_tipo', 'descuento_valor',
@@ -1375,7 +1515,8 @@ def cot_duplicar(cot_id):
     except Exception as e:
         db.session.rollback()
         return {'status': 'error', 'msg': f'No se pudo duplicar: {e}'}, 500
-    return {'status': 'success', 'msg': f'Se creó {c.numero} (borrador).', 'url': url_for('cot_editar', cot_id=c.id)}
+    return {'status': 'success', 'msg': f'Se creó {c.numero} ({EMPRESAS_COT[c.empresa]["nombre"]}, Cotizada).', 'numero': c.numero,
+            'url': url_for('cot_editar', cot_id=c.id)}
 
 
 # ------------------------------------------------ CONTACTOS (desactivar en vez de borrar) ------------------------------------------------
@@ -1595,12 +1736,16 @@ def cot_config():
             if cid not in usados:
                 campos.append(dict(c, activo=False))
         nuevo['campos'] = campos
+        # v41.7 · Empresas emisoras (datos del PDF, cuentas, desde qué número sigue) y permisos de cada vendedor
+        empresas, err_emp = _cot_leer_empresas(f.get('empresas_json'), cfg)
+        errores += err_emp
+        nuevo['empresas'] = empresas
+        nuevo['permisos_empresa'] = _cot_leer_permisos(f.get('permisos_json'))
         if errores:
             for e in errores:
                 flash(e, 'error')
-            return render_template('cot_config.html', cfg=dict(cfg, **{k: v for k, v in nuevo.items() if k != 'semaforo'}),
-                                   TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, txt_motivos={
-                                       'PERDIDA': f.get('motivos_perdida', ''), 'ANULADA': f.get('motivos_anulacion', '')})
+            return _cot_config_render(dict(cfg, **{k: v for k, v in nuevo.items() if k != 'semaforo'}), {
+                'PERDIDA': f.get('motivos_perdida', ''), 'ANULADA': f.get('motivos_anulacion', '')})
         ahora = hora_peru()
         for clave, valor in nuevo.items():
             r = CotConfig.query.filter_by(clave=clave).first() or CotConfig(clave=clave)
@@ -1611,9 +1756,128 @@ def cot_config():
         g.pop('cot_cfg', None)
         flash('Configuración guardada.', 'success')
         return redirect(url_for('cot_config'))
-    ult = CotConfig.query.order_by(CotConfig.actualizado_en.desc()).first()
-    return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO, ultimo=ult, txt_motivos={
-        'PERDIDA': _cot_motivos_a_texto(cfg['motivos_perdida_g']), 'ANULADA': _cot_motivos_a_texto(cfg['motivos_anulacion_g'])})
+    return _cot_config_render(cfg, {'PERDIDA': _cot_motivos_a_texto(cfg['motivos_perdida_g']),
+                                    'ANULADA': _cot_motivos_a_texto(cfg['motivos_anulacion_g'])})
+
+
+@app.route('/cotizaciones/configuracion/pdf_ejemplo/<emp>')
+@_ruta_cot()
+def cot_config_pdf_prueba(emp):
+    """PDF de muestra con los datos guardados de la empresa (logo, cabecera, RUC, cuentas) para revisarlos."""
+    if session.get('role') != 'admin':
+        return "Solo Gerencia.", 403
+    if emp not in EMPRESAS_COT:
+        return "Empresa no válida", 404
+    u = User.query.get(session.get('user_id'))
+    items = [{'item': 1, 'sku': 'P08075I010C', 'um': 'UND', 'desc': 'PERNO HEX ASTM A325 F.N 1/2" X 1" R/C (EJEMPLO)', 'cant': 100, 'unit': '0.50', 'subtotal': '50.00'},
+             {'item': 2, 'sku': 'T06011M020A', 'um': 'UND', 'desc': 'TUERCA COBREADA GR-8.8 M10 (EJEMPLO)', 'cant': 100, 'unit': '0.20', 'subtotal': '20.00'}]
+    ctx = {'titulo_documento': 'COTIZACIÓN', 'codigo_pedido': f'COT-{hora_peru().year}-0000 (EJEMPLO)', 'mostrar_precios': True,
+           'fecha': hora_peru().strftime('%d/%m/%Y'), 'cliente_nombre': 'CLIENTE DE EJEMPLO S.A.C.', 'cliente_ruc': '20000000001',
+           'cliente_direccion_fiscal': 'AV. EJEMPLO 123 - LIMA', 'cliente_telefono': '999 999 999', 'contacto_atte': 'SR. EJEMPLO',
+           'orden_compra': '', 'vendedor_celular': (u.celular or '') if u else '', 'lugar_entrega': 'ALMACÉN DEL CLIENTE',
+           'plazo_entrega': 'Inmediato', 'vendedor_nombre': u.nombre_completo if u else '', 'vendedor_cargo': (u.cargo_formal or 'Asesor Comercial') if u else '',
+           'vendedor_email': (u.email_empresa if u and u.email_empresa else _cot_cfg()['empresas'][emp].get('email_defecto', '')),
+           'tbl_contents': items, 'simbolo': '$', 'subtotal_bruto': '70.00', 'label_descuento': 'DESCUENTO', 'monto_descuento': '- 0.00',
+           'subtotal_neto': '70.00', 'igv': '12.60', 'total': '82.60', 'son_letras': 'OCHENTA Y DOS CON 60/100 DOLARES AMERICANOS',
+           'condicion_pago': 'Contado', 'validez': '5 días', 'observacion': 'PDF DE EJEMPLO PARA REVISAR LOS DATOS DE LA EMPRESA',
+           'campos_extra': [], 'logo_path': '', 'bancos_path': '', 'empresa_pdf': _cot_empresa_pdf(emp)}
+    buf = io.BytesIO()
+    res = pisa.CreatePDF(src=render_template('pdf_cotizacion.html', **ctx), dest=buf, encoding='utf-8')
+    if res.err:
+        return "<h3>No se pudo generar el PDF de ejemplo.</h3>", 500
+    buf.seek(0)
+    resp = send_file(buf, as_attachment=False, download_name=f"ejemplo_{emp.lower()}.pdf", mimetype='application/pdf')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _cot_logos_disponibles():
+    carpeta = os.path.join(app.root_path, 'static', 'img')
+    try:
+        return sorted(f for f in os.listdir(carpeta) if f.lower().endswith(('.png', '.jpg', '.jpeg')) and os.path.isfile(os.path.join(carpeta, f)))
+    except OSError:
+        return ['logo.png', 'logo_import.png']
+
+
+def _cot_config_render(cfg, txt_motivos):
+    anio = hora_peru().year
+    ultimos = {e: db.session.query(func.max(Cotizacion.correlativo)).filter(Cotizacion.anio == anio, Cotizacion.empresa == e).scalar() or 0
+               for e in EMPRESAS_COT}
+    vendedores = User.query.filter(User.role == 'vendedor', User.desactivado.isnot(True)).order_by(User.nombre_completo).all()
+    return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO,
+                           ultimo=CotConfig.query.order_by(CotConfig.actualizado_en.desc()).first(), txt_motivos=txt_motivos,
+                           EMPRESAS_COT=EMPRESAS_COT, BANCOS_COT=BANCOS_COT, MONEDAS_CTA=MONEDAS_CTA, LOGOS=_cot_logos_disponibles(),
+                           CUENTAS_ANC_IMG=CUENTAS_ANCLAJES_IMAGEN, ultimos=ultimos, anio=anio, vendedores_cfg=vendedores,
+                           permisos={str(v.id): _cot_empresas_de(v.id, 'vendedor') for v in vendedores})
+
+
+def _cot_leer_empresas(texto, cfg):
+    """Valida lo que viene de la sección Empresas de Configuración. Devuelve (empresas, errores)."""
+    try:
+        data = json.loads(texto or '{}')
+    except ValueError:
+        data = {}
+    if not data:                                    # la sección no vino: se deja como está
+        return cfg['empresas'], []
+    errores, res, anio = [], {}, hora_peru().year
+    logos = set(_cot_logos_disponibles())
+    for emp, base_e in cfg['empresas'].items():
+        d = data.get(emp) or {}
+        nom = EMPRESAS_COT[emp]['nombre']
+        e = dict(base_e)
+        e['razon_social'] = ' '.join(str(d.get('razon_social', e['razon_social'])).split())[:120]
+        e['ruc'] = re.sub(r'\D', '', str(d.get('ruc', e['ruc'])))[:11]
+        e['lineas'] = _cot_lineas(str(d.get('lineas', '\n'.join(e['lineas']))), max_items=6)
+        e['email_defecto'] = str(d.get('email_defecto', e.get('email_defecto', ''))).strip()[:120]
+        if d.get('logo') in logos:
+            e['logo'] = d['logo']
+        if not e['razon_social']:
+            errores.append(f'{nom}: falta la razón social.')
+        if len(e['ruc']) != 11:
+            errores.append(f'{nom}: el RUC debe tener 11 dígitos.')
+        cuentas = []
+        for i, cta in enumerate((d.get('cuentas') if isinstance(d.get('cuentas'), list) else e['cuentas'])[:20], start=1):
+            banco = cta.get('banco') if cta.get('banco') in BANCOS_COT else 'OTRO'
+            fila = {'banco': banco, 'moneda': cta.get('moneda') if cta.get('moneda') in MONEDAS_CTA else 'SOLES',
+                    'cuenta': ' '.join(str(cta.get('cuenta') or '').split())[:40], 'cci': ' '.join(str(cta.get('cci') or '').split())[:40],
+                    'nota': ' '.join(str(cta.get('nota') or '').split()).upper()[:30]}
+            if banco == 'OTRO':
+                fila['banco_nombre'] = ' '.join(str(cta.get('banco_nombre') or '').split())[:40]
+                if not fila['banco_nombre']:
+                    errores.append(f'{nom}: la cuenta {i} es de "Otro banco": escribe el nombre del banco.')
+            if not fila['cuenta']:
+                errores.append(f'{nom}: a la cuenta {i} ({BANCOS_COT[banco]["nombre"]}) le falta el número de cuenta.')
+            cuentas.append(fila)
+        e['cuentas'] = cuentas
+        sig = str(d.get('siguiente') or '').strip()
+        if sig:
+            if not sig.isdigit() or not 1 <= int(sig) <= 999999:
+                errores.append(f'{nom}: "siguiente número" debe ser un número entero.')
+            else:
+                ult = db.session.query(func.max(Cotizacion.correlativo)).filter(Cotizacion.anio == anio, Cotizacion.empresa == emp).scalar() or 0
+                if int(sig) <= ult:
+                    errores.append(f'{nom}: ya existe hasta el N° {ult:04d} de {anio}; el siguiente número debe ser mayor.')
+                e['siguiente'] = {'anio': anio, 'numero': int(sig)}
+        else:
+            e['siguiente'] = None
+        res[emp] = e
+    return res, errores
+
+
+def _cot_leer_permisos(texto):
+    """{user_id: [empresas]} solo para vendedores activos (Gerencia siempre puede todo)."""
+    try:
+        data = json.loads(texto or '{}')
+    except ValueError:
+        data = {}
+    if not data:
+        return _cot_cfg()['permisos_empresa']
+    ids = {str(v.id) for v in User.query.filter(User.role == 'vendedor').all()}
+    res = dict(_cot_cfg()['permisos_empresa'])
+    for uid, emps in data.items():
+        if str(uid) in ids and isinstance(emps, list):
+            res[str(uid)] = [e for e in EMPRESAS_COT if e in emps]
+    return res
 
 
 # ------------------------------------------------ v41.2 · CLIENTES Y CONTACTOS (cartera) ------------------------------------------------
@@ -1922,16 +2186,16 @@ def _cot_xls_resumen(wb, titulo, lineas, cots, por_vendedor):
 
 
 def _cot_xls_cotizaciones(wb, cots, con_vendedor):
-    col = [('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('RUC / DNI', 13, 'txt'), ('Cliente', 36, 'txt'),
+    col = [('Emite', 13, 'txt'), ('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('RUC / DNI', 13, 'txt'), ('Cliente', 36, 'txt'),
            ('Rubro', 16, 'txt'), ('Departamento', 14, 'txt'), ('Provincia', 14, 'txt'), ('Distrito', 16, 'txt'), ('Atención', 22, 'txt')]
     col += [('Vendedor', 22, 'txt')] if con_vendedor else []
-    col += [('Empresa', 13, 'txt'), ('Moneda', 8, 'txt'), ('Valor venta', 13, 'num'), ('IGV', 11, 'num'), ('Total', 13, 'num'),
+    col += [('Inventario', 13, 'txt'), ('Moneda', 8, 'txt'), ('Valor venta', 13, 'num'), ('IGV', 11, 'num'), ('Total', 13, 'num'),
             ('Total S/', 13, 'num'), ('Total US$', 13, 'num'), ('Condición de pago', 16, 'txt'), ('OC cliente', 14, 'txt'), ('Fecha aprobada', 12, 'fecha'),
             ('Fecha venta', 12, 'fecha'), ('Comprobantes', 40, 'largo'), ('Válida hasta', 12, 'fecha'), ('Motivo (perdida / anulada)', 28, 'txt'), ('Estaba en', 11, 'txt')]
     filas = []
     for c in cots:
         cl = c.cliente
-        f = [c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], cl.documento, cl.nombre, cl.rubro or '', cl.departamento or '',
+        f = [EMPRESAS_COT.get(c.empresa or 'ANCLAJES', {}).get('nombre', c.empresa), c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], cl.documento, cl.nombre, cl.rubro or '', cl.departamento or '',
              cl.provincia or '', cl.distrito or '', c.atencion or '']
         f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
         f += [EMPRESA_XLS.get(c.origen_inventario, c.origen_inventario or ''), c.moneda, round(c.subtotal or 0, 2), round(c.igv or 0, 2),
@@ -1945,15 +2209,15 @@ def _cot_xls_cotizaciones(wb, cots, con_vendedor):
 
 
 def _cot_xls_items(wb, cots, con_vendedor):
-    col = [('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('Cliente', 30, 'txt'), ('Departamento', 14, 'txt')]
+    col = [('Emite', 12, 'txt'), ('N°', 16, 'txt'), ('Fecha', 11, 'fecha'), ('Estado', 11, 'txt'), ('Cliente', 30, 'txt'), ('Departamento', 14, 'txt')]
     col += [('Vendedor', 20, 'txt')] if con_vendedor else []
-    col += [('Tipo', 13, 'txt'), ('Empresa', 12, 'txt'), ('Código', 16, 'txt'), ('Descripción', 50, 'largo'), ('U.M.', 7, 'txt'),
+    col += [('Tipo', 13, 'txt'), ('Inventario', 12, 'txt'), ('Código', 16, 'txt'), ('Descripción', 50, 'largo'), ('U.M.', 7, 'txt'),
             ('Cantidad', 10, 'ent'), ('Moneda', 8, 'txt'), ('P. unit', 11, 'num'), ('Subtotal', 12, 'num')]
     filas = []
     for c in cots:
         for i in c.items:
             desc = i.descripcion if i.item_type == 'PRODUCTO' else ' '.join(x for x in (i.nombre_personalizado_titulo, i.nombre_personalizado) if x)
-            f = [c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], c.cliente.nombre, c.cliente.departamento or '']
+            f = [EMPRESAS_COT.get(c.empresa or 'ANCLAJES', {}).get('nombre', c.empresa), c.numero_visual, c.fecha, ESTADOS_COT[c.estado]['nombre'], c.cliente.nombre, c.cliente.departamento or '']
             f += [c.vendedor.nombre_completo if c.vendedor else ''] if con_vendedor else []
             sub = round(i.subtotal or 0, 2)
             f += [TIPOS_ITEM_XLS.get(i.item_type, i.item_type), EMPRESA_XLS.get(i.origen_inventario, '') if i.item_type == 'PRODUCTO' else '',
@@ -2007,8 +2271,10 @@ def cot_lista_excel():
         filtros.append(f"Cliente {cl.nombre if cl else ''}")
     if F['dep_f']:
         filtros.append(f"Departamento {F['dep_f']}")
+    if F['emisora_f'] in EMPRESAS_COT:
+        filtros.append(f"Emite {EMPRESAS_COT[F['emisora_f']]['nombre']}")
     if F['empresa_f']:
-        filtros.append(EMPRESA_XLS.get(F['empresa_f'], F['empresa_f']))
+        filtros.append('Inventario ' + EMPRESA_XLS.get(F['empresa_f'], F['empresa_f']))
     if F['moneda_f']:
         filtros.append('Soles' if F['moneda_f'] == 'PEN' else 'Dólares')
     if F['texto']:

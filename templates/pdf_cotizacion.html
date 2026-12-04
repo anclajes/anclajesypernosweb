@@ -89,7 +89,14 @@
     .row-total .t-lbl { border-left: 1px solid #000; }
     .row-total .t-val { border-right: 1px solid #000; }
 
-    /* --- 5. FIRMA --- */
+    /* --- 5. CUENTAS (v41.7: lista editable, mismo diseño que la imagen de Anclajes) --- */
+    .bancos { width: 100%; border-collapse: collapse; }
+    .bancos td { vertical-align: middle; padding: 3px 2px; }
+    .bco-logo { width: 58pt; text-align: center; }
+    .bco-txt { font-size: 6.8pt; line-height: 1.25; white-space: nowrap; }
+    .bco-cta { color: #c00000; }
+
+    /* --- 6. FIRMA --- */
     .firma-box { 
         text-align: center; font-size: 8pt; margin-top: 20px; 
         border-top: 1px solid #000; padding-top: 2px; width: 180pt; 
@@ -102,9 +109,13 @@
     <table style="width: 100%; border-collapse: collapse;">
         <tr>
             <td style="width: 20%; text-align: left; vertical-align: middle;">
-                <img src="{{ logo_path }}" style="width: 150px; height: auto;">
+                <img src="{{ empresa_pdf.logo_path if empresa_pdf else logo_path }}" style="width: 150px; height: auto;">
             </td>
             <td style="width: 50%; vertical-align: middle;">
+                {% if empresa_pdf %}
+                <div class="empresa-nombre">{{ empresa_pdf.razon_social }}</div>
+                <div class="empresa-datos">{% for l in empresa_pdf.lineas %}{{ l }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
+                {% else %}
                 <div class="empresa-nombre">ANCLAJES Y PERNOS S.A.C.</div>
                 <div class="empresa-datos">
                     JR. E.CORREA 407 SANTA LUZMILA<br>
@@ -112,10 +123,11 @@
                     Cel: 940 479 303<br>
                     Email: victorm@anclajesperu.com
                 </div>
+                {% endif %}
             </td>
             <td style="width: 30%; vertical-align: middle;">
                 <table class="ruc-table">
-                    <tr><td class="ruc-title">R.U.C. 20611624671</td></tr>
+                    <tr><td class="ruc-title">R.U.C. {{ empresa_pdf.ruc if empresa_pdf else '20611624671' }}</td></tr>
                     <tr><td class="coti-title">{{ titulo_documento }}</td></tr>
                     <tr><td class="num-title">N&deg; {{ codigo_pedido }}</td></tr>
                 </table>    
@@ -250,7 +262,28 @@
     <table style="margin-top: 15px; width: 100%; border-collapse: collapse;">
         <tr>
             <td style="width: 65%; vertical-align: bottom;">
+                {% if empresa_pdf and empresa_pdf.bancos_filas %}
+                <table class="bancos">
+                    {% for fila in empresa_pdf.bancos_filas %}
+                    <tr>
+                        {% for b in fila %}
+                        <td class="bco-logo">{% if b.logo_path %}<img src="{{ b.logo_path }}" style="width: {{ b.ancho or 50 }}pt; height: auto;">{% else %}<b>{{ b.nombre }}</b>{% endif %}</td>
+                        <td class="bco-txt">
+                            {% for c in b.cuentas %}
+                            <span class="bco-cta">{{ c.moneda }}: {{ c.cuenta }}</span><br>
+                            {% if c.cci %}CCI: {{ c.cci }}{% if c.nota %} &middot; {{ c.nota }}{% endif %}<br>{% elif c.nota %}{{ c.nota }}<br>{% endif %}
+                            {% endfor %}
+                        </td>
+                        {% endfor %}
+                        {% if fila | length == 1 %}<td class="bco-logo">&nbsp;</td><td class="bco-txt">&nbsp;</td>{% endif %}
+                    </tr>
+                    {% endfor %}
+                </table>
+                {% elif empresa_pdf and empresa_pdf.bancos_img %}
+                <img src="{{ empresa_pdf.bancos_img }}" style="width: 1750pt; height: auto;">
+                {% elif not empresa_pdf %}
                 <img src="{{ bancos_path }}" style="width: 1750pt; height: auto;">
+                {% endif %}
             </td>
             <td style="width: 35%; vertical-align: bottom;">
                 <div class="firma-box">

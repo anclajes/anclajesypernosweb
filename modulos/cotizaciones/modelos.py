@@ -18,9 +18,12 @@ class Cotizacion(db.Model):
     El vendedor los cambia libremente (todo queda en el historial). Si se corrige una cotización que ya no es borrador,
     sube su revisión: COT-2026-0001-R1."""
     __tablename__ = 'cotizacion'
-    __table_args__ = (db.UniqueConstraint('anio', 'correlativo', name='uq_cotizacion_anio_correlativo'),)
+    # v41.7: el correlativo es propio de cada empresa emisora (Anclajes / Import Bolts)
+    __table_args__ = (db.UniqueConstraint('empresa', 'anio', 'correlativo', name='uq_cot_empresa_anio_corr'),
+                      db.UniqueConstraint('empresa', 'numero', name='uq_cot_empresa_numero'))
     id = db.Column(db.Integer, primary_key=True)
-    numero = db.Column(db.String(20), unique=True, nullable=False)          # COT-2026-0001
+    empresa = db.Column(db.String(15), nullable=False, default='ANCLAJES', index=True)   # v41.7: quién emite (ANCLAJES / IMPORTBOLTS)
+    numero = db.Column(db.String(20), nullable=False, index=True)           # COT-2026-0001 (único dentro de su empresa)
     anio = db.Column(db.Integer, nullable=False)
     correlativo = db.Column(db.Integer, nullable=False)
     revision = db.Column(db.Integer, default=0)                             # 0 = original; 1 = R1...
