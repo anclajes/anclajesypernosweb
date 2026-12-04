@@ -82,7 +82,11 @@
     .cz-ro { background: #f8fafc !important; border-color: #e2e8f0 !important; color: #0f172a; }
     .cz-nombre { font-weight: 800; font-size: .92rem; color: #0f172a; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
         padding: 6px 10px; min-height: 34px; }
-    .cz-head { border-left: 5px solid var(--theme-primary); }
+    .cz-head { border-left: 6px solid var(--emp-c, var(--theme-primary)); transition: border-color .2s; }
+    .cz-logo-box { height: 74px; min-width: 74px; max-width: 240px; padding: 4px 8px; border-radius: 12px; background: #fff;
+        border: 2px solid var(--c); box-shadow: 0 0 0 4px var(--f); align-items: center; justify-content: center; transition: all .2s; }
+    .cz-logo-box img { max-height: 100%; max-width: 100%; object-fit: contain; display: block; }
+    .cz-emp-nombre { font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--emp-c, var(--theme-primary)); }
     .cz-head .cz-tit { font-size: 1.05rem; font-weight: 800; color: var(--theme-primary); margin: 0; }
     .cz-seg .btn { font-weight: 700; font-size: .8rem; }
     .cz-inv .btn { font-weight: 800; font-size: .82rem; padding: 6px 10px; }
@@ -123,12 +127,14 @@
 </style>
 
 <!-- ENCABEZADO: título + moneda / T.C. + volver -->
-<div class="cz-card cz-head mb-3">
+<div class="cz-card cz-head mb-3" id="czHead" style="--emp-c: {{ EMPRESAS_COT[empresa_actual or 'ANCLAJES'].color }}">
     <div class="cz-b d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
         <div class="d-flex align-items-center gap-3">
-            {% set logos_emp = {'ANCLAJES': 'img/logo.png', 'IMPORTBOLTS': 'img/logo_import.png'} %}
-            <img id="czLogoEmp" src="{{ url_for('static', filename=logos_emp.get(empresa_actual or 'ANCLAJES', 'img/logo.png')) }}" alt="Logo" style="height: 38px; max-width: 120px; object-fit: contain;" class="d-none d-sm-block"
-                 data-anc="{{ url_for('static', filename='img/logo.png') }}" data-ib="{{ url_for('static', filename='img/logo_import.png') }}">
+            {#- v41.7 · Logo de la empresa que emite (recortado, grande) en un recuadro de su color; cambia con "Cotiza como" -#}
+            {% set EA = EMPRESAS_COT[empresa_actual or 'ANCLAJES'] %}
+            <div id="czLogoBox" class="cz-logo-box d-none d-sm-flex" style="--c: {{ EA.color }}; --f: {{ EA.fondo }}" title="Emite {{ EA.nombre }}">
+                <img id="czLogoEmp" src="{{ url_for('cot_logo', emp=empresa_actual or 'ANCLAJES') }}" alt="Logo {{ EA.nombre }}">
+            </div>
             <div>
                 <h4 class="cz-tit">
                     <i class="bi bi-file-earmark-text"></i>
@@ -140,7 +146,8 @@
                         Nueva Cotización
                     {% endif %}
                 </h4>
-                <span class="text-muted small">Cotizaciones · {{ session.get('nombre') or session.get('username') }}
+                <span class="cz-emp-nombre" id="czEmpNombre"><i class="bi bi-building"></i> Emite {{ EMPRESAS_COT[empresa_actual or 'ANCLAJES'].nombre }}</span>
+                <span class="text-muted small">· {{ session.get('nombre') or session.get('username') }}
                     {% if modo_edicion and crea_revision %}· <span class="text-warning fw-bold" title="Se corrige otro día: lo más probable es que el cliente ya la tenga">al guardar se crea la revisión {{ orden.numero }}-R{{ (orden.revision or 0) + 1 }}</span>
                     {% elif modo_edicion %}· <span class="text-muted">corrección del mismo día (no crea revisión)</span>{% endif %}
                 </span>
@@ -4229,10 +4236,15 @@ function mostrarModalResumen() {
     };
 
     // v41.7 · Cambiar la empresa que emite (solo antes de guardar): cambia el logo y, si el carrito está vacío, el inventario
+    window.COT_EMPRESAS = {{ EMPRESAS_COT | tojson }};
     window.cotCambiarEmpresa = function (emp) {
         document.getElementById('czEmpresa').value = emp;
-        const lg = document.getElementById('czLogoEmp');
-        if (lg) lg.src = emp === 'IMPORTBOLTS' ? lg.dataset.ib : lg.dataset.anc;
+        const E = (window.COT_EMPRESAS || {})[emp] || {};
+        const lg = document.getElementById('czLogoEmp'), box = document.getElementById('czLogoBox');
+        if (lg) { lg.src = `/cotizaciones/logo/${emp}`; lg.alt = 'Logo ' + (E.nombre || ''); }
+        if (box) { box.style.setProperty('--c', E.color); box.style.setProperty('--f', E.fondo); box.title = 'Emite ' + (E.nombre || ''); }
+        const head = document.getElementById('czHead'); if (head) head.style.setProperty('--emp-c', E.color);
+        const nom = document.getElementById('czEmpNombre'); if (nom) nom.innerHTML = `<i class="bi bi-building"></i> Emite ${E.nombre || ''}`;
         if (!(carrito || []).length) {
             const r = document.getElementById(emp === 'IMPORTBOLTS' ? 'invImportBolts' : 'invAnclajes');
             if (r && !r.checked) { r.checked = true; if (window.cambiarInventario) window.cambiarInventario(emp); }

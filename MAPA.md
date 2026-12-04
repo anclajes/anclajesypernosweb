@@ -806,6 +806,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   "Pasar la imagen a lista editable" (`CUENTAS_ANCLAJES_IMAGEN`, revisar antes de guardar). "Ver PDF de ejemplo"
   (`cot_config_pdf_prueba`). Lista: etiqueta y filtro "Emite" (`emisora`); el filtro de antes ahora se llama "Inventario". Excel:
   columnas Emite e Inventario. Perfil (`perfil_usuario` en app.py): cada usuario edita su **cargo** (`cargo_formal`, firma del PDF).
+  Logos: `_cot_logo_rec(nombre)` recorta los márgenes blancos (Pillow) y guarda la copia en la carpeta temporal (`cot_logos/`);
+  la usan el PDF (logo alargado → columna de 34% y 185pt; cuadrado → 20% y 95pt) y la pantalla (`/cotizaciones/logo/<emp>`,
+  `cot_logo`). El formulario muestra el logo grande en un recuadro del color de la empresa y el borde del encabezado cambia de color.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

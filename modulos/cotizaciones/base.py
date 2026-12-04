@@ -229,14 +229,54 @@ def _cot_cuentas_agrupadas(cuentas):
     return grupos
 
 
+_COT_LOGOS_CACHE = {}
+
+
+def _cot_logo_rec(nombre):
+    """v41.7 · Logo sin los márgenes blancos (así se ve grande y nítido en el PDF y en pantalla). Se guarda una copia recortada en
+    la carpeta temporal y se reutiliza mientras el archivo original no cambie. Devuelve (ruta, ancho/alto)."""
+    orig = os.path.join(app.root_path, 'static', 'img', nombre or 'logo.png')
+    try:
+        mt = os.path.getmtime(orig)
+    except OSError:
+        return orig.replace('\\', '/'), 1.0
+    clave = (orig, mt)
+    if clave in _COT_LOGOS_CACHE and os.path.exists(_COT_LOGOS_CACHE[clave][0]):
+        return _COT_LOGOS_CACHE[clave]
+    try:
+        import tempfile
+        from PIL import Image
+        im = Image.open(orig).convert('RGBA')
+        fondo = Image.new('RGBA', im.size, (255, 255, 255, 255))
+        fondo.alpha_composite(im)
+        im = fondo.convert('RGB')
+        caja = im.convert('L').point(lambda v: 255 if v < 235 else 0).getbbox() or (0, 0, im.width, im.height)
+        m = max(4, int(0.02 * max(caja[2] - caja[0], caja[3] - caja[1])))
+        im = im.crop((max(0, caja[0] - m), max(0, caja[1] - m), min(im.width, caja[2] + m), min(im.height, caja[3] + m)))
+        if im.width > 1000:
+            im = im.resize((1000, round(im.height * 1000 / im.width)), Image.LANCZOS)
+        carpeta = os.path.join(tempfile.gettempdir(), 'cot_logos')
+        os.makedirs(carpeta, exist_ok=True)
+        destino = os.path.join(carpeta, f"{os.path.splitext(os.path.basename(nombre))[0]}_{int(mt)}.png")
+        im.save(destino, optimize=True)
+        res = (destino.replace('\\', '/'), im.width / max(1, im.height))
+    except Exception:
+        app.logger.exception('No se pudo recortar el logo %s', nombre)
+        res = (orig.replace('\\', '/'), 1.0)
+    _COT_LOGOS_CACHE[clave] = res
+    return res
+
+
 def _cot_empresa_pdf(emp):
     """Datos de la empresa emisora para el PDF (pdf_cotizacion.html los usa si vienen; si no, sale lo de Anclajes de siempre)."""
     d = _cot_cfg()['empresas'].get(emp) or EMPRESAS_DATOS_DEFECTO['ANCLAJES']
     ruta = lambda f: os.path.join(app.root_path, 'static', 'img', f).replace('\\', '/') if f else ''
     grupos = _cot_cuentas_agrupadas(d.get('cuentas'))
     filas = [grupos[i:i + 2] for i in range(0, len(grupos), 2)]      # 2 bancos por fila, como la imagen de Anclajes
+    logo, prop = _cot_logo_rec(d.get('logo') or 'logo.png')
+    ancho = prop >= 1.8                  # logo alargado (ej. Import Bolts): columna más ancha
     return {'razon_social': d.get('razon_social') or '', 'ruc': d.get('ruc') or '', 'lineas': d.get('lineas') or [],
-            'logo_path': ruta(d.get('logo') or 'logo.png'), 'bancos_filas': filas,
+            'logo_path': logo, 'logo_col': 34 if ancho else 20, 'logo_w': 185 if ancho else 95, 'bancos_filas': filas,
             'bancos_img': ruta(d.get('imagen_bancos')) if not grupos and d.get('imagen_bancos') else ''}
 
 
@@ -1758,6 +1798,17 @@ def cot_config():
         return redirect(url_for('cot_config'))
     return _cot_config_render(cfg, {'PERDIDA': _cot_motivos_a_texto(cfg['motivos_perdida_g']),
                                     'ANULADA': _cot_motivos_a_texto(cfg['motivos_anulacion_g'])})
+
+
+@app.route('/cotizaciones/logo/<emp>')
+@_ruta_cot()
+def cot_logo(emp):
+    """Logo recortado de la empresa (lo usa el formulario al elegir "Cotiza como")."""
+    if emp not in EMPRESAS_COT:
+        return "No existe", 404
+    ruta, _ = _cot_logo_rec(_cot_cfg()['empresas'][emp].get('logo'))
+    resp = send_file(ruta, mimetype='image/png', max_age=3600)
+    return resp
 
 
 @app.route('/cotizaciones/configuracion/pdf_ejemplo/<emp>')
