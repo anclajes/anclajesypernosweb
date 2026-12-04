@@ -122,7 +122,7 @@ class CotizacionItem(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     cotizacion_id = db.Column(db.Integer, db.ForeignKey('cotizacion.id'), nullable=False, index=True)
     orden = db.Column(db.Integer, default=0)
-    item_type = db.Column(db.String(20), default='PRODUCTO')                # PRODUCTO / FABRICACION / GLB
+    item_type = db.Column(db.String(20), default='PRODUCTO')                # PRODUCTO / FABRICACION / GLB / LIBRE (v41.4)
     origen_inventario = db.Column(db.String(20), default='ANCLAJES')
     product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=True)
     product_id_importbolts = db.Column(db.Integer, db.ForeignKey('product_importbolts.id'), nullable=True)

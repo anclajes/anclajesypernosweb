@@ -89,12 +89,20 @@
     .cz-inv .btn-check:checked + .cz-anc { background: #0B3D91; color: #fff !important; border-color: #0B3D91 !important; }
     .cz-inv .btn-check:checked + .cz-ib { background: #1B5E20; color: #fff !important; border-color: #1B5E20 !important; }
     .cz-filtros .select2-container .select2-selection--single { height: 31px !important; }
-    .cz-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .cz-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; background: #fff; position: relative; }
+    .cz-dual { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .cz-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; background: #fff; position: relative; min-width: 0; overflow: hidden; }
+    .cz-box .czf-mov { font-size: .72rem; min-width: 0; }
+    .cz-box .czf-mov .m { flex: 1 1 auto; min-width: 0; }
+    .cz-box .cz-lin { font-size: .72rem; color: #64748b; line-height: 1.35; overflow-wrap: anywhere; }
+    .cz-box .cz-aqui { font-size: .6rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: 1px 6px; background: #0f172a; color: #fff; white-space: nowrap; }
+    .cz-box .cz-ubi { font-size: .66rem; color: #64748b; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .cz-aviso { white-space: normal; max-width: 380px; }
+    .cz-aviso .czf-av { margin-top: 3px; }
+    #czAvisoResumen .czf-av { margin: 8px 12px 0; }
     .cz-box.activo { border-width: 2px; }
     .cz-box[data-inv="ANCLAJES"].activo { border-color: #0B3D91; background: #f3f7fd; }
     .cz-box[data-inv="IMPORTBOLTS"].activo { border-color: #1B5E20; background: #f2f9ed; }
-    .cz-box .t { font-size: .7rem; font-weight: 800; text-transform: uppercase; color: #64748b; display: flex; justify-content: space-between; }
+    .cz-box .t { font-size: .7rem; font-weight: 800; text-transform: uppercase; color: #64748b; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .cz-box .n { font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.2; }
     .cz-box .n.cero { color: #dc2626; }
     .cz-box .u { font-size: .72rem; color: #64748b; }
@@ -103,7 +111,7 @@
     .cz-mov .q { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .cz-mov .q.in { color: #15803d; } .cz-mov .q.out { color: #b91c1c; }
     .cz-mov .m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cz-hint { grid-column: 1 / -1; font-size: .76rem; border-radius: 8px; padding: 6px 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+    .cz-hint { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-size: .76rem; border-radius: 8px; padding: 6px 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
     .cz-linea { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
     .cz-tot td { padding: 3px 6px; font-size: .88rem; white-space: nowrap; }
     .cz-tot .gran { font-size: 1.6rem; font-weight: 900; color: var(--theme-primary); font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
@@ -111,7 +119,7 @@
     .cz-chip { display: inline-block; font-size: .62rem; font-weight: 800; border-radius: 4px; padding: 0 5px; color: #fff; }
     .cz-chip.ANCLAJES { background: #0B3D91; } .cz-chip.IMPORTBOLTS { background: #1B5E20; }
     .cz-kbd { font-size: .66rem; color: #94a3b8; }
-    @media (max-width: 576px) { .cz-dual { grid-template-columns: 1fr; } .cz-tot .gran { font-size: 1.3rem; } }
+    @media (max-width: 576px) { .cz-dual { grid-template-columns: minmax(0, 1fr); } .cz-tot .gran { font-size: 1.3rem; } }
 </style>
 
 <!-- ENCABEZADO: título + moneda / T.C. + volver -->
@@ -351,6 +359,8 @@
                     <label class="btn btn-outline-primary" for="modeFab"><i class="bi bi-tools"></i> Fabricación</label>
                     <input type="radio" class="btn-check" name="modeOption" id="modeGlb" autocomplete="off" onclick="cambiarModo('GLB')">
                     <label class="btn btn-outline-primary" for="modeGlb"><i class="bi bi-layers-half"></i> Armado</label>
+                    <input type="radio" class="btn-check" name="modeOption" id="modeLibre" autocomplete="off" onclick="cambiarModo('LIBRE')">
+                    <label class="btn btn-outline-primary" for="modeLibre" title="Algo que no está en el inventario: a pedido, importación, fabricación especial, etc."><i class="bi bi-pencil-square"></i> Libre</label>
                 </div>
             </div>
             <div class="cz-b">
@@ -409,12 +419,49 @@
                                 <button class="btn btn-success" type="button" onclick="abrirModalNuevoServicio()" title="Crear nuevo tipo"><i class="bi bi-plus-lg"></i></button>
                             </div>
                         </div>
-                        <div class="col-12 col-md-7">
+                        <div class="col-9 col-md-5">
                             <label class="cz-lbl">2. Descripción (EETT)</label>
                             <textarea id="fabDesc" class="form-control form-control-sm text-uppercase" rows="1" placeholder="Ej: ARANDELA PLANA..."></textarea>
                         </div>
+                        <div class="col-3 col-md-2">
+                            <label class="cz-lbl">U.M.</label>
+                            <input id="fabUM" class="form-control form-control-sm text-uppercase fw-bold text-center" list="czListaUM" maxlength="10" value="SRV">
+                        </div>
                     </div>
                 </div>
+
+                <!-- v41.4 · ÍTEM LIBRE: lo que no está en el inventario (a pedido, importación, fabricación especial, suministro...) -->
+                <div id="panelLibre" class="d-none">
+                    <div class="row g-2 mb-1">
+                        <div class="col-12 col-md-5">
+                            <label class="cz-lbl">Título <span class="text-lowercase fw-normal">(en negrita, opcional)</span></label>
+                            <input id="libTitulo" class="form-control form-control-sm text-uppercase fw-bold" list="czListaTitulos" maxlength="200"
+                                   placeholder="Ej: A PEDIDO, FABRICACIÓN ESPECIAL...">
+                        </div>
+                        <div class="col-8 col-md-4">
+                            <label class="cz-lbl">Código <span class="text-lowercase fw-normal">(opcional)</span></label>
+                            <input id="libCodigo" class="form-control form-control-sm text-uppercase" maxlength="50" placeholder="Del cliente, plano o proveedor">
+                        </div>
+                        <div class="col-4 col-md-3">
+                            <label class="cz-lbl">U.M.</label>
+                            <input id="libUM" class="form-control form-control-sm text-uppercase fw-bold text-center" list="czListaUM" maxlength="10" value="UND">
+                        </div>
+                        <div class="col-12">
+                            <label class="cz-lbl">Descripción *</label>
+                            <textarea id="libDesc" class="form-control form-control-sm text-uppercase" rows="2" maxlength="1500"
+                                      placeholder="Escribe todo el detalle: medidas, material, grado, acabado, norma, plano, plazo..."></textarea>
+                        </div>
+                    </div>
+                    <div class="small text-muted"><i class="bi bi-info-circle"></i> No está en el inventario: no tiene stock ni Kardex. Sale en el PDF con el título en negrita y tu descripción.</div>
+                </div>
+                <datalist id="czListaUM">
+                    <option value="UND"><option value="PZA"><option value="JGO"><option value="PAR"><option value="KIT"><option value="KG"><option value="TN">
+                    <option value="M"><option value="ML"><option value="M2"><option value="LOTE"><option value="GLB"><option value="SRV"><option value="CJA"><option value="MLL"><option value="ROLLO">
+                </datalist>
+                <datalist id="czListaTitulos">
+                    <option value="A PEDIDO"><option value="IMPORTACIÓN"><option value="FABRICACIÓN ESPECIAL"><option value="SUMINISTRO">
+                    <option value="SERVICIO"><option value="INSTALACIÓN"><option value="FLETE"><option value="OTROS">
+                </datalist>
 
                 <div id="panelGLB" class="d-none">
                     <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center mb-2">
@@ -468,6 +515,7 @@
                     <button class="btn btn-sm btn-outline-warning text-dark fw-bold py-0" onclick="aplicarDescuentoMasivo()" title="Aplicar descuento a todos los ítems"><i class="bi bi-percent"></i> Descuento masivo</button>
                 </div>
             </div>
+            <div id="czAvisoResumen"></div>
             <div class="table-responsive" style="min-height: 120px; max-height: 460px; overflow-y: auto;">
                 <table class="table table-sm table-hover mb-0 align-middle text-nowrap">
                     <thead class="table-light sticky-top small text-muted text-uppercase">
@@ -1713,7 +1761,7 @@ window.aplicarDescuentoItem = function(index) {
 
         modoActual = modo;
 
-        $('#panelProducto').addClass('d-none'); $('#panelFabricacion').addClass('d-none'); $('#panelGLB').addClass('d-none');
+        $('#panelProducto').addClass('d-none'); $('#panelFabricacion').addClass('d-none'); $('#panelGLB').addClass('d-none'); $('#panelLibre').addClass('d-none');
 
         $('#precioManualInput').prop('readonly', false); $('#info_stock').val(''); 
 
@@ -1724,6 +1772,7 @@ window.aplicarDescuentoItem = function(index) {
         else if (modo === 'FABRICACION') { $('#panelFabricacion').removeClass('d-none'); $('#info_stock').val('N/A'); document.getElementById('btnAgregar').disabled = false; } 
 
         else if (modo === 'GLB') { $('#panelGLB').removeClass('d-none'); $('#info_stock').val('ARMADO'); document.getElementById('btnAgregar').disabled = false; }
+        else if (modo === 'LIBRE') { $('#panelLibre').removeClass('d-none'); $('#info_stock').val('A PEDIDO'); document.getElementById('btnAgregar').disabled = false; setTimeout(() => $('#libDesc').focus(), 50); }
 
         calcularSubtotalPrevio();
 
@@ -2434,7 +2483,7 @@ document.getElementById('btnAgregar').addEventListener('click', () => {
 
         
 
-        unidadMedida = 'SRV'; 
+        unidadMedida = ($('#fabUM').val() || 'SRV').trim().toUpperCase().slice(0, 10) || 'SRV';
 
 
 
@@ -2490,6 +2539,23 @@ document.getElementById('btnAgregar').addEventListener('click', () => {
     // CASO C: MODO GLB / KIT
 
     // ======================================================
+
+    else if (modoActual === 'LIBRE') {
+        const escL = (t) => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+        const tit = ($('#libTitulo').val() || '').trim().toUpperCase();
+        const desc = ($('#libDesc').val() || '').trim().toUpperCase();
+        const cod = ($('#libCodigo').val() || '').trim().toUpperCase();
+        const um = ($('#libUM').val() || 'UND').trim().toUpperCase().slice(0, 10) || 'UND';
+        if (!desc) { $('#libDesc').focus(); return Swal.fire('Falta la descripción', 'Escribe qué estás cotizando (medidas, material, acabado...).', 'warning'); }
+        carrito.push({
+            id: null, sku: cod, nombre: (tit ? `<strong>${escL(tit)}</strong> ` : '') + escL(desc),
+            titulo_glb: tit, descripcion_glb: desc,
+            stock: 9999, cantidad: cant, precio: precio, precioBase: precioBase,
+            subtotal: parseFloat((cant * precio).toFixed(2)),
+            tipo_precio: 'Manual', tipo: 'LIBRE', um: um, desc_tipo: '', desc_valor: 0, desc_label: ''
+        });
+        $('#libDesc').val(''); $('#libCodigo').val('');   // el título y la U.M. se quedan para el siguiente
+    }
 
     else if (modoActual === 'GLB') {
 
@@ -3041,6 +3107,7 @@ function buscarClienteApi(force = false) {
         let etiquetaTipo = ''; let botonVer = ''; 
 
         if(item.tipo === 'FABRICACION') etiquetaTipo = '<span class="badge bg-warning text-dark ms-1" style="font-size:0.6rem">FAB</span>';
+        if(item.tipo === 'LIBRE') etiquetaTipo = '<span class="badge ms-1" style="font-size:0.6rem; background:#7c3aed" title="No está en el inventario">LIBRE</span>';
         if(item.tipo === 'GLB') { 
             etiquetaTipo = '<span class="badge bg-info text-dark ms-1" style="font-size:0.6rem">KIT</span>'; 
             let colorOjo = (claseStock !== '') ? 'btn-danger' : 'btn-outline-info';
@@ -3086,10 +3153,11 @@ function buscarClienteApi(force = false) {
                     <div class="product-name-cell" style="font-size: 0.85rem;">
                         ${nombreHtml} ${etiquetaTipo} ${badgeOrigen} ${badgeDescHtml}
                     </div>
-                    <div class="small text-muted fw-light">${item.sku}</div>
+                    <div class="small text-muted fw-light">${item.sku || (item.tipo === 'LIBRE' ? 'sin código · no está en inventario' : '')}</div>
                     <span id="badge_stock_${index}" class="badge bg-danger ms-1" style="font-size:0.6rem; display:${badgeDisplay};">
                         <i class="bi bi-exclamation-triangle-fill"></i> ${textoBadge}
                     </span>
+                    ${item.tipo === 'PRODUCTO' && item.sku ? `<div class="cz-aviso" data-sku="${String(item.sku).replace(/"/g, '&quot;')}" data-inv="${item.origen_inventario || 'ANCLAJES'}"></div>` : ''}
                 </td>
                 <td class="text-center small text-muted fw-bold pt-3">${umVisual}</td>
                 
@@ -3129,6 +3197,7 @@ function buscarClienteApi(force = false) {
 
     actualizarTotalesGlobales();
     actualizarLockVisualInventario();
+    if (window.cotPintarAvisos) window.cotPintarAvisos();
     
     const tcActual = parseFloat($('#inputTC').val()) || 0;
     if(moneda === 'PEN') {
@@ -5255,7 +5324,8 @@ function setCampoConTooltip(idCampo, valor) {
         const stockOtro = (otroRaw === '' || otroRaw == null) ? null : Number(otroRaw);
         const tile = (i, st, existe) => `
             <div class="cz-box ${i === inv ? 'activo' : ''}" data-inv="${i}">
-                <div class="t"><span>${chip(i)} ${NOMBRE[i]}</span><span class="cz-ubi-${i}">${i === inv ? 'cotizas desde aquí' : ''}</span></div>
+                <div class="t"><span>${chip(i)} ${NOMBRE[i]}</span>${i === inv ? '<span class="cz-aqui">cotizas desde aquí</span>' : ''}</div>
+                <div class="cz-ubi cz-ubi-${i}"></div>
                 ${existe ? `<div class="n ${st <= 0 ? 'cero' : ''}">${fmt(st)} <span class="u">und</span></div>` : '<div class="u py-2">Este código no existe en esta empresa.</div>'}
                 <div class="cz-movs-${i} mt-1">${existe ? '<span class="u"><span class="spinner-border spinner-border-sm" style="width:.7rem;height:.7rem"></span> últimos movimientos…</span>' : ''}</div>
             </div>`;
@@ -5270,10 +5340,12 @@ function setCampoConTooltip(idCampo, valor) {
                 if (!d[i].existe) return;
                 const r = d[i].resumen || {};
                 $(`#cotStockDual .cz-movs-${i}`).html(
-                    `<div class="mb-1">${CotFichas.frescura(r)} <i class="bi bi-question-circle text-muted" style="cursor:help" title="${esc(CotFichas.textoLeyenda())}"></i> <span class="u">${esc(r.texto || '')}</span></div>` +
-                    `<div class="u mb-1"><i class="bi bi-clipboard-check"></i> Último conteo físico: ${r.conteo ? `<b>${esc(r.conteo.fecha)}</b> (hace ${r.conteo.dias} d)` : '<b>nunca</b>'}</div>` +
-                    (d[i].movs || []).slice(0, 3).map(m => CotFichas.movHtml(m)).join(''));
-                if (d[i].ubicacion) $(`#cotStockDual .cz-ubi-${i}`).text(`Ubic. ${d[i].ubicacion}`);
+                    `<div class="mb-1">${CotFichas.frescura(r)} <i class="bi bi-question-circle text-muted" style="cursor:help" title="${esc(CotFichas.textoLeyenda())}"></i></div>` +
+                    `<div class="cz-lin">${esc(r.texto || '')}</div>` +
+                    `<div class="cz-lin mb-1"><i class="bi bi-clipboard-check"></i> Último conteo físico: ${r.conteo ? `<b>${esc(r.conteo.fecha)}</b> (hace ${r.conteo.dias} d)` : '<b>nunca</b>'}</div>` +
+                    (d[i].movs || []).slice(0, 3).map(m => CotFichas.movHtml(m)).join('') +
+                    (i === inv && (r.frescura === 'SIN_MOV' || r.frescura === 'ANTIGUA') ? CotFichas.aviso(r, i) : ''));
+                if (d[i].ubicacion) $(`#cotStockDual .cz-ubi-${i}`).text(`Ubic. ${d[i].ubicacion}`).attr('title', d[i].ubicacion);
             });
         }).catch(() => $('#cotStockDual [class^="cz-movs-"]').html('<span class="u">No se pudieron leer los movimientos.</span>'));
     }
@@ -5371,8 +5443,33 @@ function setCampoConTooltip(idCampo, valor) {
     function refrescarMovs() {
         const lineas = (carrito || []).filter(i => i.tipo === 'PRODUCTO' && i.sku)
             .map(i => ({ sku: i.sku, nombre: i.nombre, origen: i.origen_inventario || 'ANCLAJES', cantidad: i.cantidad }));
-        CotFichas.render(document.getElementById('cotMovsPanel'), lineas, { onCompletar: completarCon });
+        const p = CotFichas.render(document.getElementById('cotMovsPanel'), lineas, { onCompletar: completarCon });
+        Promise.resolve(p).then(pintarAvisos);
     }
+
+    // v41.4 · Aviso en cada fila del carrito según el Kardex de la empresa desde donde se cotiza
+    // (siempre recuerda revisar el stock físico; resalta los que nunca tuvieron movimientos o hace mucho no se mueven).
+    function pintarAvisos() {
+        const cont = { SIN_MOV: 0, ANTIGUA: 0 };
+        document.querySelectorAll('#tablaCarrito .cz-aviso').forEach(el => {
+            const sku = el.getAttribute('data-sku'), inv = el.getAttribute('data-inv');
+            const d = CotFichas.dato(sku, 5);
+            const x = d && d[inv];
+            if (!x || !x.existe || !x.resumen) { el.innerHTML = ''; return; }
+            const fr = x.resumen.frescura;
+            if (fr in cont) cont[fr]++;
+            el.innerHTML = CotFichas.aviso(x.resumen, inv, true);
+        });
+        const r = document.getElementById('czAvisoResumen');
+        if (!r) return;
+        const partes = [];
+        if (cont.SIN_MOV) partes.push(`<b>${cont.SIN_MOV} ítem${cont.SIN_MOV > 1 ? 's' : ''} sin movimientos</b> en el Kardex (nunca tuvieron entradas ni salidas)`);
+        if (cont.ANTIGUA) partes.push(`<b>${cont.ANTIGUA} sin movimiento hace tiempo</b>`);
+        r.innerHTML = partes.length ? `<div class="czf-av ${cont.SIN_MOV ? 'SIN_MOV' : 'ANTIGUA'}"><i class="bi bi-exclamation-octagon-fill"></i>
+            <span>${partes.join(' y ')}. Son los que más pueden diferir del stock real: <b>revisa el stock físico con Almacén antes de enviar la cotización.</b>
+            Mira el detalle de cada uno abajo, en "Stock de los ítems en las dos empresas".</span></div>` : '';
+    }
+    window.cotPintarAvisos = pintarAvisos;
 
     // "Completar con la otra empresa": lo que no alcanza en una empresa pasa a otra línea de la otra (mismo precio)
     function completarCon(sku, falta, con) {

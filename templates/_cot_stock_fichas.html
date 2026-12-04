@@ -30,6 +30,16 @@
     .czf-mov .f { color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .czf-mov .q { font-weight: 800; white-space: nowrap; } .czf-mov .q.in { color: #15803d; } .czf-mov .q.out { color: #b91c1c; }
     .czf-mov .m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* v41.4 · aviso por ítem según el Kardex de la empresa desde donde se cotiza */
+    .czf-av { display: flex; gap: 7px; align-items: flex-start; border-radius: 8px; padding: 5px 9px; font-size: .74rem; line-height: 1.3;
+        white-space: normal; border: 1px solid transparent; margin-top: 4px; }
+    .czf-av > i { font-size: .95rem; line-height: 1.1; flex: 0 0 auto; }
+    .czf-av.SIN_MOV { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
+    .czf-av.ANTIGUA { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+    .czf-av.MEDIA { background: #fefce8; border-color: #fde68a; color: #854d0e; padding: 3px 8px; }
+    .czf-av.RECIENTE { background: transparent; color: #64748b; padding: 0; font-size: .68rem; }
+    .czf.riesgo-SIN_MOV { border-left: 4px solid #dc2626; }
+    .czf.riesgo-ANTIGUA { border-left: 4px solid #f97316; }
     @media (max-width: 768px) {
         .czf > summary { grid-template-columns: 1fr 1fr; }
         .czf > summary .rot { display: none; }
@@ -72,6 +82,31 @@ window.CotFichas = (function () {
         if (!res) return '';
         const ic = { RECIENTE: 'bi-check-circle', MEDIA: 'bi-clock-history', ANTIGUA: 'bi-exclamation-triangle', SIN_MOV: 'bi-dash-circle' }[res.frescura];
         return `<span class="czf-fr ${res.frescura}" title="${esc(res.texto + ' · ' + textoLeyenda())}"><i class="bi ${ic}"></i> ${FRESCURA[res.frescura]}</span>`;
+    }
+
+    // v41.4 · Aviso por ítem: siempre se recomienda revisar el stock físico, pero se resalta donde hay más riesgo de error
+    // (nunca tuvo movimientos / hace mucho que no se mueve).  res = resumen de la empresa desde donde se cotiza.
+    function aviso(res, inv, corto) {
+        if (!res) return '';
+        const emp = NOMBRE[inv] || '';
+        const carga = res.carga_inicial ? ' (solo tiene la carga inicial por Excel)' : '';
+        const d = res.dias_sin_mov;
+        let ic, txt;
+        if (res.frescura === 'SIN_MOV') {
+            ic = 'bi-exclamation-octagon-fill';
+            txt = corto ? `<b>Sin movimientos en ${emp}</b>: revisa el stock físico antes de cotizar.`
+                        : `<b>Sin movimientos del producto en ${emp}</b>${carga}: nunca tuvo entradas ni salidas${res.conteo ? '' : ' y nunca se contó'}. <b>Se recomienda revisar el stock físico con Almacén antes de cotizar.</b>`;
+        } else if (res.frescura === 'ANTIGUA') {
+            ic = 'bi-exclamation-triangle-fill';
+            txt = `<b>Sin movimiento hace ${d != null ? d + ' días' : 'mucho tiempo'} en ${emp}</b>: confirma el stock físico antes de cotizar.`;
+        } else if (res.frescura === 'MEDIA') {
+            ic = 'bi-clock-history';
+            txt = `Último movimiento en ${emp} hace ${d != null ? d + ' días' : 'un tiempo'}: conviene confirmar el stock físico.`;
+        } else {
+            ic = 'bi-check2-circle';
+            txt = `Kardex de ${emp} al día. Igual confirma el stock físico al comprometer la entrega.`;
+        }
+        return `<div class="czf-av ${res.frescura}"><i class="bi ${ic}"></i><span>${txt}</span></div>`;
     }
 
     // Qué significa cada color (los días los configura Gerencia)
@@ -152,13 +187,19 @@ window.CotFichas = (function () {
                     : `<div class="stk">${chip(inv)}<br><span class="text-muted">no existe</span></div>`;
                 const fr = ['ANCLAJES', 'IMPORTBOLTS'].filter(i => d[i].existe).map(i => `${chip(i)} ${frescura(d[i].resumen)}`).join(' ');
                 const unico = Object.keys(g.pedido).length === 1;
+                // El peor caso entre las empresas desde donde se cotiza este ítem
+                const orden = ['SIN_MOV', 'ANTIGUA', 'MEDIA', 'RECIENTE'];
+                const peor = Object.keys(g.pedido).filter(i => d[i] && d[i].existe && d[i].resumen)
+                    .sort((a, b) => orden.indexOf(d[a].resumen.frescura) - orden.indexOf(d[b].resumen.frescura))[0];
+                const riesgo = peor ? d[peor].resumen.frescura : '';
+                const avisoHtml = (riesgo === 'SIN_MOV' || riesgo === 'ANTIGUA') ? aviso(d[peor].resumen, peor) : '';
                 const btn = (opts.onCompletar && cob.nivel === 'COMPLETA' && unico)
                     ? `<button type="button" class="btn btn-sm btn-outline-dark py-0 mt-1 fw-bold" data-czf-completar="${esc(g.sku)}|${cob.falta}|${cob.completarCon}"
                          onclick="event.preventDefault(); event.stopPropagation();">Completar con ${NOMBRE[cob.completarCon]}</button>` : '';
-                html += `<details class="czf" ${opts.abrirPrimero && idx === 0 ? 'open' : ''}>
+                html += `<details class="czf riesgo-${riesgo}" ${opts.abrirPrimero && idx === 0 ? 'open' : ''}>
                     <summary>
                         <div><b class="text-primary">${esc(g.sku)}</b> <span class="d-block text-truncate" style="max-width: 320px; font-size:.78rem" title="${esc(d.nombre || g.nombre)}">${esc(d.nombre || g.nombre)}</span>
-                             <div class="mt-1">${fr}</div></div>
+                             <div class="mt-1">${fr}</div>${avisoHtml}</div>
                         ${stk('ANCLAJES')}
                         ${stk('IMPORTBOLTS')}
                         <div><div class="cob ${cob.nivel}">${esc(cob.texto)}</div>${btn}</div>
@@ -176,6 +217,6 @@ window.CotFichas = (function () {
         }).catch(() => { el.innerHTML = '<div class="text-danger small">No se pudo leer el Kardex. Intenta de nuevo.</div>'; });
     }
 
-    return { pedir, dato, render, cobertura, frescura, movHtml, leyenda, textoLeyenda, NOMBRE, otroDe };
+    return { pedir, dato, render, cobertura, frescura, movHtml, leyenda, textoLeyenda, aviso, NOMBRE, otroDe };
 })();
 </script>

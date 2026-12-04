@@ -53,8 +53,8 @@
 <div class="row g-2 mb-3 cc-kpi">
     <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Clientes</div><div class="v">{{ '{:,}'.format(tot.clientes) }}</div></div></div></div>
     <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizaciones {{ '(' ~ ESTADOS_COT[fx.estado].nombre ~ ')' if fx.estado }}</div><div class="v">{{ '{:,}'.format(tot.n_filtro) }}</div></div></div></div>
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (equiv. USD)</div><div class="v">$ {{ '{:,.0f}'.format(tot.usd_filtro) }}</div></div></div></div>
-    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido (equiv. USD)</div><div class="v text-success">$ {{ '{:,.0f}'.format(tot.usd_venta) }}</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Cotizado (equiv. USD)</div><div class="v">$ {{ '{:,.2f}'.format(tot.usd_filtro) }}</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="l">Vendido (equiv. USD)</div><div class="v text-success">$ {{ '{:,.2f}'.format(tot.usd_venta) }}</div></div></div></div>
 </div>
 
 {% if not filas %}

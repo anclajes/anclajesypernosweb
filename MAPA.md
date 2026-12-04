@@ -738,6 +738,20 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Lista rediseñada (tarjetas por estado con monto equiv. USD, "Anuladas estando en…", marcas de retroceso / restaurada / reabierta,
   botón del siguiente paso). Gerencia: pestaña **Movimientos de estado** `/cotizaciones/movimientos` (`cot_estados.html`): conteos,
   matriz "desde qué estado", motivos más usados y detalle filtrable.
+- **v41.4 · Lista y aviso por ítem.** Filtros de `cot_lista`: periodos rápidos (`PERIODOS_COT` / `_cot_rango_periodo`: hoy, semana,
+  mes, mes anterior, 30 días, 3 meses, año; o fechas a mano), **cliente cotizado** (select con buscador por RUC o nombre, solo clientes
+  que el vendedor ya cotizó; Gerencia: todos), empresa (ANC / IB / mixta), moneda y en "Más": vencimiento (por vencer ≤3 días / vencidas),
+  OC (con / sin), solo con alerta de stock y orden (recientes, antiguas, mayor monto en equiv. USD, próximas a vencer). Chips de filtros
+  activos (se quitan con un clic) y total listado (`_cot_usd_q`). Montos de las tarjetas con 2 decimales (también en Clientes).
+  Armado: el cuadro de stock de las 2 empresas ya no se desborda (`minmax(0,1fr)`); aviso por ítem `CotFichas.aviso(resumen, inv)`
+  según el Kardex de la empresa desde donde se cotiza: **Sin movimientos** (rojo, recomienda revisar stock físico antes de cotizar),
+  sin movimiento hace tiempo (naranja), revisar (amarillo), al día (gris, igual recuerda confirmar). Sale en el cuadro de stock, en cada
+  fila del carrito (`pintarAvisos`, `#czAvisoResumen` con el conteo) y en las fichas (borde rojo/naranja; también en el detalle).
+- **v41.4 · Ítem LIBRE** (botón "Libre" en Agregar ítem, `item_type='LIBRE'`): lo que no está en el inventario (a pedido, importación,
+  fabricación especial, suministro, flete...). Título opcional en negrita (sugerencias), descripción libre de varias líneas (obligatoria,
+  hasta 2000 caracteres; en el PDF los saltos de línea se respetan), código opcional (del cliente, plano o proveedor; en el PDF "-" si
+  no hay) y U.M. libre (UND, JGO, KG, M, LOTE...). Sin stock ni Kardex, no genera alerta de stock. Fabricación: ahora también con U.M.
+  elegible (antes siempre SRV). La cantidad sigue siendo entera (columna `cantidad` Integer).
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Pruebas (en el entorno de Claude)

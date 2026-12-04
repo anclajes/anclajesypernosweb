@@ -17,6 +17,19 @@
     .cl-kpi .m { font-size: .72rem; color: #64748b; font-variant-numeric: tabular-nums; }
     .cl-filtros { background: #fff; border-radius: 12px; border: 1px solid #e8edf3; padding: 10px 12px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
     .cl-filtros label { font-size: .68rem; font-weight: 800; color: #64748b; text-transform: uppercase; display: block; margin-bottom: 2px; }
+    .cl-per { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .cl-per-t { font-size: .68rem; font-weight: 800; color: #64748b; text-transform: uppercase; margin-right: 4px; }
+    .cl-per a { text-decoration: none; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 999px; padding: 3px 11px; color: #334155;
+        font-weight: 700; font-size: .78rem; white-space: nowrap; }
+    .cl-per a:hover { border-color: #0B3D91; color: #0B3D91; }
+    .cl-per a.activa { background: #0B3D91; color: #fff; border-color: #0B3D91; }
+    .cl-res { font-size: .82rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .cl-act { display: inline-flex; align-items: center; gap: 2px; text-decoration: none; background: #e0e7ff; color: #3730a3; border-radius: 999px;
+        padding: 2px 6px 2px 10px; font-size: .74rem; font-weight: 700; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cl-act:hover { background: #c7d2fe; color: #312e81; }
+    .cl-filtros .select2-container .select2-selection--single { height: 31px; border-color: #dee2e6; }
+    .cl-filtros .select2-container .select2-selection__rendered { line-height: 29px; font-size: .85rem; }
+    .cl-filtros .select2-container .select2-selection__arrow { height: 29px; }
     .cl-sub { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 12px; font-size: .8rem; }
     .cl-sub a { text-decoration: none; border: 1px solid #e2e8f0; background: #fff; border-radius: 999px; padding: 3px 11px; color: #334155; font-weight: 700; }
     .cl-sub a.activa { background: #475569; color: #fff; border-color: #475569; }
@@ -48,18 +61,21 @@
 </style>
 
 {# ---------- tarjetas por estado ---------- #}
-{% set args_base = dict(q=texto or None, vendedor=vendedor_f or None, desde=desde or None, hasta=hasta or None) %}
+{% set args_base = dict(q=texto or None, vendedor=vendedor_f or None, periodo=periodo or None,
+                        desde=(desde if not periodo else '') or None, hasta=(hasta if not periodo else '') or None,
+                        cliente=cliente_f or None, empresa=empresa_f or None, moneda=moneda_f or None, venc=venc_f or None,
+                        oc=oc_f or None, alerta=alerta_f or None, orden=orden_f or None) %}
 <div class="cl-kpis">
     <a href="{{ url_for('cot_lista', vista='curso', **args_base) }}" class="cl-kpi {{ 'activa' if vista == 'curso' }}" style="--c: #0B3D91">
         <div class="t"><i class="bi bi-lightning-charge-fill"></i> En curso</div>
-        <div class="n">{{ conteo.curso }}</div><div class="m">$ {{ '{:,.0f}'.format(usd.curso) }}</div></a>
+        <div class="n">{{ conteo.curso }}</div><div class="m">$ {{ '{:,.2f}'.format(usd.curso) }}</div></a>
     {% for k, e in ESTADOS_COT.items() %}
     <a href="{{ url_for('cot_lista', vista=k, **args_base) }}" class="cl-kpi {{ 'activa' if vista == k }}" style="--c: {{ e.color }}">
         <div class="t"><i class="bi {{ e.icono }}"></i> {{ e.nombre }}</div>
-        <div class="n">{{ conteo.get(k, 0) }}</div><div class="m">$ {{ '{:,.0f}'.format(usd.get(k, 0)) }}</div></a>
+        <div class="n">{{ conteo.get(k, 0) }}</div><div class="m">$ {{ '{:,.2f}'.format(usd.get(k, 0)) }}</div></a>
     {% endfor %}
     <a href="{{ url_for('cot_lista', vista='todas', **args_base) }}" class="cl-kpi {{ 'activa' if vista == 'todas' }}" style="--c: #334155">
-        <div class="t"><i class="bi bi-collection"></i> Todas</div><div class="n">{{ conteo.todas }}</div><div class="m">equiv. USD</div></a>
+        <div class="t"><i class="bi bi-collection"></i> Todas</div><div class="n">{{ conteo.todas }}</div><div class="m">$ {{ '{:,.2f}'.format(usd_filtro) }}</div></a>
 </div>
 
 {% if vista == 'ANULADA' and anuladas_desde %}
@@ -72,24 +88,109 @@
 </div>
 {% endif %}
 
-{# ---------- filtros ---------- #}
-<form class="cl-filtros" method="GET">
-    <input type="hidden" name="vista" value="{{ vista }}">
-    <div style="flex: 1 1 220px;"><label>Buscar</label>
-        <div class="input-group input-group-sm"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-        <input name="q" value="{{ texto }}" class="form-control" placeholder="N°, cliente, RUC, contacto u OC"></div></div>
-    <div><label>Desde</label><input type="date" name="desde" value="{{ desde }}" class="form-control form-control-sm"></div>
-    <div><label>Hasta</label><input type="date" name="hasta" value="{{ hasta }}" class="form-control form-control-sm"></div>
-    {% if ve_todo %}
-    <div><label>Vendedor</label>
-        <select name="vendedor" class="form-select form-select-sm" style="min-width: 190px;">
-            <option value="">Todos</option>
-            {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor_f == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}
-        </select></div>
-    {% endif %}
-    <button class="btn btn-sm btn-primary fw-bold px-3"><i class="bi bi-funnel"></i> Filtrar</button>
-    <a href="{{ url_for('cot_lista', vista=vista) }}" class="btn btn-sm btn-light border">Limpiar</a>
-</form>
+{# ---------- filtros (v41.4) ---------- #}
+{% set f_sin = dict(args_base) %}
+<div class="cl-filtros d-block">
+    <div class="cl-per mb-2">
+        <span class="cl-per-t"><i class="bi bi-calendar3"></i> Periodo</span>
+        {% set sin_per = dict(args_base, periodo=None, desde=None, hasta=None) %}
+        <a href="{{ url_for('cot_lista', vista=vista, **sin_per) }}" class="{{ 'activa' if not periodo and not desde and not hasta }}">Todo</a>
+        {% for k, nom in PERIODOS_COT.items() %}
+        <a href="{{ url_for('cot_lista', vista=vista, **dict(sin_per, periodo=k)) }}" class="{{ 'activa' if periodo == k }}">{{ nom }}</a>
+        {% endfor %}
+        <a href="#" class="{{ 'activa' if (desde or hasta) and not periodo }}" onclick="document.getElementById('clFechas').classList.toggle('d-none'); return false;"><i class="bi bi-calendar-range"></i> Elegir fechas</a>
+        {% if desde or hasta %}<span class="cl-muted ms-1">{{ desde | replace('-', '/') }} → {{ hasta | replace('-', '/') }}</span>{% endif %}
+    </div>
+    <form method="GET" id="clForm" class="d-flex flex-wrap gap-2 align-items-end">
+        <input type="hidden" name="vista" value="{{ vista }}">
+        {% if desde_estado %}<input type="hidden" name="desde_estado" value="{{ desde_estado }}">{% endif %}
+        <input type="hidden" name="periodo" id="clPeriodo" value="{{ periodo }}">
+        <div id="clFechas" class="d-flex gap-2 {{ '' if (desde or hasta) and not periodo else 'd-none' }}">
+            <div><label>Desde</label><input type="date" name="desde" value="{{ desde if not periodo }}" class="form-control form-control-sm cl-fecha"></div>
+            <div><label>Hasta</label><input type="date" name="hasta" value="{{ hasta if not periodo }}" class="form-control form-control-sm cl-fecha"></div>
+        </div>
+        <div style="flex: 1 1 200px;"><label>Buscar</label>
+            <div class="input-group input-group-sm"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input name="q" value="{{ texto }}" class="form-control" placeholder="N°, RUC, cliente, contacto, OC u observación"></div></div>
+        <div style="flex: 1 1 260px; min-width: 240px;"><label>Cliente cotizado <span class="text-lowercase fw-normal">({{ clientes_cot|length }})</span></label>
+            <select name="cliente" id="clCliente" class="form-select form-select-sm cl-auto">
+                <option value="">Todos los clientes</option>
+                {% for cid, cnom, cdoc, n in clientes_cot %}
+                <option value="{{ cid }}" {{ 'selected' if cliente_f == cid|string }}>{{ cdoc or 's/doc' }} · {{ cnom }} ({{ n }})</option>
+                {% endfor %}
+            </select></div>
+        {% if ve_todo %}
+        <div><label>Vendedor</label>
+            <select name="vendedor" class="form-select form-select-sm cl-auto" style="min-width: 170px;">
+                <option value="">Todos</option>
+                {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor_f == v.id|string }}>{{ v.nombre_completo }}</option>{% endfor %}
+            </select></div>
+        {% endif %}
+        <div><label>Empresa</label>
+            <select name="empresa" class="form-select form-select-sm cl-auto">
+                <option value="">Todas</option>
+                <option value="ANCLAJES" {{ 'selected' if empresa_f == 'ANCLAJES' }}>Anclajes</option>
+                <option value="IMPORTBOLTS" {{ 'selected' if empresa_f == 'IMPORTBOLTS' }}>Import Bolts</option>
+                <option value="MIXTO" {{ 'selected' if empresa_f == 'MIXTO' }}>Mixta (ANC + IB)</option>
+            </select></div>
+        <div><label>Moneda</label>
+            <select name="moneda" class="form-select form-select-sm cl-auto">
+                <option value="">Todas</option>
+                <option value="USD" {{ 'selected' if moneda_f == 'USD' }}>Dólares</option>
+                <option value="PEN" {{ 'selected' if moneda_f == 'PEN' }}>Soles</option>
+            </select></div>
+        <button type="button" class="btn btn-sm btn-light border fw-bold" data-bs-toggle="collapse" data-bs-target="#clMas">
+            <i class="bi bi-sliders"></i> Más{% set n_mas = [venc_f, oc_f, alerta_f, orden_f] | select | list | length %}{% if n_mas %} <span class="badge bg-primary">{{ n_mas }}</span>{% endif %}</button>
+        <button class="btn btn-sm btn-primary fw-bold px-3"><i class="bi bi-funnel"></i> Filtrar</button>
+        <div class="collapse w-100 {{ 'show' if n_mas }}" id="clMas">
+            <div class="d-flex flex-wrap gap-2 align-items-end pt-1">
+                <div><label>Vencimiento</label>
+                    <select name="venc" class="form-select form-select-sm cl-auto">
+                        <option value="">Cualquiera</option>
+                        <option value="por_vencer" {{ 'selected' if venc_f == 'por_vencer' }}>Por vencer (≤ 3 días)</option>
+                        <option value="vencidas" {{ 'selected' if venc_f == 'vencidas' }}>Vencidas sin respuesta</option>
+                    </select></div>
+                <div><label>OC del cliente</label>
+                    <select name="oc" class="form-select form-select-sm cl-auto">
+                        <option value="">Con o sin OC</option>
+                        <option value="si" {{ 'selected' if oc_f == 'si' }}>Con OC</option>
+                        <option value="no" {{ 'selected' if oc_f == 'no' }}>Sin OC</option>
+                    </select></div>
+                <div><label>Stock al cotizar</label>
+                    <select name="alerta" class="form-select form-select-sm cl-auto">
+                        <option value="">Todas</option>
+                        <option value="si" {{ 'selected' if alerta_f == 'si' }}>Solo con alerta (no alcanzaba)</option>
+                    </select></div>
+                <div><label>Ordenar por</label>
+                    <select name="orden" class="form-select form-select-sm cl-auto">
+                        <option value="">Más recientes</option>
+                        <option value="antiguas" {{ 'selected' if orden_f == 'antiguas' }}>Más antiguas</option>
+                        <option value="monto" {{ 'selected' if orden_f == 'monto' }}>Mayor monto</option>
+                        <option value="vence" {{ 'selected' if orden_f == 'vence' }}>Próximas a vencer</option>
+                    </select></div>
+            </div>
+        </div>
+    </form>
+    {# filtros activos: cada uno se quita con un clic #}
+    {% set activos = [] %}
+    {% if periodo %}{% set _ = activos.append((PERIODOS_COT[periodo], dict(args_base, periodo=None))) %}
+    {% elif desde or hasta %}{% set _ = activos.append(((desde or '…') ~ ' → ' ~ (hasta or '…'), dict(args_base, desde=None, hasta=None))) %}{% endif %}
+    {% if texto %}{% set _ = activos.append(('"' ~ texto ~ '"', dict(args_base, q=None))) %}{% endif %}
+    {% if cliente_f %}{% for cid, cnom, cdoc, n in clientes_cot if cliente_f == cid|string %}{% set _ = activos.append((cnom, dict(args_base, cliente=None))) %}{% endfor %}{% endif %}
+    {% if vendedor_f %}{% for v in vendedores if vendedor_f == v.id|string %}{% set _ = activos.append(('Vendedor: ' ~ v.nombre_completo, dict(args_base, vendedor=None))) %}{% endfor %}{% endif %}
+    {% if empresa_f %}{% set _ = activos.append(({'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'MIXTO': 'Mixta'}[empresa_f] or empresa_f, dict(args_base, empresa=None))) %}{% endif %}
+    {% if moneda_f %}{% set _ = activos.append(('Soles' if moneda_f == 'PEN' else 'Dólares', dict(args_base, moneda=None))) %}{% endif %}
+    {% if venc_f %}{% set _ = activos.append(('Vencidas' if venc_f == 'vencidas' else 'Por vencer', dict(args_base, venc=None))) %}{% endif %}
+    {% if oc_f %}{% set _ = activos.append(('Con OC' if oc_f == 'si' else 'Sin OC', dict(args_base, oc=None))) %}{% endif %}
+    {% if alerta_f %}{% set _ = activos.append(('Con alerta de stock', dict(args_base, alerta=None))) %}{% endif %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top">
+        <span class="cl-res"><b>{{ total_filas }}</b> cotización{{ 'es' if total_filas != 1 }} · <b>$ {{ '{:,.2f}'.format(usd_q) }}</b> <span class="cl-muted">equiv. USD</span></span>
+        {% for txt, args in activos %}
+        <a class="cl-act" href="{{ url_for('cot_lista', vista=vista, desde_estado=desde_estado or None, **args) }}" title="Quitar este filtro">{{ txt }} <i class="bi bi-x"></i></a>
+        {% endfor %}
+        {% if activos or orden_f %}<a href="{{ url_for('cot_lista', vista=vista) }}" class="small text-danger text-decoration-none fw-bold ms-1"><i class="bi bi-x-circle"></i> Quitar todos</a>{% endif %}
+    </div>
+</div>
 
 {% if not cotizaciones %}
 <div class="cl-tabla text-center text-muted py-5">
@@ -195,4 +296,20 @@
     El orden es Borrador → Enviada → Aprobada → Venta; regresar un paso, perder, anular o restaurar pide motivo y queda registrado.</div>
 
 {% include '_cot_acciones.html' %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const f = document.getElementById('clForm');
+    if (!f) return;
+    // Cliente: buscador por RUC o nombre
+    if (window.jQuery && jQuery.fn.select2) {
+        jQuery('#clCliente').select2({ width: '100%', placeholder: 'Todos los clientes', allowClear: true,
+            language: { noResults: () => 'Ningún cliente cotizado con ese RUC o nombre' } })
+            .on('change', () => f.submit());
+    }
+    // Los combos filtran apenas se cambian
+    f.querySelectorAll('select.cl-auto').forEach(s => { if (s.id !== 'clCliente') s.addEventListener('change', () => f.submit()); });
+    // Fechas a mano: dejan de usar el periodo rápido
+    f.querySelectorAll('.cl-fecha').forEach(i => i.addEventListener('change', () => { document.getElementById('clPeriodo').value = ''; }));
+});
+</script>
 {% endblock %}

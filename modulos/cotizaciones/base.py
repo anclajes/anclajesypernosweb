@@ -17,6 +17,7 @@
 # Este archivo NO se importa: app.py lo carga (lista MODULOS_EN_ARCHIVOS). Ver MAPA.md.
 # =====================================================================================
 from functools import wraps as _wraps_cot
+from sqlalchemy import case
 from models import Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja, CotConfig
 
 ROLES_COT = ['vendedor', 'admin', 'administracion']     # arman sus propias cotizaciones
@@ -383,7 +384,7 @@ def _cot_descripcion_html(i):
     if titulo:
         partes.append(f"<b>{html.escape(titulo)}</b>")
     if cuerpo:
-        partes.append(html.escape(cuerpo))
+        partes.append(html.escape(cuerpo).replace('\n', '<br>'))
     return ' '.join(partes)
 
 
@@ -444,6 +445,40 @@ def _cot_alerta_stock(items):
 
 
 # ------------------------------------------------ LISTA ------------------------------------------------
+# v41.4 · periodos rápidos de la lista (Hoy, Esta semana, Este mes, Mes anterior, ...)
+PERIODOS_COT = {
+    'hoy': 'Hoy', 'semana': 'Esta semana', 'mes': 'Este mes', 'mes_ant': 'Mes anterior',
+    '30d': 'Últimos 30 días', 'trim': 'Últimos 3 meses', 'anio': 'Este año',
+}
+
+
+def _cot_rango_periodo(p, hoy):
+    if p == 'hoy':
+        return hoy, hoy
+    if p == 'semana':
+        return hoy - timedelta(days=hoy.weekday()), hoy
+    if p == 'mes':
+        return hoy.replace(day=1), hoy
+    if p == 'mes_ant':
+        fin = hoy.replace(day=1) - timedelta(days=1)
+        return fin.replace(day=1), fin
+    if p == '30d':
+        return hoy - timedelta(days=29), hoy
+    if p == 'trim':
+        return hoy - timedelta(days=89), hoy
+    return hoy.replace(month=1, day=1), hoy
+
+
+def _cot_usd_q(q):
+    """Total en equivalente USD de lo que se está listando (con todos los filtros)."""
+    tot = 0.0
+    for mon, t, tdiv in q.with_entities(Cotizacion.moneda, func.sum(Cotizacion.total),
+                                        func.sum(Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0))) \
+                         .group_by(Cotizacion.moneda).order_by(None).all():
+        tot += float((tdiv if mon == 'PEN' else t) or 0)
+    return tot
+
+
 @app.route('/cotizaciones')
 @_ruta_cot()
 def cot_lista():
@@ -453,12 +488,33 @@ def cot_lista():
     texto = (request.args.get('q') or '').strip()
     vendedor_f = request.args.get('vendedor', '')
     desde, hasta = request.args.get('desde', ''), request.args.get('hasta', '')
+    # v41.4 · filtros rápidos
+    periodo = request.args.get('periodo', '')
+    cliente_f = request.args.get('cliente', '')
+    empresa_f = request.args.get('empresa', '')
+    moneda_f = request.args.get('moneda', '')
+    venc_f = request.args.get('venc', '')
+    oc_f = request.args.get('oc', '')
+    alerta_f = request.args.get('alerta', '')
+    orden_f = request.args.get('orden', '')
+
+    hoy = hora_peru().date()
+    if periodo in PERIODOS_COT:
+        d1, d2 = _cot_rango_periodo(periodo, hoy)
+        desde, hasta = d1.strftime('%Y-%m-%d'), d2.strftime('%Y-%m-%d')
+    elif desde or hasta:
+        periodo = ''
 
     base = Cotizacion.query
     if not ve_todo:
         base = base.filter(Cotizacion.vendedor_id == uid)
     elif vendedor_f.isdigit():
         base = base.filter(Cotizacion.vendedor_id == int(vendedor_f))
+    # Clientes ya cotizados (por el vendedor, o por todos si es Gerencia) para el buscador de cliente
+    clientes_cot = db.session.query(Client.id, Client.nombre, Client.documento, func.count(Cotizacion.id)) \
+        .join(Cotizacion, Cotizacion.cliente_id == Client.id) \
+        .filter(Cotizacion.id.in_(base.with_entities(Cotizacion.id))) \
+        .group_by(Client.id, Client.nombre, Client.documento).order_by(Client.nombre).all()
     try:
         if desde:
             base = base.filter(Cotizacion.fecha >= datetime.strptime(desde, '%Y-%m-%d'))
@@ -466,11 +522,30 @@ def cot_lista():
             base = base.filter(Cotizacion.fecha < datetime.strptime(hasta, '%Y-%m-%d') + timedelta(days=1))
     except ValueError:
         pass
+    if cliente_f.isdigit():
+        base = base.filter(Cotizacion.cliente_id == int(cliente_f))
+    if empresa_f in ('ANCLAJES', 'IMPORTBOLTS', 'MIXTO'):
+        base = base.filter(Cotizacion.origen_inventario == empresa_f)
+    if moneda_f in ('USD', 'PEN'):
+        base = base.filter(Cotizacion.moneda == moneda_f)
+    if venc_f == 'vencidas':
+        base = base.filter(Cotizacion.estado.in_(('BORRADOR', 'ENVIADA')), Cotizacion.fecha_vence < hoy)
+    elif venc_f == 'por_vencer':
+        base = base.filter(Cotizacion.estado.in_(('BORRADOR', 'ENVIADA')), Cotizacion.fecha_vence >= hoy,
+                           Cotizacion.fecha_vence <= hoy + timedelta(days=3))
+    hay_doc = db.session.query(CotizacionDoc.id).filter(CotizacionDoc.cotizacion_id == Cotizacion.id,
+                                                       CotizacionDoc.vigente.is_(True)).exists()
+    if oc_f == 'si':
+        base = base.filter(or_(hay_doc, and_(Cotizacion.orden_compra.isnot(None), Cotizacion.orden_compra != '')))
+    elif oc_f == 'no':
+        base = base.filter(~hay_doc, or_(Cotizacion.orden_compra.is_(None), Cotizacion.orden_compra == ''))
+    if alerta_f == 'si':
+        base = base.filter(Cotizacion.alerta_stock.in_(('COMPLETA', 'FALTA')))
     if texto:
         like = f"%{texto}%"
         base = base.join(Client, Cotizacion.cliente_id == Client.id).filter(or_(
             Cotizacion.numero.ilike(like), Client.nombre.ilike(like), Client.documento.ilike(like),
-            Cotizacion.atencion.ilike(like), Cotizacion.orden_compra.ilike(like)))
+            Cotizacion.atencion.ilike(like), Cotizacion.orden_compra.ilike(like), Cotizacion.observacion.ilike(like)))
 
     # Conteo por estado (con los mismos filtros)
     conteo = {k: 0 for k in ESTADOS_COT}
@@ -506,8 +581,16 @@ def cot_lista():
     pagina = max(1, request.args.get('pagina', 1, type=int))
     por_pagina = 50
     total_filas = q.count()
-    cotizaciones = q.order_by(Cotizacion.fecha.desc(), Cotizacion.id.desc()) \
-                    .offset((pagina - 1) * por_pagina).limit(por_pagina).all()
+    if orden_f == 'monto':
+        usd_expr = case((Cotizacion.moneda == 'PEN', Cotizacion.total / func.nullif(Cotizacion.tipo_cambio, 0)), else_=Cotizacion.total)
+        q = q.order_by(func.coalesce(usd_expr, 0).desc(), Cotizacion.id.desc())
+    elif orden_f == 'vence':
+        q = q.order_by(Cotizacion.fecha_vence.is_(None), Cotizacion.fecha_vence.asc(), Cotizacion.id.desc())
+    elif orden_f == 'antiguas':
+        q = q.order_by(Cotizacion.fecha.asc(), Cotizacion.id.asc())
+    else:
+        q = q.order_by(Cotizacion.fecha.desc(), Cotizacion.id.desc())
+    cotizaciones = q.offset((pagina - 1) * por_pagina).limit(por_pagina).all()
     # Retrocesos y restauraciones de cada cotización (se marcan en la lista)
     marcas = {}
     if cotizaciones:
@@ -526,7 +609,10 @@ def cot_lista():
     return render_template('cot_lista.html', cotizaciones=cotizaciones, conteo=conteo, pestanas=pestanas, vista=vista,
                            texto=texto, vendedor_f=vendedor_f, desde=desde, hasta=hasta, vendedores=vendedores,
                            ve_todo=ve_todo, montos=montos, pagina=pagina, paginas=max(1, math.ceil(total_filas / por_pagina)),
-                           total_filas=total_filas, hoy=hora_peru().date(), MOTIVOS_COT=_cot_motivos(),
+                           total_filas=total_filas, hoy=hoy, MOTIVOS_COT=_cot_motivos(),
+                           periodo=periodo, PERIODOS_COT=PERIODOS_COT, cliente_f=cliente_f, clientes_cot=clientes_cot,
+                           empresa_f=empresa_f, moneda_f=moneda_f, venc_f=venc_f, oc_f=oc_f, alerta_f=alerta_f, orden_f=orden_f,
+                           usd_filtro=sum(usd[k] for k in ESTADOS_COT), usd_q=_cot_usd_q(q),
                            EDITABLES=ESTADOS_COT_EDITABLES, ALERTAS_STOCK=ALERTAS_STOCK, usd=usd, anuladas_desde=anuladas_desde,
                            desde_estado=desde_estado, marcas=marcas)
 
@@ -590,6 +676,11 @@ def cot_editar(cot_id):
             item.update(titulo_glb=d.nombre_personalizado_titulo, descripcion_glb=d.nombre_personalizado, stock=9999,
                         um=d.um or 'SRV', origen_inventario='ANCLAJES',
                         nombre=f"<strong>{html.escape(d.nombre_personalizado_titulo or '')}</strong> {html.escape(d.nombre_personalizado or '')}")
+        elif d.item_type == 'LIBRE':
+            item.update(sku=d.sku or '', titulo_glb=d.nombre_personalizado_titulo or '', descripcion_glb=d.nombre_personalizado or '',
+                        stock=9999, um=d.um or 'UND', origen_inventario='ANCLAJES',
+                        nombre=(f"<strong>{html.escape(d.nombre_personalizado_titulo)}</strong> " if d.nombre_personalizado_titulo else '')
+                        + html.escape(d.nombre_personalizado or ''))
         elif d.item_type == 'GLB':
             item.update(sku='GLB', titulo_glb=d.nombre_personalizado_titulo, descripcion_glb=d.nombre_personalizado, stock=9999,
                         um=d.um or 'GLB', origen_inventario='ANCLAJES',
@@ -680,7 +771,7 @@ def cot_guardar():
         tc = _cot_float(data.get('tc'), 1.0) or 1.0
         filas, subtotal_calc = [], 0.0
         for n, it in enumerate(items_in):
-            tipo = it.get('tipo') if it.get('tipo') in ('PRODUCTO', 'FABRICACION', 'GLB') else 'PRODUCTO'
+            tipo = it.get('tipo') if it.get('tipo') in ('PRODUCTO', 'FABRICACION', 'GLB', 'LIBRE') else 'PRODUCTO'
             cant = int(max(1, _cot_float(it.get('cantidad'), 1)))
             precio = max(0.0, _cot_float(it.get('precio_final_venta', it.get('precio')), 0.0))
             sub = round(cant * precio, 2)
@@ -771,11 +862,17 @@ def cot_guardar():
                 origenes.add(origen)
             else:
                 titulo = (it.get('titulo_glb') or '').strip().upper()[:200]
-                cuerpo = (it.get('descripcion_glb') or re.sub(r'<[^>]*>', '', it.get('nombre') or '')).strip().upper()
+                cuerpo = (it.get('descripcion_glb') or ('' if tipo == 'LIBRE' else re.sub(r'<[^>]*>', '', it.get('nombre') or ''))).strip().upper()[:2000]
                 item.nombre_personalizado_titulo, item.nombre_personalizado = titulo, cuerpo
                 item.descripcion = f"{titulo} {cuerpo}".strip()[:600]
                 item.precio_catalogo_sistema = _cot_float(it.get('precio_catalogo_sistema'), 0.0)
-                if tipo == 'FABRICACION':
+                if tipo == 'LIBRE':
+                    # v41.4 · Ítem libre: no está en el inventario (sin stock ni Kardex); el código es opcional
+                    if not cuerpo:
+                        db.session.rollback()
+                        return {'status': 'error', 'msg': 'Hay un ítem libre sin descripción. Escribe qué estás cotizando.'}
+                    item.sku = (it.get('sku') or '').strip().upper()[:50]
+                elif tipo == 'FABRICACION':
                     sku = (it.get('sku') or '').strip()
                     prod = Product.query.filter_by(sku=sku).first() if sku else None
                     if prod:
@@ -849,7 +946,7 @@ def cot_pdf(cot_id):
     v = c.vendedor
     simbolo = "S/" if c.moneda == 'PEN' else "$"
     nombre_moneda = "SOLES" if c.moneda == 'PEN' else "DOLARES AMERICANOS"
-    lista_items = [{'item': n, 'sku': i.sku or 'SERV', 'um': i.um or 'UND', 'desc': _cot_descripcion_html(i), 'cant': i.cantidad,
+    lista_items = [{'item': n, 'sku': i.sku or ('-' if i.item_type == 'LIBRE' else 'SERV'), 'um': i.um or 'UND', 'desc': _cot_descripcion_html(i), 'cant': i.cantidad,
                     'unit': f"{i.precio_aplicado:,.2f}", 'subtotal': f"{i.subtotal:,.2f}"} for n, i in enumerate(c.items, start=1)]
     try:
         entera = int(c.total or 0)

@@ -111,8 +111,8 @@
                 {% for i in c.items %}
                 <tr>
                     <td class="ps-3 text-muted">{{ loop.index }}</td>
-                    <td class="cot-num fw-bold">{{ i.sku }}{% if i.item_type == 'PRODUCTO' %}<div class="small text-muted fw-normal">{{ 'Import Bolts' if i.origen_inventario == 'IMPORTBOLTS' else 'Anclajes' }}</div>{% endif %}</td>
-                    <td>{% if i.item_type == 'PRODUCTO' %}{{ i.descripcion }}{% else %}<b>{{ i.nombre_personalizado_titulo or '' }}</b> {{ i.nombre_personalizado or '' }}{% endif %}
+                    <td class="cot-num fw-bold">{{ i.sku or '—' }}{% if i.item_type == 'LIBRE' %}<div class="small fw-bold" style="color:#7c3aed">Ítem libre</div>{% endif %}{% if i.item_type == 'PRODUCTO' %}<div class="small text-muted fw-normal">{{ 'Import Bolts' if i.origen_inventario == 'IMPORTBOLTS' else 'Anclajes' }}</div>{% endif %}</td>
+                    <td>{% if i.item_type == 'PRODUCTO' %}{{ i.descripcion }}{% else %}<b>{{ i.nombre_personalizado_titulo or '' }}</b> <span style="white-space: pre-line">{{ i.nombre_personalizado or '' }}</span>{% endif %}
                         {% if i.kit_components %}<div class="small text-muted mt-1">{% for k in i.kit_components %}↳ {{ k.cantidad_requerida }} × {{ k.nombre }}<br>{% endfor %}</div>{% endif %}
                         {% if i.desc_label %}<div class="small text-danger">{{ i.desc_label }}</div>{% endif %}</td>
                     <td class="text-center">{{ i.um }}</td>
