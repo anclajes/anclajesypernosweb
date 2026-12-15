@@ -1,0 +1,835 @@
+# =====================================================================================
+# v43 · VERIFICACIÓN POR BULTO (ver MAPA.md, "## Verificación por bulto")
+# Conteo DIRECTO de un almacén abierto (paletas y bultos sueltos, p. ej. ALMACÉN 2): quien verifica busca el producto,
+# ve lo que dice el sistema en Anclajes y en Import Bolts (stock, ubicación, última auditoría, lo ya verificado y los
+# productos parecidos), cuenta (cajas × piezas + sueltas) y pega una ETIQUETA adhesiva A4 con número único V-00001 y QR.
+# El packing list es OPCIONAL (referencia + cantidad esperada, y los PDF adjuntos a la verificación para consultarlos).
+# NO cambia el stock: las diferencias se ven en el Resumen por producto y las corrige Gerencia con lo de siempre.
+# Usan: Auditor de stock, Almacén y Gerencia (admin). Crean / cierran verificaciones: Almacén y Gerencia.
+# Este archivo NO se importa: app.py lo carga con exec (MODULOS_EN_ARCHIVOS) y comparte sus nombres.
+# =====================================================================================
+import difflib
+import unicodedata
+from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc
+
+VERIF_ROLES = ('admin', 'almacen', 'auditor_stock')            # verifican
+VERIF_ROLES_GESTION = ('admin', 'almacen')                      # crean / cierran verificaciones, anulan cualquier bulto
+VERIF_ROLES_VER = VERIF_ROLES + ('logistica', 'administracion')  # pueden abrir la ficha de un bulto (QR de la etiqueta)
+VERIF_EMPRESAS = {'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'NINGUNO': 'No registrado'}
+VERIF_ETIQUETA_EMPRESA = {'ANCLAJES': 'ANCLAJES', 'IMPORTBOLTS': 'IMPORT BOLTS', 'NINGUNO': 'NO REGISTRADO'}
+VERIF_MAX_FOTOS = 3
+VERIF_MAX_ETIQUETAS = 300
+VERIF_DOC_EXT = {'pdf': 'application/pdf', 'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                 'xls': 'application/vnd.ms-excel', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+                 'webp': 'image/webp'}
+
+NOMBRES_PAGINA.update({
+    'verif_lista': ('Auditoría', 'Verificación por bulto'),
+    'verif_campana': ('Auditoría', 'Verificación (bultos)'),
+    'verif_bulto_nuevo': ('Auditoría', 'Verificar bulto'),
+    'verif_bulto_editar': ('Auditoría', 'Editar bulto verificado'),
+    'verif_bulto': ('Auditoría', 'Bulto verificado'),
+    'verif_resumen': ('Auditoría', 'Verificación: resumen por producto'),
+})
+
+_verif_listo = False
+
+
+def _asegurar_verif():
+    """Crea las tablas del módulo si faltan (una sola vez). No toca ninguna tabla existente."""
+    global _verif_listo
+    if _verif_listo:
+        return True
+    try:
+        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc):
+            modelo.__table__.create(bind=db.engine, checkfirst=True)
+        _verif_listo = True
+    except Exception as e:
+        db.session.rollback()
+        print(f"Aviso: no se pudo preparar el módulo de Verificación por bulto: {e}")
+    return _verif_listo
+
+
+with app.app_context():
+    _asegurar_verif()
+
+
+# ------------------------------------------------ utilidades ------------------------------------------------
+def _verif_rol():
+    return session.get('role')
+
+
+def _verif_puede(roles=VERIF_ROLES):
+    return bool(session.get('user_id')) and _verif_rol() in roles
+
+
+def _verif_denegado():
+    if not session.get('user_id'):
+        return redirect(url_for('login'))
+    if _quiere_json():
+        return {'ok': False, 'msg': 'No autorizado'}, 403
+    return "Acceso denegado", 403
+
+
+def _verif_norm(texto):
+    """Mayúsculas, sin tildes y con espacios simples (para comparar textos escritos a mano)."""
+    t = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode('ascii')
+    return ' '.join(t.upper().split())
+
+
+def _verif_int(valor, defecto=0):
+    try:
+        v = int(str(valor).replace(',', '').strip())
+        return v
+    except (TypeError, ValueError):
+        return defecto
+
+
+def _verif_modelo(empresa):
+    return ProductImportBolts if empresa == 'IMPORTBOLTS' else Product
+
+
+def _verif_producto(empresa, pid):
+    if empresa not in ('ANCLAJES', 'IMPORTBOLTS') or not pid:
+        return None
+    return _verif_modelo(empresa).query.get(pid)
+
+
+def _verif_q_productos(empresa):
+    M = _verif_modelo(empresa)
+    q = M.query.filter(M.activo.is_(True))
+    if empresa == 'ANCLAJES':
+        q = q.filter(Product.es_shadow_importbolts.isnot(True))
+    return q
+
+
+def _verif_otro(empresa, sku):
+    """El mismo código en la OTRA empresa (o None)."""
+    if not sku or empresa not in ('ANCLAJES', 'IMPORTBOLTS'):
+        return None
+    otra = 'IMPORTBOLTS' if empresa == 'ANCLAJES' else 'ANCLAJES'
+    M = _verif_modelo(otra)
+    return _verif_q_productos(otra).filter(func.upper(M.sku) == sku.upper()).first()
+
+
+def _verif_ubic(p):
+    return ' '.join((getattr(p, 'ubicacion', '') or '').split())
+
+
+def _verif_prod_dict(p, empresa):
+    if not p:
+        return None
+    return {'empresa': empresa, 'empresa_txt': VERIF_EMPRESAS.get(empresa, empresa), 'id': p.id, 'sku': p.sku,
+            'nombre': p.nombre, 'familia': p.categoria or '', 'calidad': p.calidad or '', 'stock': p.stock_actual or 0,
+            'ubicacion': _verif_ubic(p), 'estado': p.estado or '', 'activo': bool(p.activo)}
+
+
+def _verif_usuario_nombre(u):
+    return (u.nombre_completo or u.username) if u else '-'
+
+
+def _verif_patron_almacen(almacen):
+    """Regex para encontrar el almacén dentro de una ubicación escrita a mano ('Almacén 2 - fila B' → ALMACEN 2)."""
+    tokens = _verif_norm(almacen).split()
+    if not tokens:
+        return None
+    return re.compile(r'\b' + r'\s*'.join(re.escape(t) for t in tokens) + r'\b')
+
+
+def _verif_campana_o_404(cid):
+    _asegurar_verif()
+    return VerifCampana.query.get_or_404(cid)
+
+
+def _verif_puede_editar(b):
+    """El que lo verificó o Almacén / Gerencia, y solo con la verificación abierta y el bulto vigente."""
+    if b.anulado or not b.campana.abierta:
+        return False
+    return _verif_rol() in VERIF_ROLES_GESTION or (b.verificado_por_id == session.get('user_id') and _verif_rol() in VERIF_ROLES)
+
+
+def _verif_relacionados(p, empresa, limite=8):
+    """Productos parecidos de la misma familia (otro acabado, otra rosca, otro largo) en las dos empresas."""
+    if not p or not p.categoria:
+        return []
+    base = _verif_norm(p.nombre)
+    candidatos = []
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        M = _verif_modelo(emp)
+        for x in _verif_q_productos(emp).filter(M.categoria == p.categoria).limit(800).all():
+            if (x.sku or '').upper() == (p.sku or '').upper():
+                continue
+            r = difflib.SequenceMatcher(None, base, _verif_norm(x.nombre)).ratio()
+            if r >= 0.72:
+                candidatos.append((r, emp, x))
+    candidatos.sort(key=lambda t: -t[0])
+    vistos, salida = set(), []
+    for r, emp, x in candidatos:
+        clave = (emp, x.id)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        d = _verif_prod_dict(x, emp)
+        salida.append(d)
+        if len(salida) >= limite:
+            break
+    return salida
+
+
+def _verif_ya_verificado(campana_id, empresa, pid, excluir_id=None):
+    if not campana_id or empresa not in ('ANCLAJES', 'IMPORTBOLTS') or not pid:
+        return []
+    campo = VerifBulto.product_importbolts_id if empresa == 'IMPORTBOLTS' else VerifBulto.product_id
+    q = VerifBulto.query.filter(VerifBulto.campana_id == campana_id, VerifBulto.empresa == empresa, campo == pid,
+                                VerifBulto.anulado.is_(False))
+    if excluir_id:
+        q = q.filter(VerifBulto.id != excluir_id)
+    return q.order_by(VerifBulto.id).all()
+
+
+def _verif_bulto_mini(b):
+    return {'id': b.id, 'numero': b.numero, 'tipo': b.tipo, 'ref': b.ref_bulto or '', 'cantidad': b.cantidad_total,
+            'detalle': b.detalle_conteo, 'ubicacion': b.ubicacion or '', 'fecha': b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha else '',
+            'por': _verif_usuario_nombre(b.verificado_por), 'url': url_for('verif_bulto', bid=b.id)}
+
+
+def _verif_ficha(empresa, pid, campana_id=None, excluir_id=None):
+    """Todo lo que el sistema sabe del producto elegido (para verlo mientras se cuenta)."""
+    p = _verif_producto(empresa, pid)
+    if not p:
+        return None
+    otro = _verif_otro(empresa, p.sku)
+    otra_emp = 'IMPORTBOLTS' if empresa == 'ANCLAJES' else 'ANCLAJES'
+    auditorias = {}
+    try:
+        ult = _ultimas_auditorias_aplicadas([p.sku]).get((p.sku or '').upper())
+        for origen, (reg, fecha) in (ult['por_origen'].items() if ult else []):
+            a = _auditoria_para_etiqueta(reg, fecha)
+            auditorias[origen] = f"{a['fecha']} · {a['auditor']} · {a['periodo']}"
+    except Exception:
+        app.logger.exception("Verificación: no se pudo leer la última auditoría de %s", p.sku)
+    ya = _verif_ya_verificado(campana_id, empresa, p.id, excluir_id)
+    return {
+        'prod': _verif_prod_dict(p, empresa),
+        'otra': _verif_prod_dict(otro, otra_emp),
+        'otra_empresa_txt': VERIF_EMPRESAS[otra_emp],
+        'auditoria': auditorias,
+        'ya_verificado': [_verif_bulto_mini(b) for b in ya],
+        'ya_total': sum(b.cantidad_total or 0 for b in ya),
+        'relacionados': _verif_relacionados(p, empresa),
+        'url_info': url_for('producto_info', sku=p.sku) if 'producto_info' in app.view_functions else '',
+    }
+
+
+def _verif_estados_fisicos():
+    try:
+        vals = CatalogoValor.query.filter_by(tipo='ESTADO_FISICO', activo=True).all()
+        return sorted({v.valor for v in vals})
+    except Exception:
+        return []
+
+
+# ------------------------------------------------ verificaciones (campañas) ------------------------------------------------
+@app.route('/verificacion')
+def verif_lista():
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    campanas = VerifCampana.query.order_by(VerifCampana.estado.asc(), VerifCampana.fecha_creacion.desc()).all()
+    conteos = dict(db.session.query(VerifBulto.campana_id, func.count(VerifBulto.id))
+                   .filter(VerifBulto.anulado.is_(False)).group_by(VerifBulto.campana_id).all())
+    piezas = dict(db.session.query(VerifBulto.campana_id, func.sum(VerifBulto.cantidad_total))
+                  .filter(VerifBulto.anulado.is_(False)).group_by(VerifBulto.campana_id).all())
+    return render_template('verif_lista.html', campanas=campanas, conteos=conteos, piezas=piezas,
+                           gestion=_verif_rol() in VERIF_ROLES_GESTION)
+
+
+@app.route('/verificacion/nueva', methods=['POST'])
+def verif_nueva():
+    if not _verif_puede(VERIF_ROLES_GESTION):
+        return _verif_denegado()
+    _asegurar_verif()
+    nombre = ' '.join((request.form.get('nombre') or '').split())[:150]
+    almacen = ' '.join((request.form.get('almacen') or '').split()).upper()[:100] or 'ALMACEN 2'
+    if len(nombre) < 3:
+        flash('Ponle un nombre a la verificación (por ejemplo "Almacén 2 · diciembre 2026").', 'error')
+        return redirect(url_for('verif_lista'))
+    c = VerifCampana(nombre=nombre, almacen=almacen, nota=(request.form.get('nota') or '').strip() or None,
+                     creado_por_id=session.get('user_id'), estado='ABIERTA')
+    db.session.add(c)
+    registrar_log(f"Abrió la verificación por bulto «{nombre}» ({almacen})", 'bi-upc-scan', 'text-primary')
+    db.session.commit()
+    flash(f'Verificación «{nombre}» creada. Ya pueden empezar a verificar bultos.', 'success')
+    return redirect(url_for('verif_campana', cid=c.id))
+
+
+@app.route('/verificacion/<int:cid>/estado', methods=['POST'])
+def verif_estado(cid):
+    if not _verif_puede(VERIF_ROLES_GESTION):
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    accion = request.form.get('accion')
+    if accion == 'cerrar' and c.abierta:
+        c.estado, c.cerrado_por_id, c.fecha_cierre = 'CERRADA', session.get('user_id'), hora_peru()
+        registrar_log(f"Cerró la verificación por bulto «{c.nombre}»", 'bi-lock', 'text-secondary')
+        flash('Verificación cerrada: ya no se pueden agregar ni editar bultos (sí ver, imprimir y exportar).', 'success')
+    elif accion == 'reabrir' and not c.abierta:
+        c.estado, c.cerrado_por_id, c.fecha_cierre = 'ABIERTA', None, None
+        registrar_log(f"Reabrió la verificación por bulto «{c.nombre}»", 'bi-unlock', 'text-primary')
+        flash('Verificación reabierta.', 'success')
+    elif accion == 'editar':
+        nombre = ' '.join((request.form.get('nombre') or '').split())[:150]
+        almacen = ' '.join((request.form.get('almacen') or '').split()).upper()[:100]
+        if len(nombre) >= 3:
+            c.nombre = nombre
+        if almacen:
+            c.almacen = almacen
+        c.nota = (request.form.get('nota') or '').strip() or None
+        flash('Datos de la verificación actualizados.', 'success')
+    db.session.commit()
+    return redirect(url_for('verif_campana', cid=c.id))
+
+
+def _verif_filtrar(c, args):
+    q = VerifBulto.query.filter(VerifBulto.campana_id == c.id)
+    if args.get('anulados') != '1':
+        q = q.filter(VerifBulto.anulado.is_(False))
+    texto = (args.get('q') or '').strip()
+    if texto:
+        m = re.match(r'^\s*V?-?0*(\d+)\s*$', texto, re.I)
+        if m and texto.upper().startswith('V'):
+            q = q.filter(VerifBulto.id == int(m.group(1)))
+        else:
+            filtro = _filtro_busqueda_flexible(texto, VerifBulto.sku, VerifBulto.descripcion, VerifBulto.ref_bulto,
+                                               VerifBulto.packing_ref, VerifBulto.ubicacion, VerifBulto.familia,
+                                               VerifBulto.calidad)
+            if m:
+                filtro = or_(filtro, VerifBulto.id == int(m.group(1)))
+            q = q.filter(filtro)
+    if args.get('empresa') in VERIF_EMPRESAS:
+        q = q.filter(VerifBulto.empresa == args['empresa'])
+    if args.get('tipo') in ('PALETA', 'SUELTO'):
+        q = q.filter(VerifBulto.tipo == args['tipo'])
+    if (args.get('por') or '').isdigit():
+        q = q.filter(VerifBulto.verificado_por_id == int(args['por']))
+    imp = args.get('imp')
+    if imp == 'sin':
+        q = q.filter(or_(VerifBulto.impresiones.is_(None), VerifBulto.impresiones == 0))
+    elif imp == 'si':
+        q = q.filter(VerifBulto.impresiones > 0)
+    if args.get('dif') == '1':
+        q = q.filter(VerifBulto.cantidad_packing.isnot(None), VerifBulto.cantidad_packing != VerifBulto.cantidad_total)
+    return q
+
+
+@app.route('/verificacion/<int:cid>')
+def verif_campana(cid):
+    if not _verif_puede():
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    vigentes = VerifBulto.query.filter_by(campana_id=c.id, anulado=False).all()
+    refs_paleta = {_verif_norm(b.ref_bulto) for b in vigentes if b.tipo == 'PALETA' and (b.ref_bulto or '').strip()}
+    kpi = {
+        'bultos': len(vigentes),
+        'paletas': len(refs_paleta),
+        'paletas_sin_ref': sum(1 for b in vigentes if b.tipo == 'PALETA' and not (b.ref_bulto or '').strip()),
+        'sueltos': sum(1 for b in vigentes if b.tipo == 'SUELTO'),
+        'piezas': sum(b.cantidad_total or 0 for b in vigentes),
+        'anclajes': sum(1 for b in vigentes if b.empresa == 'ANCLAJES'),
+        'importbolts': sum(1 for b in vigentes if b.empresa == 'IMPORTBOLTS'),
+        'ninguno': sum(1 for b in vigentes if b.empresa == 'NINGUNO'),
+        'sin_imprimir': sum(1 for b in vigentes if not b.impresiones),
+        'reimprimir': sum(1 for b in vigentes if b.reimprimir),
+        'dif_packing': sum(1 for b in vigentes if b.dif_packing not in (None, 0)),
+        'anulados': VerifBulto.query.filter_by(campana_id=c.id, anulado=True).count(),
+    }
+    ids_ver = {b.verificado_por_id for b in vigentes if b.verificado_por_id}
+    verificadores = User.query.filter(User.id.in_(ids_ver)).all() if ids_ver else []
+    bultos = _verif_filtrar(c, request.args).order_by(VerifBulto.id.desc()).limit(2000).all()
+    ids_sin_imprimir = [b.id for b in vigentes if not b.impresiones or b.reimprimir]
+    return render_template('verif_campana.html', c=c, kpi=kpi, bultos=bultos, verificadores=verificadores,
+                           ids_sin_imprimir=ids_sin_imprimir, gestion=_verif_rol() in VERIF_ROLES_GESTION,
+                           args=request.args, empresas=VERIF_EMPRESAS, docs=[d for d in c.docs if d.activo],
+                           puede_editar=_verif_puede_editar, formatos=VERIF_FORMATOS_ETIQUETA)
+
+
+# ------------------------------------------------ productos: búsqueda y ficha ------------------------------------------------
+@app.route('/verificacion/api/buscar')
+def verif_api_buscar():
+    if not _verif_puede():
+        return {'ok': False, 'msg': 'No autorizado'}, 403
+    texto = (request.args.get('q') or '').strip()
+    cid = _verif_int(request.args.get('cid'))
+    if len(texto) < 2:
+        return {'ok': True, 'resultados': []}
+    resultados = []
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        M = _verif_modelo(emp)
+        filtro = _filtro_busqueda_flexible(texto, M.sku, M.nombre, M.categoria, M.calidad)
+        for p in _verif_q_productos(emp).filter(filtro).order_by(M.sku).limit(40).all():
+            resultados.append(_verif_prod_dict(p, emp))
+    # Cuánto ya se verificó de cada uno en esta verificación
+    if cid and resultados:
+        for emp, campo in (('ANCLAJES', VerifBulto.product_id), ('IMPORTBOLTS', VerifBulto.product_importbolts_id)):
+            ids = [r['id'] for r in resultados if r['empresa'] == emp]
+            if not ids:
+                continue
+            filas = (db.session.query(campo, func.count(VerifBulto.id), func.sum(VerifBulto.cantidad_total))
+                     .filter(VerifBulto.campana_id == cid, VerifBulto.empresa == emp, VerifBulto.anulado.is_(False),
+                             campo.in_(ids)).group_by(campo).all())
+            ya = {pid: (n, tot) for pid, n, tot in filas}
+            for r in resultados:
+                if r['empresa'] == emp and r['id'] in ya:
+                    r['ya_bultos'], r['ya_total'] = ya[r['id']][0], int(ya[r['id']][1] or 0)
+    t = texto.upper()
+    resultados.sort(key=lambda r: (0 if r['sku'].upper() == t else 1 if r['sku'].upper().startswith(t) else 2,
+                                   r['sku'], r['empresa']))
+    return {'ok': True, 'resultados': resultados[:60], 'mas': len(resultados) > 60}
+
+
+@app.route('/verificacion/api/ficha')
+def verif_api_ficha():
+    if not _verif_puede():
+        return {'ok': False, 'msg': 'No autorizado'}, 403
+    ficha = _verif_ficha(request.args.get('emp'), _verif_int(request.args.get('id')),
+                         _verif_int(request.args.get('cid')), _verif_int(request.args.get('excluir')) or None)
+    if not ficha:
+        return {'ok': False, 'msg': 'No se encontró el producto.'}, 404
+    return {'ok': True, **ficha}
+
+
+# ------------------------------------------------ verificar un bulto ------------------------------------------------
+def _verif_form_ctx(c, b=None):
+    ficha = None
+    if b and b.empresa in ('ANCLAJES', 'IMPORTBOLTS'):
+        pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
+        ficha = _verif_ficha(b.empresa, pid, c.id, b.id)
+    previo = {}
+    if not b:
+        # "Otro producto en esta misma paleta": vuelve con el mismo tipo, referencia, ubicación y packing
+        previo = {k: (request.args.get(k) or '').strip() for k in ('tipo', 'ref', 'ubicacion', 'packing')}
+    return dict(c=c, b=b, ficha=ficha, previo=previo, estados=_verif_estados_fisicos(), max_fotos=VERIF_MAX_FOTOS)
+
+
+@app.route('/verificacion/<int:cid>/bulto/nuevo')
+def verif_bulto_nuevo(cid):
+    if not _verif_puede():
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    if not c.abierta:
+        flash('Esta verificación está cerrada.', 'error')
+        return redirect(url_for('verif_campana', cid=c.id))
+    return render_template('verif_bulto_form.html', **_verif_form_ctx(c))
+
+
+@app.route('/verificacion/bulto/<int:bid>/editar')
+def verif_bulto_editar(bid):
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    b = VerifBulto.query.get_or_404(bid)
+    if not _verif_puede_editar(b):
+        flash('Este bulto ya no se puede editar (verificación cerrada, bulto anulado o no lo verificaste tú).', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    return render_template('verif_bulto_form.html', **_verif_form_ctx(b.campana, b))
+
+
+def _verif_subir_foto(b, archivo):
+    ok, resultado = _validar_archivo_imagen(archivo)
+    if not ok:
+        return resultado
+    try:
+        s3_key = f"verificacion/{b.campana_id}/{b.id}/{uuid.uuid4().hex}.{resultado}"
+        s3_client.upload_fileobj(archivo, S3_BUCKET_NAME, s3_key, ExtraArgs={'ContentType': archivo.content_type})
+        db.session.add(VerifFoto(bulto_id=b.id, s3_key=s3_key, subido_por_id=session.get('user_id')))
+        return None
+    except Exception as e:
+        return f'No se pudo subir "{archivo.filename}": {e}'
+
+
+@app.route('/verificacion/<int:cid>/bulto/guardar', methods=['POST'])
+def verif_bulto_guardar(cid):
+    if not _verif_puede():
+        return {'ok': False, 'msg': 'No autorizado'}, 403
+    c = _verif_campana_o_404(cid)
+    if not c.abierta:
+        return {'ok': False, 'msg': 'La verificación está cerrada: ya no se pueden registrar bultos.'}
+    f = request.form
+    bid = _verif_int(f.get('bulto_id'))
+    b = None
+    if bid:
+        b = VerifBulto.query.get(bid)
+        if not b or b.campana_id != c.id:
+            return {'ok': False, 'msg': 'El bulto no existe.'}
+        if not _verif_puede_editar(b):
+            return {'ok': False, 'msg': 'Este bulto ya no se puede editar.'}
+
+    tipo = f.get('tipo') if f.get('tipo') in ('PALETA', 'SUELTO') else 'PALETA'
+    ref = ' '.join((f.get('ref_bulto') or '').split())[:100]
+    ubic = ' '.join((f.get('ubicacion') or '').split())[:200] or c.almacen
+    packing_ref = ' '.join((f.get('packing_ref') or '').split())[:150] or None
+    cant_packing = f.get('cantidad_packing')
+    cant_packing = _verif_int(cant_packing, None) if (cant_packing or '').strip() else None
+    if cant_packing is not None and cant_packing < 0:
+        return {'ok': False, 'msg': 'La cantidad según packing no puede ser negativa.'}
+
+    empresa = f.get('empresa')
+    errores = []
+    prod = None
+    descripcion = ''
+    if empresa in ('ANCLAJES', 'IMPORTBOLTS'):
+        prod = _verif_producto(empresa, _verif_int(f.get('producto_id')))
+        if not prod:
+            errores.append('Elige el producto.')
+    elif empresa == 'NINGUNO':
+        descripcion = ' '.join((f.get('descripcion_libre') or '').split())[:500]
+        if len(descripcion) < 4:
+            errores.append('Describe el material que no está en el sistema (medida, calidad, acabado).')
+    else:
+        errores.append('Elige el producto o marca "No está en el sistema".')
+
+    cajas = max(_verif_int(f.get('num_cajas')), 0)
+    pzas = max(_verif_int(f.get('pzas_por_caja')), 0)
+    sueltas = max(_verif_int(f.get('sueltas')), 0)
+    if cajas and pzas:
+        total = cajas * pzas + sueltas
+    else:
+        total = max(_verif_int(f.get('cantidad_total')), 0) or sueltas
+        if not total and cajas and not pzas:
+            errores.append('Indica cuántas piezas trae cada caja (o escribe el total).')
+    if total <= 0 and not errores:
+        errores.append('La cantidad contada debe ser mayor que cero.')
+    if total > 50_000_000:
+        errores.append('Revisa la cantidad: es demasiado grande.')
+
+    archivos = [a for a in request.files.getlist('fotos') if a and a.filename]
+    ya_fotos = len(b.fotos) if b else 0
+    if ya_fotos + len(archivos) > VERIF_MAX_FOTOS:
+        errores.append(f'Máximo {VERIF_MAX_FOTOS} fotos por bulto.')
+    if errores:
+        return {'ok': False, 'msg': ' '.join(errores)}
+
+    nuevo = b is None
+    antes = None
+    if nuevo:
+        b = VerifBulto(campana_id=c.id, verificado_por_id=session.get('user_id'), fecha=hora_peru())
+        db.session.add(b)
+    else:
+        antes = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
+                 'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
+                 'packing': f"{b.packing_ref or ''} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
+
+    b.tipo, b.ref_bulto, b.ubicacion = tipo, ref or None, ubic
+    b.packing_ref, b.cantidad_packing = packing_ref, cant_packing
+    b.empresa = empresa
+    if prod:
+        b.product_id = prod.id if empresa == 'ANCLAJES' else None
+        b.product_importbolts_id = prod.id if empresa == 'IMPORTBOLTS' else None
+        b.sku, b.descripcion, b.familia, b.calidad = prod.sku, prod.nombre, prod.categoria, prod.calidad
+        b.stock_sistema, b.ubicacion_sistema = prod.stock_actual, _verif_ubic(prod)[:200] or None
+        otro = _verif_otro(empresa, prod.sku)
+        b.stock_otra = otro.stock_actual if otro else None
+    else:
+        b.product_id = b.product_importbolts_id = None
+        b.sku, b.descripcion, b.familia, b.calidad = None, descripcion, None, None
+        b.stock_sistema = b.stock_otra = b.ubicacion_sistema = None
+    b.num_cajas, b.pzas_por_caja, b.sueltas, b.cantidad_total = cajas, pzas, sueltas, total
+    b.estado_fisico = (f.get('estado_fisico') or '').strip()[:100] or None
+    b.observaciones = (f.get('observaciones') or '').strip() or None
+    usuario = session.get('nombre') or session.get('username')
+    db.session.flush()
+
+    if nuevo:
+        b.anotar(usuario, 'VERIFICADO', f"{b.cantidad_total:,} pzas · {b.tipo} {b.ref_bulto or ''}".strip())
+    else:
+        despues = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
+                   'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
+                   'packing': f"{b.packing_ref or ''} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
+        cambios = [f"{k}: {antes[k]} → {despues[k]}" for k in antes if str(antes[k]) != str(despues[k])]
+        b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
+        b.anotar(usuario, 'EDITADO', '; '.join(cambios) or 'sin cambios en producto, cantidad ni ubicación')
+
+    for a in archivos:
+        error = _verif_subir_foto(b, a)
+        if error:
+            db.session.rollback()
+            return {'ok': False, 'msg': error}
+
+    registrar_log(f"{'Verificó' if nuevo else 'Editó'} el bulto {b.numero}: {b.sku or 'NO REGISTRADO'} "
+                  f"{b.cantidad_total:,} pzas ({c.nombre})", 'bi-upc-scan', 'text-primary')
+    db.session.commit()
+    return {'ok': True, 'id': b.id, 'numero': b.numero,
+            'url': url_for('verif_bulto', bid=b.id, nuevo=1 if nuevo else None, editado=None if nuevo else 1)}
+
+
+@app.route('/verificacion/bulto/<int:bid>')
+def verif_bulto(bid):
+    if not _verif_puede(VERIF_ROLES_VER):
+        return _verif_denegado()
+    _asegurar_verif()
+    b = VerifBulto.query.get_or_404(bid)
+    ficha = None
+    if b.empresa in ('ANCLAJES', 'IMPORTBOLTS'):
+        pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
+        ficha = _verif_ficha(b.empresa, pid, b.campana_id, b.id)
+    misma_paleta = []
+    if b.tipo == 'PALETA' and (b.ref_bulto or '').strip():
+        ref = _verif_norm(b.ref_bulto)
+        misma_paleta = [x for x in VerifBulto.query.filter(VerifBulto.campana_id == b.campana_id, VerifBulto.id != b.id,
+                                                            VerifBulto.anulado.is_(False), VerifBulto.tipo == 'PALETA').all()
+                        if _verif_norm(x.ref_bulto) == ref]
+    return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
+                           puede_editar=_verif_puede_editar(b), puede_verificar=_verif_puede(),
+                           gestion=_verif_rol() in VERIF_ROLES_GESTION, formatos=VERIF_FORMATOS_ETIQUETA,
+                           empresas=VERIF_EMPRESAS)
+
+
+@app.route('/verificacion/bulto/<int:bid>/anular', methods=['POST'])
+def verif_bulto_anular(bid):
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    b = VerifBulto.query.get_or_404(bid)
+    if not _verif_puede_editar(b):
+        flash('Este bulto no se puede anular.', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    motivo = ' '.join((request.form.get('motivo') or '').split())
+    if len(motivo) < 5:
+        flash('Escribe el motivo para anular (mínimo 5 letras).', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    b.anulado, b.anulado_por_id, b.fecha_anulacion, b.motivo_anulacion = True, session.get('user_id'), hora_peru(), motivo
+    b.anotar(session.get('nombre'), 'ANULADO', motivo)
+    registrar_log(f"Anuló el bulto verificado {b.numero} ({b.sku or 'NO REGISTRADO'}): {motivo}", 'bi-x-circle', 'text-danger')
+    db.session.commit()
+    flash(f'Bulto {b.numero} anulado. Retira su etiqueta del bulto.', 'success')
+    return redirect(url_for('verif_campana', cid=b.campana_id))
+
+
+@app.route('/verificacion/foto/<int:fid>')
+def verif_foto(fid):
+    if not _verif_puede(VERIF_ROLES_VER):
+        return _verif_denegado()
+    _asegurar_verif()
+    foto = VerifFoto.query.get_or_404(fid)
+    try:
+        obj = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=foto.s3_key)
+        ext = foto.s3_key.rsplit('.', 1)[-1].lower()
+        return send_file(io.BytesIO(obj['Body'].read()), mimetype=VERIF_DOC_EXT.get(ext, 'application/octet-stream'),
+                         as_attachment=request.args.get('download') == '1',
+                         download_name=f"bulto_{foto.bulto_id}_foto_{foto.id}.{ext}")
+    except Exception as e:
+        return f"<h3>No se pudo abrir la foto</h3><p>{html.escape(str(e))}</p>", 404
+
+
+@app.route('/verificacion/foto/<int:fid>/quitar', methods=['POST'])
+def verif_foto_quitar(fid):
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    foto = VerifFoto.query.get_or_404(fid)
+    b = foto.bulto
+    if not _verif_puede_editar(b):
+        flash('No se puede quitar la foto de este bulto.', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    try:
+        s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=foto.s3_key)
+    except Exception:
+        app.logger.exception("Verificación: no se pudo borrar la foto %s de S3", foto.s3_key)
+    db.session.delete(foto)
+    b.anotar(session.get('nombre'), 'FOTO QUITADA', '')
+    db.session.commit()
+    return redirect(request.referrer or url_for('verif_bulto', bid=b.id))
+
+
+# ------------------------------------------------ packing lists (opcional) ------------------------------------------------
+@app.route('/verificacion/<int:cid>/docs/subir', methods=['POST'])
+def verif_doc_subir(cid):
+    if not _verif_puede():
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    subidos = 0
+    for a in request.files.getlist('docs'):
+        if not a or not a.filename:
+            continue
+        ext = a.filename.rsplit('.', 1)[-1].lower() if '.' in a.filename else ''
+        if ext not in VERIF_DOC_EXT:
+            flash(f'"{a.filename}": formato no permitido (PDF, Excel o imagen).', 'error')
+            continue
+        a.stream.seek(0, 2)
+        tam = a.stream.tell()
+        a.stream.seek(0)
+        if tam > 20 * 1024 * 1024:
+            flash(f'"{a.filename}" pesa más de 20 MB.', 'error')
+            continue
+        s3_key = f"verificacion/{c.id}/docs/{uuid.uuid4().hex}.{ext}"
+        try:
+            s3_client.upload_fileobj(a, S3_BUCKET_NAME, s3_key, ExtraArgs={'ContentType': VERIF_DOC_EXT[ext]})
+        except Exception as e:
+            flash(f'No se pudo subir "{a.filename}": {e}', 'error')
+            continue
+        db.session.add(VerifDoc(campana_id=c.id, nombre=secure_filename(a.filename) or f'documento.{ext}',
+                                s3_key=s3_key, mime=VERIF_DOC_EXT[ext], subido_por_id=session.get('user_id')))
+        subidos += 1
+    if subidos:
+        registrar_log(f"Adjuntó {subidos} packing list(s) a la verificación «{c.nombre}»", 'bi-paperclip', 'text-primary')
+        db.session.commit()
+        flash(f'{subidos} documento(s) adjuntado(s).', 'success')
+    return redirect(url_for('verif_campana', cid=c.id) + '#docs')
+
+
+@app.route('/verificacion/doc/<int:did>')
+def verif_doc(did):
+    if not _verif_puede(VERIF_ROLES_VER):
+        return _verif_denegado()
+    _asegurar_verif()
+    d = VerifDoc.query.get_or_404(did)
+    try:
+        obj = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=d.s3_key)
+        return send_file(io.BytesIO(obj['Body'].read()), mimetype=d.mime or 'application/octet-stream',
+                         as_attachment=request.args.get('download') == '1', download_name=d.nombre or 'documento')
+    except Exception as e:
+        return f"<h3>No se pudo abrir el documento</h3><p>{html.escape(str(e))}</p>", 404
+
+
+@app.route('/verificacion/doc/<int:did>/quitar', methods=['POST'])
+def verif_doc_quitar(did):
+    if not _verif_puede(VERIF_ROLES_GESTION):
+        return _verif_denegado()
+    _asegurar_verif()
+    d = VerifDoc.query.get_or_404(did)
+    d.activo = False   # no se borra de S3: solo deja de mostrarse
+    db.session.commit()
+    flash('Documento quitado de la lista.', 'success')
+    return redirect(url_for('verif_campana', cid=d.campana_id) + '#docs')
+
+
+# ------------------------------------------------ resumen por producto y Excel ------------------------------------------------
+def _verif_resumen(c):
+    """Por producto: lo verificado (suma de sus bultos) frente a lo que dice el sistema HOY, y lo que el sistema ubica en el
+    almacén de la verificación pero nadie verificó."""
+    vigentes = VerifBulto.query.filter_by(campana_id=c.id, anulado=False).order_by(VerifBulto.id).all()
+    grupos = {}
+    for b in vigentes:
+        if b.empresa == 'NINGUNO':
+            clave = ('NINGUNO', _verif_norm(b.descripcion))
+        else:
+            clave = (b.empresa, b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id)
+        g_ = grupos.setdefault(clave, {'empresa': b.empresa, 'sku': b.sku or '', 'descripcion': b.descripcion or '',
+                                       'familia': b.familia or '', 'calidad': b.calidad or '', 'bultos': [], 'total': 0,
+                                       'packing': 0, 'con_packing': 0, 'pid': clave[1] if b.empresa != 'NINGUNO' else None})
+        g_['bultos'].append(b)
+        g_['total'] += b.cantidad_total or 0
+        if b.cantidad_packing is not None:
+            g_['packing'] += b.cantidad_packing
+            g_['con_packing'] += 1
+    filas = []
+    verificados = {'ANCLAJES': set(), 'IMPORTBOLTS': set()}
+    for g_ in grupos.values():
+        p = _verif_producto(g_['empresa'], g_['pid']) if g_['pid'] else None
+        if p:
+            verificados[g_['empresa']].add(p.id)
+            otro = _verif_otro(g_['empresa'], p.sku)
+            g_.update(stock=p.stock_actual or 0, ubicacion=_verif_ubic(p), dif=g_['total'] - (p.stock_actual or 0),
+                      stock_otra=(otro.stock_actual if otro else None), descripcion=p.nombre, sku=p.sku)
+        else:
+            g_.update(stock=None, ubicacion='', dif=None, stock_otra=None)
+        g_['refs'] = ', '.join(sorted({(f"{x.ref_bulto}" if x.ref_bulto else ('suelto' if x.tipo == 'SUELTO' else 'paleta s/ref'))
+                                       for x in g_['bultos']}, key=lambda s: _verif_norm(s)))
+        filas.append(g_)
+    orden_emp = {'ANCLAJES': 0, 'IMPORTBOLTS': 1, 'NINGUNO': 2}
+    filas.sort(key=lambda g_: (orden_emp.get(g_['empresa'], 3), (g_['familia'] or '').upper(), (g_['sku'] or g_['descripcion']).upper()))
+
+    pendientes = []
+    patron = _verif_patron_almacen(c.almacen)
+    if patron:
+        for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+            M = _verif_modelo(emp)
+            for p in _verif_q_productos(emp).filter(M.ubicacion.isnot(None), M.ubicacion != '').all():
+                if p.id in verificados[emp] or not patron.search(_verif_norm(p.ubicacion)):
+                    continue
+                pendientes.append(_verif_prod_dict(p, emp))
+    pendientes.sort(key=lambda d: (-(1 if d['stock'] > 0 else 0), orden_emp[d['empresa']], d['familia'].upper(), d['sku']))
+    return filas, pendientes
+
+
+@app.route('/verificacion/<int:cid>/resumen')
+def verif_resumen(cid):
+    if not _verif_puede():
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    filas, pendientes = _verif_resumen(c)
+    return render_template('verif_resumen.html', c=c, filas=filas, pendientes=pendientes, empresas=VERIF_EMPRESAS,
+                           con_stock=sum(1 for p in pendientes if p['stock'] > 0))
+
+
+@app.route('/verificacion/<int:cid>/excel')
+def verif_excel(cid):
+    if not _verif_puede():
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    wb = Workbook()
+    cab_fill, cab_font = PatternFill('solid', fgColor='1F2937'), Font(bold=True, color='FFFFFF')
+
+    def hoja(ws, titulo, cabeceras, filas, anchos):
+        ws.append([titulo])
+        ws['A1'].font = Font(bold=True, size=13)
+        ws.append([f"{c.almacen} · {'abierta' if c.abierta else 'cerrada'} · generado {hora_peru().strftime('%d/%m/%Y %H:%M')}"])
+        ws.append([])
+        ws.append(cabeceras)
+        for i in range(1, len(cabeceras) + 1):
+            cel = ws.cell(row=4, column=i)
+            cel.fill, cel.font = cab_fill, cab_font
+            cel.alignment = Alignment(wrap_text=True, vertical='center')
+        for f_ in filas:
+            ws.append(f_)
+        for i, w in enumerate(anchos, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+        ws.freeze_panes = 'A5'
+        ws.auto_filter.ref = f"A4:{get_column_letter(len(cabeceras))}{max(ws.max_row, 4)}"
+
+    ws = wb.active
+    ws.title = 'Bultos'
+    bultos = VerifBulto.query.filter_by(campana_id=c.id).order_by(VerifBulto.id).all()
+    hoja(ws, f"Verificación por bulto · {c.nombre}",
+         ['N° etiqueta', 'Fecha', 'Verificó', 'Tipo', 'Paleta / ref.', 'Ubicación', 'Empresa', 'Código', 'Descripción',
+          'Familia', 'Calidad', 'Cajas', 'Pzas/caja', 'Sueltas', 'Total contado', 'Packing (ref.)', 'Según packing',
+          'Dif. packing', 'Stock sistema al verificar', 'Stock otra empresa', 'Ubicación en sistema', 'Estado físico',
+          'Observaciones', 'Etiquetas impresas', 'Estado'],
+         [[b.numero, b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha else '', _verif_usuario_nombre(b.verificado_por), b.tipo,
+           b.ref_bulto or '', b.ubicacion or '', VERIF_EMPRESAS.get(b.empresa, b.empresa), b.sku or '', b.descripcion or '',
+           b.familia or '', b.calidad or '', b.num_cajas or None, b.pzas_por_caja or None, b.sueltas or None, b.cantidad_total,
+           b.packing_ref or '', b.cantidad_packing, b.dif_packing, b.stock_sistema, b.stock_otra, b.ubicacion_sistema or '',
+           b.estado_fisico or '', b.observaciones or '', b.impresiones or 0,
+           f"ANULADO: {b.motivo_anulacion or ''}" if b.anulado else 'Vigente'] for b in bultos],
+         [11, 16, 20, 9, 16, 22, 14, 16, 42, 22, 12, 8, 9, 9, 12, 20, 12, 11, 13, 13, 22, 14, 30, 10, 18])
+
+    filas, pendientes = _verif_resumen(c)
+    ws2 = wb.create_sheet('Resumen por producto')
+    hoja(ws2, 'Resumen por producto (lo verificado frente al stock del sistema HOY)',
+         ['Empresa', 'Código', 'Descripción', 'Familia', 'Calidad', 'N° bultos', 'Paletas / ref.', 'Total verificado',
+          'Stock sistema hoy', 'Diferencia (verificado − sistema)', 'Según packing (suma)', 'Stock otra empresa',
+          'Ubicación en sistema'],
+         [[VERIF_EMPRESAS.get(g_['empresa'], g_['empresa']), g_['sku'], g_['descripcion'], g_['familia'], g_['calidad'],
+           len(g_['bultos']), g_['refs'], g_['total'], g_['stock'], g_['dif'],
+           g_['packing'] if g_['con_packing'] else None, g_['stock_otra'], g_['ubicacion']] for g_ in filas],
+         [14, 16, 44, 22, 12, 9, 22, 13, 13, 14, 13, 13, 26])
+    ws2.append([])
+    ws2.append(['Ojo: el stock del sistema es el TOTAL del producto (todos los almacenes). La diferencia solo indica un faltante '
+                'o sobrante real si el producto está únicamente en este almacén.'])
+
+    ws3 = wb.create_sheet('Sin verificar')
+    hoja(ws3, f"En el sistema con ubicación «{c.almacen}» y sin ningún bulto verificado",
+         ['Empresa', 'Código', 'Descripción', 'Familia', 'Calidad', 'Stock sistema', 'Ubicación en sistema'],
+         [[VERIF_EMPRESAS[p['empresa']], p['sku'], p['nombre'], p['familia'], p['calidad'], p['stock'], p['ubicacion']]
+          for p in pendientes],
+         [14, 16, 44, 22, 12, 13, 30])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    nombre = re.sub(r'[^A-Za-z0-9]+', '_', _verif_norm(c.nombre)).strip('_') or 'verificacion'
+    return send_file(buf, as_attachment=True, download_name=f"verificacion_{nombre}_{hora_peru().strftime('%Y%m%d_%H%M')}.xlsx",
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

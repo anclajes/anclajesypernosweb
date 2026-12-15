@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import '_verif_macros.html' as vm %}
+{% block title %}Resumen por producto{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+    <div>
+      <a href="{{ url_for('verif_campana', cid=c.id) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> {{ c.nombre }}</a>
+      <h4 class="fw-bold mt-1 mb-1">Resumen por producto</h4>
+      <div class="text-muted small">Suma de los bultos verificados de cada producto frente al stock del sistema <b>hoy</b>.</div>
+    </div>
+    <a href="{{ url_for('verif_excel', cid=c.id) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i> Excel</a>
+  </div>
+
+  <div class="alert alert-info small py-2"><i class="bi bi-info-circle me-1"></i>El stock del sistema es el <b>total</b> del producto en todos los almacenes. La diferencia solo es un faltante o sobrante real si el producto está únicamente en {{ c.almacen }}. Esta verificación no cambia el stock.</div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold">{{ filas|length }} producto(s) verificados</div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 align-middle">
+        <thead class="table-light small"><tr>
+          <th>Producto</th><th class="text-center">Bultos</th><th>Paletas / ref.</th><th class="text-end">Verificado</th>
+          <th class="text-end">Sistema hoy</th><th class="text-end">Diferencia</th><th class="text-end">Según packing</th><th>Ubicación en sistema</th>
+        </tr></thead>
+        <tbody>
+        {% for g in filas %}
+          <tr>
+            <td>{{ vm.emp(g.empresa) }} <b>{{ g.sku }}</b><div class="small">{{ g.descripcion }}</div>
+              {% if g.stock_otra is not none %}<div class="small text-muted">En la otra empresa: {{ '{:,}'.format(g.stock_otra) }}</div>{% endif %}</td>
+            <td class="text-center">{{ g.bultos|length }}</td>
+            <td class="small">{% for x in g.bultos %}<a href="{{ url_for('verif_bulto', bid=x.id) }}" class="text-decoration-none me-1" title="{{ '{:,}'.format(x.cantidad_total) }} pzas">{{ x.numero }}</a>{% endfor %}<div class="text-muted">{{ g.refs }}</div></td>
+            <td class="text-end fw-bold">{{ '{:,}'.format(g.total) }}</td>
+            <td class="text-end">{{ '{:,}'.format(g.stock) if g.stock is not none else '—' }}</td>
+            <td class="text-end">{% if g.dif is none %}—{% elif g.dif == 0 %}<span class="badge text-bg-success">0</span>{% elif g.dif > 0 %}<span class="badge text-bg-warning">+{{ '{:,}'.format(g.dif) }}</span>{% else %}<span class="badge text-bg-danger">{{ '{:,}'.format(g.dif) }}</span>{% endif %}</td>
+            <td class="text-end">{{ '{:,}'.format(g.packing) if g.con_packing else '—' }}</td>
+            <td class="small">{{ g.ubicacion or '—' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-4">Todavía no hay bultos verificados.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white">
+      <div class="fw-semibold">En el sistema con ubicación «{{ c.almacen }}» y sin ningún bulto verificado</div>
+      <div class="small text-muted">{{ pendientes|length }} producto(s), {{ con_stock }} con stock. Lo que falte buscar o lo que ya no esté ahí.</div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 align-middle">
+        <thead class="table-light small"><tr><th>Producto</th><th>Familia</th><th class="text-end">Stock sistema</th><th>Ubicación en sistema</th></tr></thead>
+        <tbody>
+        {% for p in pendientes %}
+          <tr class="{{ 'text-muted' if p.stock <= 0 }}">
+            <td>{{ vm.emp(p.empresa) }} <b>{{ p.sku }}</b><div class="small">{{ p.nombre }}</div></td>
+            <td class="small">{{ p.familia }}{% if p.calidad %} · {{ p.calidad }}{% endif %}</td>
+            <td class="text-end">{{ '{:,}'.format(p.stock) }}</td>
+            <td class="small">{{ p.ubicacion }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="text-center text-muted py-4">Ningún producto pendiente con esa ubicación.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

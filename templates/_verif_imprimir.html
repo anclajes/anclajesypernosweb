@@ -1,0 +1,99 @@
+{# v43 · Ventana "Imprimir etiquetas" de Verificación por bulto. Uso: include + verifImprimir([ids]) #}
+<div class="modal fade" id="modalVerifImprimir" tabindex="-1" aria-labelledby="tituloVerifImprimir" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ url_for('verif_etiquetas') }}" target="_blank" id="formVerifImprimir">
+      <div class="modal-header">
+        <h5 class="modal-title" id="tituloVerifImprimir"><i class="bi bi-printer me-1"></i> Imprimir etiquetas</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" name="ids" id="vimpIds">
+        <p class="mb-3"><b id="vimpCuantas">0</b> etiqueta(s) en papel adhesivo A4.</p>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="vimpFormato">Formato de la hoja</label>
+          <select class="form-select" name="formato" id="vimpFormato">
+            {% for k, f in formatos.items() %}<option value="{{ k }}" data-por-hoja="{{ f.cols * f.filas }}">{{ f.nombre }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="vimpInicio">Empezar en la etiqueta N°</label>
+          <div class="d-flex align-items-start gap-3">
+            <input type="number" class="form-control" style="max-width:110px" name="inicio" id="vimpInicio" min="1" value="1">
+            <div id="vimpMapa" class="d-grid gap-1" style="grid-template-columns:repeat(2, 34px);" aria-hidden="true"></div>
+            <div class="small text-muted">Para aprovechar una hoja ya usada: cuenta de izquierda a derecha y de arriba abajo. El sistema recuerda dónde te quedaste.</div>
+          </div>
+        </div>
+        <details class="mb-2">
+          <summary class="small text-primary" style="cursor:pointer">Ajuste fino de la impresora</summary>
+          <div class="row g-2 mt-1">
+            <div class="col-6"><label class="form-label small" for="vimpAx">Mover a la derecha (mm)</label>
+              <input type="number" step="0.5" class="form-control form-control-sm" name="ajuste_x" id="vimpAx" value="0"></div>
+            <div class="col-6"><label class="form-label small" for="vimpAy">Mover hacia abajo (mm)</label>
+              <input type="number" step="0.5" class="form-control form-control-sm" name="ajuste_y" id="vimpAy" value="0"></div>
+            <div class="col-12 form-check ms-1">
+              <input class="form-check-input" type="checkbox" name="borde" value="1" id="vimpBorde">
+              <label class="form-check-label small" for="vimpBorde">Dibujar borde (para hojas sin precorte que se recortan a mano)</label>
+            </div>
+          </div>
+        </details>
+        <div class="alert alert-warning small mb-0 py-2"><i class="bi bi-exclamation-triangle me-1"></i>Al imprimir elige escala <b>100 % / Tamaño real</b> (no "Ajustar a la página") o las etiquetas no calzarán.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-filetype-pdf me-1"></i> Generar PDF</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var LS = 'verif_etq_';
+  function g(k, d) { try { var v = localStorage.getItem(LS + k); return v === null ? d : v; } catch (e) { return d; } }
+  function s(k, v) { try { localStorage.setItem(LS + k, v); } catch (e) {} }
+  var sel = document.getElementById('vimpFormato'), ini = document.getElementById('vimpInicio'), mapa = document.getElementById('vimpMapa');
+  var cuantas = 0;
+  function porHoja() { return parseInt(sel.options[sel.selectedIndex].dataset.porHoja, 10) || 8; }
+  function pintar() {
+    var n = porHoja(), i0 = Math.min(Math.max(parseInt(ini.value, 10) || 1, 1), n);
+    ini.max = n; ini.value = i0;
+    mapa.style.gridTemplateColumns = 'repeat(2, 34px)';
+    mapa.innerHTML = '';
+    for (var k = 1; k <= n; k++) {
+      var d = document.createElement('div');
+      var usado = k < i0, toca = k >= i0 && k < i0 + cuantas;
+      d.style.cssText = 'height:' + (n <= 4 ? 34 : n <= 8 ? 20 : 16) + 'px;border:1px solid #adb5bd;border-radius:3px;font-size:10px;display:flex;align-items:center;justify-content:center;' +
+        (usado ? 'background:#e9ecef;color:#adb5bd;' : toca ? 'background:#0d6efd;color:#fff;border-color:#0d6efd;' : 'background:#fff;color:#6c757d;');
+      d.textContent = k;
+      mapa.appendChild(d);
+    }
+  }
+  sel.addEventListener('change', function () { ini.value = g('inicio_' + sel.value, 1); s('formato', sel.value); pintar(); });
+  ini.addEventListener('input', pintar);
+  window.verifImprimir = function (ids) {
+    ids = (ids || []).filter(Boolean);
+    if (!ids.length) { Swal.fire({ icon: 'info', text: 'Marca al menos un bulto para imprimir su etiqueta.' }); return; }
+    cuantas = ids.length;
+    document.getElementById('vimpIds').value = ids.join(',');
+    document.getElementById('vimpCuantas').textContent = ids.length;
+    sel.value = g('formato', '8');
+    ini.value = g('inicio_' + sel.value, 1);
+    document.getElementById('vimpAx').value = g('ax', 0);
+    document.getElementById('vimpAy').value = g('ay', 0);
+    document.getElementById('vimpBorde').checked = g('borde', '0') === '1';
+    pintar();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVerifImprimir')).show();
+  };
+  document.getElementById('formVerifImprimir').addEventListener('submit', function () {
+    var n = porHoja(), i0 = parseInt(ini.value, 10) || 1;
+    s('inicio_' + sel.value, ((i0 - 1 + cuantas) % n) + 1);
+    s('formato', sel.value);
+    s('ax', document.getElementById('vimpAx').value || 0);
+    s('ay', document.getElementById('vimpAy').value || 0);
+    s('borde', document.getElementById('vimpBorde').checked ? '1' : '0');
+    setTimeout(function () {
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVerifImprimir')).hide();
+      location.reload();
+    }, 1200);
+  });
+})();
+</script>

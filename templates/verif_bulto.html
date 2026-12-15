@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% import '_verif_macros.html' as vm %}
+{% block title %}Bulto {{ b.numero }}{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+
+{% block content %}
+<style>
+  .vb { max-width: 860px; margin: 0 auto; }
+  .vb .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .vb dt { font-weight: 600; color: #6c757d; font-size: .85rem; }
+  .vb dd { margin-bottom: .55rem; }
+  .vb .grande { font-size: 2.1rem; font-weight: 800; line-height: 1; }
+  .vficha th { font-weight: 600; color: #6c757d; font-size: .8rem; white-space: nowrap; }
+</style>
+<div class="vb">
+  <a href="{{ url_for('verif_campana', cid=c.id) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> {{ c.nombre }}</a>
+
+  {% if request.args.get('nuevo') or request.args.get('editado') %}
+  <div class="card mt-2 mb-3" style="background:#ecfdf3;"><div class="card-body">
+    <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
+    <div class="d-grid gap-2 d-sm-flex">
+      <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
+      {% if c.abierta and puede_verificar %}
+      {% if b.tipo == 'PALETA' %}
+      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo=b.tipo, ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', packing=b.packing_ref or '') }}"><i class="bi bi-plus-lg me-1"></i> Otro producto en esta paleta</a>
+      {% endif %}
+      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> Siguiente bulto</a>
+      {% endif %}
+    </div>
+  </div></div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-3">
+    <h3 class="fw-bold mb-0">{{ b.numero }}</h3>
+    {{ vm.emp(b.empresa) }}
+    {% if b.anulado %}<span class="badge text-bg-secondary">ANULADO</span>{% else %}{{ vm.impreso(b) }}{% endif %}
+    <div class="ms-auto d-flex gap-2">
+      {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
+      {% if puede_editar %}
+      <a class="btn btn-outline-primary" href="{{ url_for('verif_bulto_editar', bid=b.id) }}"><i class="bi bi-pencil me-1"></i> Editar</a>
+      <button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#modalAnular"><i class="bi bi-x-circle me-1"></i> Anular</button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if b.anulado %}
+  <div class="alert alert-secondary"><b>Anulado</b> por {{ b.anulado_por.nombre_completo if b.anulado_por else '-' }} el {{ b.fecha_anulacion.strftime('%d/%m/%Y %H:%M') if b.fecha_anulacion }}: {{ b.motivo_anulacion }}</div>
+  {% endif %}
+
+  <div class="row g-3">
+    <div class="col-md-7">
+      <div class="card h-100"><div class="card-body">
+        <div class="fw-bold fs-5">{{ b.descripcion }}</div>
+        <div class="text-muted mb-3">{{ b.sku or 'Material no registrado en el sistema' }}{% if b.calidad %} · {{ b.calidad }}{% endif %}{% if b.familia %} · {{ b.familia }}{% endif %}</div>
+        <div class="d-flex align-items-end gap-3 mb-3">
+          <div><div class="grande">{{ '{:,}'.format(b.cantidad_total) }}</div><div class="small text-muted">piezas contadas</div></div>
+          {% if b.detalle_conteo %}<div class="text-muted pb-1">{{ b.detalle_conteo }}</div>{% endif %}
+        </div>
+        <dl class="row mb-0">
+          <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7">{{ b.ref_bulto or '—' }}</dd>
+          <dt class="col-5">Ubicación</dt><dd class="col-7">{{ b.ubicacion or '—' }}</dd>
+          <dt class="col-5">Packing list</dt><dd class="col-7">{{ b.packing_ref or '—' }}{% if b.cantidad_packing is not none %}<div>{{ vm.packing(b) }}</div>{% endif %}</dd>
+          {% if b.estado_fisico %}<dt class="col-5">Estado físico</dt><dd class="col-7">{{ b.estado_fisico }}</dd>{% endif %}
+          {% if b.observaciones %}<dt class="col-5">Observaciones</dt><dd class="col-7">{{ b.observaciones }}</dd>{% endif %}
+          <dt class="col-5">Verificó</dt><dd class="col-7">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }} · {{ b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha }}</dd>
+          {% if b.fecha_edicion %}<dt class="col-5">Última edición</dt><dd class="col-7">{{ b.editado_por.nombre_completo if b.editado_por else '-' }} · {{ b.fecha_edicion.strftime('%d/%m/%Y %H:%M') }}</dd>{% endif %}
+          {% if b.empresa != 'NINGUNO' %}<dt class="col-5">Al verificar el sistema decía</dt><dd class="col-7">stock {{ '{:,}'.format(b.stock_sistema or 0) }}{% if b.ubicacion_sistema %} · {{ b.ubicacion_sistema }}{% endif %}</dd>{% endif %}
+        </dl>
+        {% if b.fotos %}
+        <div class="d-flex gap-2 flex-wrap mt-2">
+          {% for f in b.fotos %}
+          <div class="position-relative">
+            <a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank"><img src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto {{ loop.index }} del bulto" style="width:96px;height:96px;object-fit:cover;border-radius:10px"></a>
+            {% if puede_editar %}<form method="post" action="{{ url_for('verif_foto_quitar', fid=f.id) }}" class="position-absolute top-0 end-0" onsubmit="return confirm('¿Quitar esta foto?')">
+              <button class="btn btn-sm btn-light py-0 px-1" aria-label="Quitar foto {{ loop.index }}"><i class="bi bi-x"></i></button></form>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div></div>
+    </div>
+    <div class="col-md-5">
+      <div class="card h-100"><div class="card-body">
+        <div class="fw-semibold mb-2">Así sale la etiqueta</div>
+        <div style="border:1.5px solid #111;border-radius:6px;overflow:hidden;font-family:Helvetica,Arial,sans-serif;max-width:340px">
+          <div class="d-flex justify-content-between align-items-center px-2 py-1" style="background:#111;color:#fff">
+            <b style="font-size:1.05rem;letter-spacing:.02em">{{ {'ANCLAJES': 'ANCLAJES', 'IMPORTBOLTS': 'IMPORT BOLTS', 'NINGUNO': 'NO REGISTRADO'}[b.empresa] }}</b>
+            <span class="badge bg-white text-dark">{{ b.numero }}</span>
+          </div>
+          <div class="d-flex gap-2 p-2">
+            <div style="width:64px;height:64px;flex-shrink:0;border:1px dashed #999;display:flex;align-items:center;justify-content:center"><i class="bi bi-qr-code fs-2"></i></div>
+            <div style="min-width:0">
+              <div class="fw-bold small text-truncate">{{ b.descripcion }}</div>
+              <div class="small">{{ b.sku or '' }}{% if b.calidad %} · {{ b.calidad }}{% endif %}</div>
+              <div class="fw-bold fs-5">{{ '{:,}'.format(b.cantidad_total) }} pzas</div>
+              <div class="small">{{ b.detalle_conteo }}</div>
+            </div>
+          </div>
+          <div class="small fw-bold px-2">{{ 'PALETA' if b.tipo == 'PALETA' else 'SUELTO' }} {{ b.ref_bulto or '' }}{% if b.packing_ref %} · PL: {{ b.packing_ref }}{% endif %}</div>
+          <div class="d-flex justify-content-between px-2 py-1 mt-1 border-top" style="font-size:.72rem"><b>{{ b.ubicacion or '' }}</b><span>{{ b.fecha.strftime('%d/%m/%Y') if b.fecha }} · {{ b.verificado_por.nombre_completo if b.verificado_por else '' }}</span></div>
+        </div>
+        <div class="small text-muted mt-2">El QR abre esta página. Si la etiqueta se cae, busca {{ b.numero }} en la verificación.</div>
+      </div></div>
+    </div>
+  </div>
+
+  {% if ficha %}
+  {% set p = ficha.prod %}{% set o = ficha.otra %}
+  {% set colA = p if p.empresa == 'ANCLAJES' else o %}{% set colI = p if p.empresa == 'IMPORTBOLTS' else o %}
+  <div class="card mt-3"><div class="card-body">
+    <div class="d-flex align-items-center mb-2"><div class="fw-semibold">Lo que dice el sistema hoy</div>
+      {% if ficha.url_info %}<a class="ms-auto small" href="{{ ficha.url_info }}" target="_blank">Ficha completa del producto <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}</div>
+    <div class="table-responsive">
+      <table class="table table-sm vficha mb-2">
+        <thead><tr><th></th><th>{{ vm.emp('ANCLAJES') }}</th><th>{{ vm.emp('IMPORTBOLTS') }}</th></tr></thead>
+        <tbody>
+          <tr><th>Stock</th><td>{% if colA %}<b>{{ '{:,}'.format(colA.stock) }}</b>{% else %}<span class="text-muted">no registrado</span>{% endif %}</td>
+              <td>{% if colI %}<b>{{ '{:,}'.format(colI.stock) }}</b>{% else %}<span class="text-muted">no registrado</span>{% endif %}</td></tr>
+          <tr><th>Ubicación</th><td>{{ colA.ubicacion if colA and colA.ubicacion else '—' }}</td><td>{{ colI.ubicacion if colI and colI.ubicacion else '—' }}</td></tr>
+          <tr><th>Estado</th><td>{{ colA.estado if colA and colA.estado else '—' }}</td><td>{{ colI.estado if colI and colI.estado else '—' }}</td></tr>
+          <tr><th>Última auditoría</th><td>{{ ficha.auditoria.get('ANCLAJES', '—') }}</td><td>{{ ficha.auditoria.get('IMPORTBOLTS', '—') }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% if ficha.ya_verificado %}
+    <div class="small"><b>Otros bultos de este producto en esta verificación</b> (total con este: {{ '{:,}'.format(ficha.ya_total + (b.cantidad_total if not b.anulado else 0)) }} pzas):
+      <ul class="mb-0">{% for x in ficha.ya_verificado %}<li><a href="{{ x.url }}">{{ x.numero }}</a> · {{ 'paleta' if x.tipo == 'PALETA' else 'suelto' }} {{ x.ref }} · {{ '{:,}'.format(x.cantidad) }} pzas · {{ x.por }}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </div></div>
+  {% endif %}
+
+  {% if misma_paleta %}
+  <div class="card mt-3"><div class="card-body">
+    <div class="fw-semibold mb-2">En la misma paleta ({{ b.ref_bulto }})</div>
+    <ul class="list-unstyled mb-0">{% for x in misma_paleta %}
+      <li class="py-1 border-bottom"><a href="{{ url_for('verif_bulto', bid=x.id) }}" class="fw-semibold">{{ x.numero }}</a> {{ vm.emp(x.empresa) }} {{ x.sku or '' }} {{ x.descripcion }} · <b>{{ '{:,}'.format(x.cantidad_total) }}</b> pzas</li>{% endfor %}</ul>
+  </div></div>
+  {% endif %}
+
+  <div class="card mt-3 mb-4"><div class="card-body">
+    <div class="fw-semibold mb-2">Historial</div>
+    <ul class="list-unstyled small mb-0">{% for h in b.historial|reverse %}
+      <li class="py-1 border-bottom"><span class="text-muted">{{ h.fecha }}</span> · <b>{{ h.accion }}</b> · {{ h.usuario }}{% if h.detalle %} — {{ h.detalle }}{% endif %}</li>{% endfor %}</ul>
+  </div></div>
+</div>
+
+{% if puede_editar %}
+<div class="modal fade" id="modalAnular" tabindex="-1" aria-labelledby="tAnular" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('verif_bulto_anular', bid=b.id) }}">
+    <div class="modal-header"><h5 class="modal-title" id="tAnular">Anular {{ b.numero }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body">
+      <p class="small">El bulto deja de contar en el resumen, pero queda en el historial. Retira su etiqueta del bulto.</p>
+      <label class="form-label" for="mAnMotivo">Motivo</label>
+      <input class="form-control" id="mAnMotivo" name="motivo" required minlength="5" placeholder="Registrado dos veces, producto equivocado...">
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Anular</button></div>
+  </form></div>
+</div>
+{% endif %}
+{% include '_verif_imprimir.html' %}
+{% endblock %}

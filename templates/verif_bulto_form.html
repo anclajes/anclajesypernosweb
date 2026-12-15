@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar ' ~ b.numero if b else 'Verificar bulto' }}{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+
+{% block content %}
+{% set v_tipo = b.tipo if b else (previo.tipo if previo.tipo in ['PALETA', 'SUELTO'] else 'PALETA') %}
+<style>
+  .vf { max-width: 760px; margin: 0 auto; padding-bottom: 96px; }
+  .vf .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .vf .paso { width: 26px; height: 26px; border-radius: 50%; background: #0B3D91; color: #fff; display: inline-flex;
+              align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; margin-right: .4rem; }
+  .vf .form-control, .vf .form-select { font-size: 1.05rem; }
+  .vf .num { font-size: 1.25rem; text-align: center; font-weight: 600; }
+  .vres { max-height: 340px; overflow-y: auto; }
+  .vres button { text-align: left; }
+  .vtotal { font-size: 2rem; font-weight: 800; line-height: 1; }
+  .vbarra { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #dee2e6; padding: .6rem 1rem;
+            z-index: 1030; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+  .vficha th { font-weight: 600; color: #6c757d; font-size: .8rem; white-space: nowrap; }
+  .vficha td { font-size: .9rem; }
+  .emp-ANCLAJES { background:#0B3D91; color:#fff; } .emp-IMPORTBOLTS { background:#1b6e3a; color:#fff; } .emp-NINGUNO { background:#b42318; color:#fff; }
+</style>
+
+<div class="vf">
+  <div class="mb-3">
+    <a href="{{ url_for('verif_bulto', bid=b.id) if b else url_for('verif_campana', cid=c.id) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> {{ 'Volver al bulto' if b else c.nombre }}</a>
+    <h4 class="fw-bold mt-1 mb-0">{{ 'Editar bulto ' ~ b.numero if b else 'Verificar un bulto' }}</h4>
+    {% if b and b.impresiones %}<div class="alert alert-warning small py-2 mt-2 mb-0"><i class="bi bi-printer me-1"></i>Su etiqueta ya se imprimió: si cambias algo, reimprímela y reemplaza la pegada.</div>{% endif %}
+  </div>
+
+  <form id="fBulto" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="bulto_id" value="{{ b.id if b else '' }}">
+    <input type="hidden" name="empresa" id="vEmpresa" value="{{ b.empresa if b else '' }}">
+    <input type="hidden" name="producto_id" id="vProdId" value="{{ (b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) if b and b.empresa != 'NINGUNO' else '' }}">
+
+    <!-- 1. Dónde está -->
+    <div class="card mb-3"><div class="card-body">
+      <h5 class="fw-bold mb-3"><span class="paso">1</span>¿Dónde está?</h5>
+      <div class="btn-group w-100 mb-3" role="group" aria-label="Tipo de bulto">
+        <input type="radio" class="btn-check" name="tipo" id="tPaleta" value="PALETA" {{ 'checked' if v_tipo == 'PALETA' }}>
+        <label class="btn btn-outline-dark py-2" for="tPaleta"><i class="bi bi-stack me-1"></i> Paleta</label>
+        <input type="radio" class="btn-check" name="tipo" id="tSuelto" value="SUELTO" {{ 'checked' if v_tipo == 'SUELTO' }}>
+        <label class="btn btn-outline-dark py-2" for="tSuelto"><i class="bi bi-box me-1"></i> Suelto</label>
+      </div>
+      <div class="row g-2">
+        <div class="col-12 col-sm-5">
+          <label class="form-label fw-semibold mb-1" for="vRef" id="vRefLbl">N° o referencia de la paleta</label>
+          <input class="form-control" id="vRef" name="ref_bulto" maxlength="100" value="{{ b.ref_bulto if b and b.ref_bulto else previo.ref or '' }}" placeholder="6#, paleta azul del portón...">
+        </div>
+        <div class="col-12 col-sm-7">
+          <label class="form-label fw-semibold mb-1" for="vUbic">Ubicación</label>
+          <input class="form-control" id="vUbic" name="ubicacion" maxlength="200" value="{{ b.ubicacion if b else (previo.ubicacion or c.almacen) }}" placeholder="{{ c.almacen }} - fila B, junto a la puerta...">
+        </div>
+      </div>
+      <details class="mt-3" {{ 'open' if (b and (b.packing_ref or b.cantidad_packing is not none)) or previo.packing }}>
+        <summary class="text-primary small fw-semibold" style="cursor:pointer"><i class="bi bi-file-earmark-text me-1"></i>Packing list (opcional)</summary>
+        <div class="row g-2 mt-1">
+          <div class="col-7">
+            <label class="form-label small mb-1" for="vPkRef">Importación / packing</label>
+            <input class="form-control" id="vPkRef" name="packing_ref" maxlength="150" value="{{ b.packing_ref if b and b.packing_ref else previo.packing or '' }}" placeholder="OC 2026-00037">
+          </div>
+          <div class="col-5">
+            <label class="form-label small mb-1" for="vPkCant">Cantidad según packing</label>
+            <input class="form-control" id="vPkCant" name="cantidad_packing" type="number" min="0" inputmode="numeric" value="{{ b.cantidad_packing if b and b.cantidad_packing is not none else '' }}">
+          </div>
+          {% set docs = c.docs|selectattr('activo')|list %}
+          {% if docs %}<div class="col-12 small">Abrir: {% for d in docs %}<a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="me-2">{{ d.nombre }}</a>{% endfor %}</div>{% endif %}
+        </div>
+      </details>
+    </div></div>
+
+    <!-- 2. Qué producto -->
+    <div class="card mb-3"><div class="card-body">
+      <h5 class="fw-bold mb-3"><span class="paso">2</span>¿Qué producto es?</h5>
+      <div id="vBuscarBox">
+        <div class="input-group input-group-lg">
+          <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+          <input class="form-control" id="vBuscar" autocomplete="off" placeholder="Código o medida: 2h 1 1/4 galv" aria-label="Buscar producto">
+        </div>
+        <div class="form-text">Busca en Anclajes y en Import Bolts a la vez. Escribe palabras sueltas, en cualquier orden.</div>
+        <div id="vRes" class="vres list-group mt-2"></div>
+        <button type="button" class="btn btn-outline-danger btn-sm mt-2" id="vBtnNinguno"><i class="bi bi-question-octagon me-1"></i> No está en el sistema</button>
+      </div>
+
+      <div id="vElegido" class="d-none">
+        <div class="d-flex align-items-start gap-2 p-2 rounded border bg-light">
+          <span class="badge" id="vElEmp"></span>
+          <div class="flex-grow-1"><div class="fw-bold" id="vElSku"></div><div id="vElNom"></div></div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="vCambiar">Cambiar</button>
+        </div>
+        <div id="vFicha" class="mt-2"></div>
+      </div>
+
+      <div id="vNinguno" class="d-none">
+        <div class="d-flex align-items-center gap-2 mb-2"><span class="badge emp-NINGUNO">No registrado</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="vNingunoCancel">Buscar de nuevo</button></div>
+        <label class="form-label fw-semibold mb-1" for="vDescLibre">Describe el material</label>
+        <textarea class="form-control" id="vDescLibre" name="descripcion_libre" rows="2" maxlength="500" placeholder="TUERCA HEX A563 DH 1 1/8&quot;-7 NEGRA">{{ b.descripcion if b and b.empresa == 'NINGUNO' else '' }}</textarea>
+        <div class="form-text">Queda en la lista de "no registrados" para que Gerencia decida en qué inventario entra.</div>
+      </div>
+    </div></div>
+
+    <!-- 3. Cuánto hay -->
+    <div class="card mb-3"><div class="card-body">
+      <h5 class="fw-bold mb-3"><span class="paso">3</span>¿Cuánto hay?</h5>
+      <div class="row g-2 align-items-end">
+        <div class="col-4"><label class="form-label small mb-1" for="vCajas">Cajas</label>
+          <input class="form-control num" id="vCajas" name="num_cajas" type="number" min="0" inputmode="numeric" value="{{ b.num_cajas if b and b.num_cajas else '' }}"></div>
+        <div class="col-4"><label class="form-label small mb-1" for="vPzas">× pzas por caja</label>
+          <input class="form-control num" id="vPzas" name="pzas_por_caja" type="number" min="0" inputmode="numeric" value="{{ b.pzas_por_caja if b and b.pzas_por_caja else '' }}"></div>
+        <div class="col-4"><label class="form-label small mb-1" for="vSueltas">+ sueltas</label>
+          <input class="form-control num" id="vSueltas" name="sueltas" type="number" min="0" inputmode="numeric" value="{{ b.sueltas if b and b.sueltas else '' }}"></div>
+      </div>
+      <div class="mt-3 p-3 rounded bg-light d-flex flex-wrap align-items-center gap-3">
+        <div>
+          <div class="small text-muted">Total contado</div>
+          <div class="vtotal" id="vTotalTxt">0</div>
+        </div>
+        <div class="ms-auto" style="min-width: 180px;">
+          <label class="form-label small mb-1" for="vTotal">o escribe el total</label>
+          <input class="form-control num" id="vTotal" name="cantidad_total" type="number" min="0" inputmode="numeric" value="{{ b.cantidad_total if b and not (b.num_cajas and b.pzas_por_caja) else '' }}">
+        </div>
+        <div class="w-100 small" id="vCompara"></div>
+      </div>
+      <div class="row g-2 mt-2">
+        {% if estados %}
+        <div class="col-12 col-sm-5"><label class="form-label small mb-1" for="vEstado">Estado físico (opcional)</label>
+          <select class="form-select" id="vEstado" name="estado_fisico"><option value="">—</option>
+            {% for e in estados %}<option {{ 'selected' if b and b.estado_fisico == e }}>{{ e }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <div class="col-12 {{ 'col-sm-7' if estados }}"><label class="form-label small mb-1" for="vObs">Observaciones</label>
+          <input class="form-control" id="vObs" name="observaciones" value="{{ b.observaciones if b and b.observaciones else '' }}" placeholder="Paleta abierta, cajas húmedas, mezcla de medidas..."></div>
+        <div class="col-12">
+          <label class="form-label small mb-1" for="vFotos">Fotos (opcional, máx. {{ max_fotos }})</label>
+          {% if b and b.fotos %}<div class="d-flex gap-2 mb-2 flex-wrap">{% for f in b.fotos %}
+            <a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank"><img src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto {{ loop.index }}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>{% endfor %}</div>{% endif %}
+          <input class="form-control" id="vFotos" name="fotos" type="file" accept="image/*" capture="environment" multiple>
+        </div>
+      </div>
+    </div></div>
+  </form>
+</div>
+
+<div class="vbarra">
+  <div class="d-flex gap-2 mx-auto" style="max-width: 760px;">
+    <a href="{{ url_for('verif_bulto', bid=b.id) if b else url_for('verif_campana', cid=c.id) }}" class="btn btn-outline-secondary btn-lg">Cancelar</a>
+    <button type="button" class="btn btn-primary btn-lg flex-grow-1" id="vGuardar"><i class="bi bi-check2-circle me-1"></i> {{ 'Guardar cambios' if b else 'Guardar bulto' }}</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var CID = {{ c.id }}, BID = {{ b.id if b else 'null' }};
+  var URL_BUSCAR = {{ url_for('verif_api_buscar')|tojson }}, URL_FICHA = {{ url_for('verif_api_ficha')|tojson }};
+  var URL_GUARDAR = {{ url_for('verif_bulto_guardar', cid=c.id)|tojson }};
+  var FICHA_INICIAL = {{ ficha|tojson if ficha else 'null' }};
+  var EMP_TXT = {ANCLAJES: 'Anclajes', IMPORTBOLTS: 'Import Bolts', NINGUNO: 'No registrado'};
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return (n === null || n === undefined || n === '') ? '—' : Number(n).toLocaleString('en-US'); };
+  function el(tag, attrs, hijos) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'cls') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); });
+    (hijos || []).forEach(function (h) { if (h) e.appendChild(typeof h === 'string' ? document.createTextNode(h) : h); });
+    return e;
+  }
+  function badge(emp) { return el('span', {cls: 'badge emp-' + emp, text: EMP_TXT[emp] || emp}); }
+
+  // ---- 1. tipo ----
+  function tipoCambio() {
+    var paleta = $('tPaleta').checked;
+    $('vRefLbl').textContent = paleta ? 'N° o referencia de la paleta' : 'Referencia del bulto (opcional)';
+    $('vRef').placeholder = paleta ? '6#, paleta azul del portón...' : 'caja junto a la balanza...';
+  }
+  $('tPaleta').addEventListener('change', tipoCambio); $('tSuelto').addEventListener('change', tipoCambio); tipoCambio();
+
+  // ---- 2. buscar ----
+  var tBuscar = null, ultimo = '';
+  $('vBuscar').addEventListener('input', function () {
+    clearTimeout(tBuscar);
+    var q = this.value.trim();
+    tBuscar = setTimeout(function () { buscar(q); }, 300);
+  });
+  function buscar(q) {
+    ultimo = q;
+    var res = $('vRes');
+    if (q.length < 2) { res.innerHTML = ''; return; }
+    res.innerHTML = '<div class="list-group-item text-muted small">Buscando…</div>';
+    fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q), {headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (q !== ultimo) return;
+        res.innerHTML = '';
+        if (!d.ok) { res.appendChild(el('div', {cls: 'list-group-item text-danger small', text: d.msg || 'Error al buscar'})); return; }
+        if (!d.resultados.length) { res.appendChild(el('div', {cls: 'list-group-item text-muted small', text: 'Nada encontrado. Prueba con menos palabras, o marca "No está en el sistema".'})); return; }
+        d.resultados.forEach(function (p) {
+          var info = el('div', {cls: 'small text-muted'}, ['Stock ' + fmt(p.stock) + (p.ubicacion ? ' · ' + p.ubicacion : '') + (p.estado ? ' · ' + p.estado : '')]);
+          var ya = p.ya_bultos ? el('div', {cls: 'small text-success fw-semibold'}, ['Ya verificado aquí: ' + p.ya_bultos + ' bulto(s), ' + fmt(p.ya_total) + ' pzas']) : null;
+          var btn = el('button', {type: 'button', cls: 'list-group-item list-group-item-action'}, [
+            el('div', {cls: 'd-flex gap-2 align-items-center'}, [badge(p.empresa), el('b', {text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]),
+            el('div', {text: p.nombre}), info, ya]);
+          btn.addEventListener('click', function () { elegir(p.empresa, p.id); });
+          res.appendChild(btn);
+        });
+        if (d.mas) res.appendChild(el('div', {cls: 'list-group-item small text-muted', text: 'Hay más resultados: escribe algo más específico.'}));
+      }).catch(function () { res.innerHTML = '<div class="list-group-item text-danger small">No se pudo buscar. Revisa la conexión.</div>'; });
+  }
+
+  function elegir(emp, id) {
+    $('vEmpresa').value = emp; $('vProdId').value = id;
+    $('vFicha').innerHTML = '<div class="text-muted small">Cargando lo que dice el sistema…</div>';
+    mostrar('elegido');
+    fetch(URL_FICHA + '?cid=' + CID + '&emp=' + emp + '&id=' + id + (BID ? '&excluir=' + BID : ''), {headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { $('vFicha').innerHTML = ''; Swal.fire({icon: 'error', text: d.msg || 'No se encontró el producto.'}); return; }
+        pintarFicha(d);
+      }).catch(function () { $('vFicha').innerHTML = '<div class="text-danger small">No se pudo cargar la ficha.</div>'; });
+  }
+
+  function fila(th, a, b) { return el('tr', {}, [el('th', {text: th}), el('td', {}, [a]), el('td', {}, [b])]); }
+  function pintarFicha(d) {
+    var p = d.prod, o = d.otra;
+    $('vElEmp').className = 'badge emp-' + p.empresa; $('vElEmp').textContent = p.empresa_txt;
+    $('vElSku').textContent = p.sku + (p.calidad ? ' · ' + p.calidad : '');
+    $('vElNom').textContent = p.nombre;
+    var f = $('vFicha'); f.innerHTML = '';
+    var colA = p.empresa === 'ANCLAJES' ? p : o, colI = p.empresa === 'IMPORTBOLTS' ? p : o;
+    var celda = function (x, campo) { return x ? (campo === 'stock' ? el('b', {text: fmt(x.stock)}) : document.createTextNode(x[campo] || '—')) : el('span', {cls: 'text-muted', text: 'no registrado'}); };
+    var aud = function (orig) { return document.createTextNode((d.auditoria || {})[orig] || '—'); };
+    var tabla = el('table', {cls: 'table table-sm vficha mb-2'}, [
+      el('thead', {}, [el('tr', {}, [el('th', {text: 'Lo que dice el sistema'}), el('th', {}, [badge('ANCLAJES')]), el('th', {}, [badge('IMPORTBOLTS')])])]),
+      el('tbody', {}, [fila('Stock', celda(colA, 'stock'), celda(colI, 'stock')), fila('Ubicación', celda(colA, 'ubicacion'), celda(colI, 'ubicacion')),
+                       fila('Estado', celda(colA, 'estado'), celda(colI, 'estado')), fila('Última auditoría', aud('ANCLAJES'), aud('IMPORTBOLTS'))])]);
+    f.appendChild(el('div', {cls: 'table-responsive'}, [tabla]));
+    f.appendChild(el('div', {cls: 'small text-muted mb-2'}, ['El stock es el total del producto en todos los almacenes.']));
+    if (d.ya_verificado && d.ya_verificado.length) {
+      var lista = el('ul', {cls: 'mb-0 ps-3'});
+      d.ya_verificado.forEach(function (x) {
+        lista.appendChild(el('li', {}, [el('a', {href: x.url, target: '_blank', text: x.numero}), ' · ' + (x.tipo === 'PALETA' ? 'paleta ' : 'suelto ') + (x.ref || '') + ' · ' + fmt(x.cantidad) + ' pzas · ' + x.por]));
+      });
+      f.appendChild(el('div', {cls: 'alert alert-success small py-2'}, [el('b', {text: 'Ya verificado en esta verificación (' + fmt(d.ya_total) + ' pzas):'}), lista,
+        el('div', {cls: 'mt-1'}, ['Si es OTRO bulto del mismo producto, sigue: se suman en el resumen.'])]));
+    }
+    if (d.relacionados && d.relacionados.length) {
+      var cont = el('div', {cls: 'd-flex flex-wrap gap-1'});
+      d.relacionados.forEach(function (r) {
+        var bt = el('button', {type: 'button', cls: 'btn btn-sm btn-outline-secondary text-start', title: r.nombre}, [badge(r.empresa), ' ' + r.sku + ' · stock ' + fmt(r.stock)]);
+        bt.addEventListener('click', function () { elegir(r.empresa, r.id); });
+        cont.appendChild(bt);
+      });
+      f.appendChild(el('div', {cls: 'small fw-semibold mb-1', text: '¿Es otro? Productos parecidos:'}));
+      f.appendChild(cont);
+    }
+  }
+
+  function mostrar(que) {
+    $('vBuscarBox').classList.toggle('d-none', que !== 'buscar');
+    $('vElegido').classList.toggle('d-none', que !== 'elegido');
+    $('vNinguno').classList.toggle('d-none', que !== 'ninguno');
+  }
+  $('vCambiar').addEventListener('click', function () { $('vEmpresa').value = ''; $('vProdId').value = ''; mostrar('buscar'); $('vBuscar').focus(); });
+  $('vBtnNinguno').addEventListener('click', function () { $('vEmpresa').value = 'NINGUNO'; $('vProdId').value = ''; mostrar('ninguno'); $('vDescLibre').focus(); });
+  $('vNingunoCancel').addEventListener('click', function () { $('vEmpresa').value = ''; mostrar('buscar'); });
+
+  if (FICHA_INICIAL) { mostrar('elegido'); pintarFicha(FICHA_INICIAL); }
+  else if ($('vEmpresa').value === 'NINGUNO') { mostrar('ninguno'); }
+  else { mostrar('buscar'); }
+
+  // ---- 3. cantidad ----
+  function num(id) { var v = parseInt($(id).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
+  function total() {
+    var c = num('vCajas'), p = num('vPzas'), s = num('vSueltas');
+    if (c && p) return c * p + s;
+    return num('vTotal') || s;
+  }
+  function recalcular() {
+    var c = num('vCajas'), p = num('vPzas');
+    var auto = c && p;
+    $('vTotal').disabled = !!auto;
+    if (auto) $('vTotal').value = '';
+    var t = total();
+    $('vTotalTxt').textContent = fmt(t) + ' pzas';
+    var pk = $('vPkCant').value.trim(), cmp = $('vCompara');
+    cmp.innerHTML = '';
+    if (c && !p) cmp.appendChild(el('span', {cls: 'text-danger', text: 'Indica cuántas piezas trae cada caja, o escribe el total.'}));
+    else if (pk !== '' && t) {
+      var dif = t - parseInt(pk, 10);
+      cmp.appendChild(el('span', {cls: 'badge ' + (dif === 0 ? 'text-bg-success' : dif > 0 ? 'text-bg-warning' : 'text-bg-danger'),
+        text: dif === 0 ? 'Cuadra con el packing' : (dif > 0 ? 'Sobran ' + fmt(dif) : 'Faltan ' + fmt(-dif)) + ' frente al packing (' + fmt(pk) + ')'}));
+    }
+  }
+  ['vCajas', 'vPzas', 'vSueltas', 'vTotal', 'vPkCant'].forEach(function (id) { $(id).addEventListener('input', recalcular); });
+  recalcular();
+
+  // ---- guardar ----
+  var enviando = false;
+  $('vGuardar').addEventListener('click', function () {
+    if (enviando) return;
+    var emp = $('vEmpresa').value, msg = [];
+    if (!emp) msg.push('Elige el producto (o marca "No está en el sistema").');
+    if (emp === 'NINGUNO' && $('vDescLibre').value.trim().length < 4) msg.push('Describe el material que no está en el sistema.');
+    if (num('vCajas') && !num('vPzas') && !num('vTotal')) msg.push('Indica las piezas por caja o el total.');
+    if (total() <= 0) msg.push('Escribe cuánto contaste.');
+    if ($('vFotos').files.length > {{ max_fotos }}) msg.push('Máximo {{ max_fotos }} fotos.');
+    if (msg.length) { Swal.fire({icon: 'warning', html: msg.join('<br>')}); return; }
+    enviando = true;
+    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando…';
+    fetch(URL_GUARDAR, {method: 'POST', body: new FormData($('fBulto')), headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (d.ok) { location.href = d.url; return; }
+        enviando = false; btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar';
+        Swal.fire({icon: 'error', text: d.msg || 'No se pudo guardar.'});
+      }).catch(function () {
+        enviando = false; btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar';
+        Swal.fire({icon: 'error', text: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.'});
+      });
+  });
+})();
+</script>
+{% endblock %}

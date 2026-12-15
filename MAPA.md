@@ -21,7 +21,7 @@ modulos/
     gasto_config.py      gasto por área, configuración, vaciar el módulo
     estadisticas.py      ficha de precios de un insumo (/insumos/ficha/<id>: lotes, históricos, gráfico por proveedor)
                          y ESTADÍSTICAS (/insumos/estadisticas: mejores precios, proveedores, más comprado / gastado / consumido, alertas)
-    herramientas.py      HERRAMIENTAS (activos, v30): registro por unidad, préstamo/devolución con firma, baja aprobada (ver "## Insumos: inventario General…")
+    herramientas.py      HERRAMIENTAS (activos, v30/v42): clasificar consumo/activo, registro por unidad, préstamo/dotación, malograda, reparación, baja, constancia
     revertir.py          REVERTIR desde el Kardex de insumos (v31): ingresos, salidas, cargas Excel y "pasó a herramientas" (ver "## Insumos: revertir…")
     tableta.py           TABLETA DE ALMACÉN (v37): trabajadores piden insumos con su PIN; Almacén entrega (ver "## Tableta de almacén")
     pendientes.py        v39: SALIDAS PENDIENTES (entregar sin stock; se descuentan solas al ingresar) (ver "## Insumos: salidas pendientes")
@@ -82,6 +82,11 @@ modulos/
   cotizaciones/        v41 · COTIZACIONES RÁPIDAS por vendedor (ver "## Cotizaciones")
     modelos.py           tablas: Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja
     base.py              lista / formulario / guardar / detalle / PDF / estados / OC del cliente / duplicar / notas / contactos
+  verificacion/        v43 · VERIFICACIÓN POR BULTO (ver "## Verificación por bulto")
+    modelos.py           tablas: VerifCampana, VerifBulto, VerifFoto, VerifDoc
+    base.py              verificaciones, verificar un bulto (búsqueda y ficha del producto), detalle (QR), anular, fotos,
+                         packing lists adjuntos, resumen por producto y Excel
+    etiquetas.py         ETIQUETAS adhesivas A4 con QR (reportlab, medidas en mm): 8 / 4 / 10 por hoja
 templates/             plantillas (todas en una carpeta; prefijos: oc_*, insumos_*, notificaciones, _campana...)
                        _en_camino.html: panel, botones por producto y ventana de "En camino" (inventarios de Anclajes,
                        Import Bolts, Insumos y el Inventario General con los dos: `script_varios([ec1, ec2])`)
@@ -168,6 +173,26 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
     OC, n° de documentos, aviso si va sin precio o si la unidad es CAJA/JGO = 1 herramienta). La ficha muestra el ingreso y sus documentos.
     `_poner_precio_lote` (base.py) también actualiza el movimiento A_HERRAMIENTAS y el `valor` de las herramientas de ese lote (si no tenían
     o seguían con el precio anterior; si se editó a mano no se toca).
+- **v42 · DOS TIPOS DE HERRAMIENTA y control completo** (ya NO se decide por el texto de la categoría):
+  · Columna `insumo.control`: `CONSUMO` (se gasta: salida normal, tableta) / `ACTIVO` (herramienta con código HER) / vacío = POR CLASIFICAR.
+    Constantes en base.py: `CATEGORIA_HERR_CONSUMO` = "HERRAMIENTAS MENORES", `CATEGORIA_HERR_ACTIVO` = "EQUIPOS Y HERRAMIENTAS",
+    `CATEGORIA_HERR_ANTIGUA` = "HERRAMIENTAS", `_control_por_categoria()` (valor por defecto al crear / cambiar de categoría), `es_herr_activo`.
+    El modal del maestro (`_insumo_modal.html`) tiene "¿Cómo se controla?" (lo marca la categoría; se puede cambiar). Badge en Maestro e Inventario.
+  · Migración única `_herr_migrar_v42` (SystemConfig `herr_v42_clasif`): crea las 2 categorías, pone CONSUMO a todo lo demás, ACTIVO a lo de
+    "HERRAMIENTAS" que ya tenía fichas, y deja el resto POR CLASIFICAR. `herramientas_clasificar` (plantilla `herramientas_clasificar.html`):
+    sugerencia automática por nombre (`HERR_PALABRAS_ACTIVO`), un clic guarda todo; cuando ya no queda nada en "HERRAMIENTAS" se desactiva en el catálogo.
+  · "Por codificar" = `herramientas_desde_insumos` (solo control ACTIVO), ahora con marca, modelo y series por unidad. El ingreso de la OC NO
+    codifica: `insumos_ingreso_guardar` solo avisa y las herramientas con código quedan en "Por codificar" (dentro de Insumos → Herramientas;
+    cuentan en el número de la pestaña). `ingreso_id` en la URL solo resalta las de un ingreso. Una SALIDA de un insumo ACTIVO se rechaza
+    (`_salida_insumos_crear`). La tableta muestra las herramientas menores (no las ACTIVO ni las por clasificar).
+  · Entrega: `tipo_asignacion` PRESTAMO (a una persona, `devolver_hasta` opcional → "vencido") o DOTACION (persona o SOLO un área).
+    Parcial `_herr_entrega_campos.html`. Desde "En uso" se puede "Pasar a otro" (movimiento TRASPASO). Varias a la vez con una firma:
+    `herramientas_entregar_varias` / `herramientas_recibir_varias` (checkboxes en la lista).
+  · Estado nuevo `MALOGRADA` (por evaluar): al devolverla malograda, o "Está malograda" desde almacén (`herramientas_malograda`); de ahí a
+    reparación, "Está bien" (REVISADA) o baja. Reparación con taller (`reparacion_taller`, `fecha_reparacion`) y al volver costo y resultado
+    (OK / SIN_ARREGLO → malograda); `herramienta_movimiento.costo/taller`; la ficha suma lo gastado en reparaciones.
+  · Lista: KPIs En uso / Préstamos vencidos / Malogradas, filtro por área, `herr_avisos_nav` (bajas + por clasificar + vencidos en la pestaña).
+  · `herramientas_constancia` (página sola para imprimir/PDF): constancia de cargo por trabajador o área, con compromisos y firmas.
 - IDEA GUARDADA (no hecha, a pedido del usuario): "unidades de inventario" en el carrito de la OC (no sale en la OC: 3 CAJAS → entran 18 UND,
   precio por unidad convertido; copia la cantidad por defecto; Almacén corrige al ingresar si llega incompleta con nota; recordar la
   equivalencia por insumo). Primero insumos y herramientas. Por ahora Logística pone siempre unidades finales.
@@ -204,7 +229,7 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
   `PERMANENT_SESSION_LIFETIME`), NO se cierra por inactividad (`_control_sesion` en app.py lo salta) y `_restringir_tableta` solo le deja
   `RUTAS_TABLETA`. Gerencia lo puede cerrar a distancia como a cualquiera (sesion_version).
 - `insumos_tableta.html` (página sola, sin base.html, todo grande): ¿quién eres? (tarjetas con iniciales, buscador y letras) → PIN de 4
-  (teclado) → materiales (categorías, buscador, Disponible/Agotado; sin HERRAMIENTAS) → cantidades con +/−, motivo y área → enviar.
+  (teclado) → materiales (categorías, buscador, Disponible/Agotado; sin las herramientas CON CÓDIGO, v42) → cantidades con +/−, motivo y área → enviar.
   v37.2: la tableta solo dice "Ingresa tu clave" (no menciona el DNI). Atajos arriba de las categorías: ⭐ "Lo que siempre pides"
   (lo que más sacó ese trabajador en 120 días) y 🔥 "Más pedidos" (`_insumos_frecuentes`: salidas + pedidos de 60 días); al buscar se busca en todo.
   v37.4 FIRMA: paso "Firma aquí con tu dedo" (static/js/firma.js) antes de enviar; Insumos → Configuración → pestaña Tableta:
@@ -812,6 +837,38 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Import Bolts: el logo se separó en `logo_import_icono.png` (tuerca, izquierda) y `logo_import_texto.png` (nombre + "Fabricación e
   importación"); `logo_titulo` (Configuración → "Nombre en el PDF") reemplaza al título en texto para no repetir el nombre.
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
+
+## Verificación por bulto (v43, modulos/verificacion/)
+
+- Para revisar un almacén abierto (paletas y bultos sueltos; empezó por ALMACÉN 2). Es un conteo DIRECTO, no ciego: quien
+  verifica VE lo que dice el sistema. **No cambia el stock** (las diferencias se ven en el Resumen y las corrige Gerencia).
+- Roles: `VERIF_ROLES` = admin, almacen, auditor_stock (verifican); `VERIF_ROLES_GESTION` = admin, almacen (crean / cierran /
+  editan la verificación, anulan cualquier bulto, quitan packing lists); `VERIF_ROLES_VER` suma logistica y administracion
+  (solo abrir la ficha de un bulto por el QR). Menú: "Verificación por bulto" en el menú del auditor, en Auditoría
+  (admin / almacén) y un botón en la pantalla de inicio del auditor.
+- **Verificación** (`VerifCampana`): nombre + ubicación principal (`almacen`, se propone en cada bulto) + nota; ABIERTA / CERRADA.
+- **Bulto** (`VerifBulto`) = UN producto en una paleta o un bulto suelto (una paleta con 3 productos = 3 bultos con la misma
+  `ref_bulto`). N° de etiqueta = `V-<id 5 dígitos>` (`numero`). Ubicación y referencia en TEXTO LIBRE.
+  Empresa: ANCLAJES / IMPORTBOLTS (con `product_id` / `product_importbolts_id`) o NINGUNO (material que no está en el
+  sistema, con descripción libre). Conteo: cajas × pzas por caja + sueltas, o el total directo. Packing OPCIONAL
+  (`packing_ref` + `cantidad_packing` → "cuadra / sobran / faltan"). Foto del sistema al verificar (`stock_sistema`,
+  `stock_otra`, `ubicacion_sistema`). Hasta 3 fotos (S3 `verificacion/<campaña>/<bulto>/`). Historial en `historial_json`.
+  Editar: quien lo verificó o Almacén/Gerencia, con la verificación abierta. Anular con motivo (nunca se borra).
+  `reimprimir` = se editó después de su última impresión.
+- Formulario (celular): 1) dónde (paleta/suelto, ref, ubicación, packing opcional con los PDF adjuntos a mano),
+  2) producto: `/verificacion/api/buscar` busca en las DOS empresas (`_filtro_busqueda_flexible`) y dice lo ya verificado;
+  `/verificacion/api/ficha` = stock, ubicación, estado y última auditoría en Anclajes e Import Bolts, bultos ya verificados
+  del mismo producto y PARECIDOS (`_verif_relacionados`: misma familia, nombre parecido con difflib ≥ 0.72),
+  3) cantidad. Al guardar: "Imprimir etiqueta", "Otro producto en esta paleta" (mismos datos de paleta) o "Siguiente bulto".
+- Etiquetas (`/verificacion/etiquetas`, POST ids): `VERIF_FORMATOS_ETIQUETA` 8 (105×74, recomendada), 4 (105×148, apilada y
+  grande) o 10 (105×57) por hoja A4; "empezar en la etiqueta N°" (el navegador recuerda dónde quedó la hoja, localStorage
+  `verif_etq_*`), ajuste fino en mm y borde opcional. Imprimir al 100 % (tamaño real). Cada impresión suma `impresiones`.
+  Contenido: EMPRESA en banda negra, N° V-, QR a `/verificacion/bulto/<id>`, producto, cantidad, paleta / packing,
+  ubicación, fecha y quién verificó.
+- Resumen por producto (`_verif_resumen`): suma de bultos vs stock del sistema HOY (el stock es el TOTAL de todos los
+  almacenes) y "en el sistema con ubicación <almacén> y sin verificar" (regex sin tildes: ALMACÉN 2 = ALMACEN 2 - FILA B).
+  Excel con 3 hojas: Bultos, Resumen por producto, Sin verificar.
+- Tablas creadas al arrancar con `_asegurar_verif()` (no toca tablas existentes).
 
 ## Pruebas (en el entorno de Claude)
 

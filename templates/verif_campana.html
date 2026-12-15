@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% import '_verif_macros.html' as vm %}
+{% block title %}Verificación por bulto{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+
+{% block content %}
+<style>
+  .vk { background:#fff; border-radius:12px; padding:.7rem 1rem; box-shadow:0 1px 3px rgba(0,0,0,.06); height:100%; }
+  .vk .n { font-size:1.45rem; font-weight:700; line-height:1.1; }
+  .vk .l { font-size:.8rem; color:#6c757d; }
+  .vt td, .vt th { vertical-align: middle; }
+  .vt .desc { max-width: 340px; }
+  @media (max-width: 768px) { .vt .col-movil-no { display:none; } }
+</style>
+<div class="container-fluid px-0">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+    <div>
+      <a href="{{ url_for('verif_lista') }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Verificaciones</a>
+      <h4 class="fw-bold mb-1 mt-1">{{ c.nombre }}
+        <span class="badge align-middle fs-6 {{ 'text-bg-success' if c.abierta else 'text-bg-secondary' }}">{{ 'Abierta' if c.abierta else 'Cerrada' }}</span></h4>
+      <div class="text-muted small"><i class="bi bi-geo-alt me-1"></i>{{ c.almacen }}{% if c.nota %} · {{ c.nota }}{% endif %}</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if c.abierta %}
+      <a href="{{ url_for('verif_bulto_nuevo', cid=c.id) }}" class="btn btn-primary btn-lg"><i class="bi bi-plus-lg me-1"></i> Verificar bulto</a>
+      {% endif %}
+      <a href="{{ url_for('verif_resumen', cid=c.id) }}" class="btn btn-outline-primary"><i class="bi bi-table me-1"></i> Resumen por producto</a>
+      <a href="{{ url_for('verif_excel', cid=c.id) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i> Excel</a>
+      {% if gestion %}
+      <div class="dropdown">
+        <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-gear"></i></button>
+        <div class="dropdown-menu dropdown-menu-end p-3" style="min-width: 300px;">
+          <form method="post" action="{{ url_for('verif_estado', cid=c.id) }}" class="mb-3">
+            <input type="hidden" name="accion" value="editar">
+            <label class="form-label small mb-1" for="eNombre">Nombre</label>
+            <input class="form-control form-control-sm mb-2" id="eNombre" name="nombre" value="{{ c.nombre }}">
+            <label class="form-label small mb-1" for="eAlm">Ubicación principal</label>
+            <input class="form-control form-control-sm mb-2 text-uppercase" id="eAlm" name="almacen" value="{{ c.almacen }}">
+            <label class="form-label small mb-1" for="eNota">Nota</label>
+            <input class="form-control form-control-sm mb-2" id="eNota" name="nota" value="{{ c.nota or '' }}">
+            <button class="btn btn-sm btn-outline-primary w-100">Guardar datos</button>
+          </form>
+          <form method="post" action="{{ url_for('verif_estado', cid=c.id) }}" onsubmit="return confirm('{{ '¿Cerrar la verificación? Ya no se podrán agregar ni editar bultos.' if c.abierta else '¿Reabrir la verificación?' }}')">
+            <input type="hidden" name="accion" value="{{ 'cerrar' if c.abierta else 'reabrir' }}">
+            <button class="btn btn-sm w-100 {{ 'btn-outline-danger' if c.abierta else 'btn-outline-success' }}">
+              <i class="bi {{ 'bi-lock' if c.abierta else 'bi-unlock' }} me-1"></i>{{ 'Cerrar verificación' if c.abierta else 'Reabrir verificación' }}</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3 col-xl"><div class="vk"><div class="n">{{ '{:,}'.format(kpi.bultos) }}</div><div class="l">bultos verificados</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="vk"><div class="n">{{ kpi.paletas }}</div><div class="l">paletas distintas{% if kpi.paletas_sin_ref %} · {{ kpi.paletas_sin_ref }} sin ref.{% endif %}</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="vk"><div class="n">{{ kpi.sueltos }}</div><div class="l">bultos sueltos</div></div></div>
+    <div class="col-6 col-md-3 col-xl"><div class="vk"><div class="n">{{ '{:,}'.format(kpi.piezas) }}</div><div class="l">piezas contadas</div></div></div>
+    <div class="col-12 col-md-6 col-xl-3"><div class="vk">
+      <div class="d-flex gap-3 flex-wrap">
+        <div><div class="n" style="color:#0B3D91">{{ kpi.anclajes }}</div><div class="l">Anclajes</div></div>
+        <div><div class="n" style="color:#1b6e3a">{{ kpi.importbolts }}</div><div class="l">Import Bolts</div></div>
+        <a href="{{ url_for('verif_campana', cid=c.id, empresa='NINGUNO') }}" class="text-decoration-none"><div class="n" style="color:#b42318">{{ kpi.ninguno }}</div><div class="l">no registrados</div></a>
+      </div></div></div>
+    <div class="col-12 col-md-6 col-xl-3"><div class="vk">
+      <div class="d-flex gap-3 flex-wrap">
+        <a href="{{ url_for('verif_campana', cid=c.id, imp='sin') }}" class="text-decoration-none"><div class="n {{ 'text-danger' if kpi.sin_imprimir else 'text-muted' }}">{{ kpi.sin_imprimir }}</div><div class="l">sin etiqueta</div></a>
+        <div><div class="n {{ 'text-warning' if kpi.reimprimir else 'text-muted' }}">{{ kpi.reimprimir }}</div><div class="l">reimprimir</div></div>
+        <a href="{{ url_for('verif_campana', cid=c.id, dif=1) }}" class="text-decoration-none"><div class="n {{ 'text-danger' if kpi.dif_packing else 'text-muted' }}">{{ kpi.dif_packing }}</div><div class="l">no cuadran con packing</div></a>
+      </div></div></div>
+  </div>
+
+  {% if ids_sin_imprimir %}
+  <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+    <span><i class="bi bi-printer me-1"></i><b>{{ ids_sin_imprimir|length }}</b> bulto(s) sin etiqueta o con etiqueta por reimprimir.</span>
+    <button class="btn btn-sm btn-warning" type="button" onclick="verifImprimir({{ ids_sin_imprimir|tojson }})"><i class="bi bi-printer me-1"></i> Imprimir esas etiquetas</button>
+  </div>
+  {% endif %}
+
+  <form class="card card-body border-0 shadow-sm mb-3 py-2" method="get">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label small mb-0" for="fq">Buscar</label>
+        <input class="form-control" id="fq" name="q" value="{{ args.get('q', '') }}" placeholder="V-00012, código, medida, paleta, packing...">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="femp">Empresa</label>
+        <select class="form-select" id="femp" name="empresa"><option value="">Todas</option>
+          {% for k, v in empresas.items() %}<option value="{{ k }}" {{ 'selected' if args.get('empresa') == k }}>{{ v }}</option>{% endfor %}</select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="ftipo">Tipo</label>
+        <select class="form-select" id="ftipo" name="tipo"><option value="">Todos</option>
+          <option value="PALETA" {{ 'selected' if args.get('tipo') == 'PALETA' }}>Paletas</option>
+          <option value="SUELTO" {{ 'selected' if args.get('tipo') == 'SUELTO' }}>Sueltos</option></select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="fpor">Verificó</label>
+        <select class="form-select" id="fpor" name="por"><option value="">Todos</option>
+          {% for u in verificadores %}<option value="{{ u.id }}" {{ 'selected' if args.get('por') == u.id|string }}>{{ u.nombre_completo or u.username }}</option>{% endfor %}</select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="fimp">Etiqueta</label>
+        <select class="form-select" id="fimp" name="imp"><option value="">Todas</option>
+          <option value="sin" {{ 'selected' if args.get('imp') == 'sin' }}>Sin imprimir</option>
+          <option value="si" {{ 'selected' if args.get('imp') == 'si' }}>Impresas</option></select>
+      </div>
+      <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="dif" value="1" id="fdif" {{ 'checked' if args.get('dif') == '1' }}><label class="form-check-label small" for="fdif">Solo los que no cuadran con el packing</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="anulados" value="1" id="fanu" {{ 'checked' if args.get('anulados') == '1' }}><label class="form-check-label small" for="fanu">Ver anulados ({{ kpi.anulados }})</label></div>
+        <button class="btn btn-sm btn-dark ms-auto"><i class="bi bi-funnel me-1"></i> Filtrar</button>
+        <a href="{{ url_for('verif_campana', cid=c.id) }}" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+      </div>
+    </div>
+  </form>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <span class="fw-semibold">{{ bultos|length }} bulto(s){% if bultos|length >= 2000 %} (se muestran los últimos 2,000){% endif %}</span>
+      <button class="btn btn-sm btn-outline-dark" type="button" onclick="verifImprimir(marcados())"><i class="bi bi-printer me-1"></i> Imprimir marcados</button>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 vt">
+        <thead class="table-light small">
+          <tr>
+            <th style="width:32px"><input class="form-check-input" type="checkbox" id="vTodos" aria-label="Marcar todos"></th>
+            <th>N°</th><th>Paleta / bulto</th><th>Producto</th><th class="text-end">Contado</th>
+            <th class="col-movil-no">Packing</th><th class="col-movil-no">Ubicación</th><th class="col-movil-no">Verificó</th><th>Etiqueta</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for b in bultos %}
+          <tr class="{{ 'table-secondary text-decoration-line-through' if b.anulado }}">
+            <td>{% if not b.anulado %}<input class="form-check-input vchk" type="checkbox" value="{{ b.id }}" aria-label="Marcar {{ b.numero }}">{% endif %}</td>
+            <td class="fw-bold text-nowrap"><a href="{{ url_for('verif_bulto', bid=b.id) }}" class="text-decoration-none">{{ b.numero }}</a></td>
+            <td class="text-nowrap"><span class="badge {{ 'text-bg-dark' if b.tipo == 'PALETA' else 'text-bg-light border' }}">{{ 'Paleta' if b.tipo == 'PALETA' else 'Suelto' }}</span> {{ b.ref_bulto or '' }}</td>
+            <td class="desc">
+              {{ vm.emp(b.empresa) }} <span class="fw-semibold">{{ b.sku or '' }}</span>
+              <div class="small text-truncate" style="max-width:340px" title="{{ b.descripcion }}">{{ b.descripcion }}</div>
+            </td>
+            <td class="text-end text-nowrap"><div class="fw-bold">{{ '{:,}'.format(b.cantidad_total) }}</div><div class="small text-muted">{{ b.detalle_conteo }}</div></td>
+            <td class="col-movil-no text-nowrap">{{ vm.packing(b) }}{% if b.packing_ref %}<div class="small text-muted text-truncate" style="max-width:160px">{{ b.packing_ref }}</div>{% endif %}</td>
+            <td class="col-movil-no small">{{ b.ubicacion or '' }}</td>
+            <td class="col-movil-no small text-nowrap">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m %H:%M') if b.fecha }}</div></td>
+            <td class="text-nowrap">{% if b.anulado %}<span class="badge text-bg-secondary">anulado</span>{% else %}{{ vm.impreso(b) }}{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9" class="text-center text-muted py-5">
+            {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') %}Ningún bulto con esos filtros.
+            {% else %}Aún no se verificó ningún bulto.{% if c.abierta %} <a href="{{ url_for('verif_bulto_nuevo', cid=c.id) }}">Verificar el primero</a>{% endif %}{% endif %}
+          </td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-4" id="docs">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-paperclip me-1"></i> Packing lists (opcional, solo para consultarlos)</div>
+    <div class="card-body">
+      {% if docs %}
+      <ul class="list-unstyled mb-3">
+        {% for d in docs %}
+        <li class="d-flex align-items-center gap-2 py-1 border-bottom">
+          <i class="bi {{ 'bi-file-earmark-pdf text-danger' if (d.mime or '').endswith('pdf') else 'bi-file-earmark-excel text-success' if 'sheet' in (d.mime or '') or 'excel' in (d.mime or '') else 'bi-file-earmark-image' }}"></i>
+          <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="text-decoration-none">{{ d.nombre }}</a>
+          <span class="small text-muted ms-auto">{{ d.subido_por.nombre_completo if d.subido_por else '' }} · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}</span>
+          <a href="{{ url_for('verif_doc', did=d.id, download=1) }}" class="btn btn-sm btn-link" aria-label="Descargar {{ d.nombre }}"><i class="bi bi-download"></i></a>
+          {% if gestion %}
+          <form method="post" action="{{ url_for('verif_doc_quitar', did=d.id) }}" onsubmit="return confirm('¿Quitar este documento de la lista?')">
+            <button class="btn btn-sm btn-link text-danger" aria-label="Quitar {{ d.nombre }}"><i class="bi bi-x-lg"></i></button></form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted small">No hay packing lists adjuntos. Si los tienen en PDF, súbanlos aquí para abrirlos desde el celular mientras verifican.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('verif_doc_subir', cid=c.id) }}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+        <input type="file" class="form-control" style="max-width:420px" name="docs" multiple accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp" aria-label="Packing lists">
+        <button class="btn btn-outline-primary"><i class="bi bi-upload me-1"></i> Adjuntar</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% include '_verif_imprimir.html' %}
+<script>
+  function marcados() { return Array.prototype.map.call(document.querySelectorAll('.vchk:checked'), function (x) { return parseInt(x.value, 10); }); }
+  document.getElementById('vTodos').addEventListener('change', function () {
+    var v = this.checked; document.querySelectorAll('.vchk').forEach(function (x) { x.checked = v; });
+  });
+</script>
+{% endblock %}

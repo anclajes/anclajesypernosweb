@@ -1,0 +1,22 @@
+{# v43 · Verificación por bulto: piezas comunes. {% import '_verif_macros.html' as vm %} #}
+{% macro emp(empresa, chico=False) -%}
+{%- set estilos = {'ANCLAJES': 'background:#0B3D91;color:#fff', 'IMPORTBOLTS': 'background:#1b6e3a;color:#fff', 'NINGUNO': 'background:#b42318;color:#fff'} -%}
+{%- set textos = {'ANCLAJES': 'Anclajes', 'IMPORTBOLTS': 'Import Bolts', 'NINGUNO': 'No registrado'} -%}
+<span class="badge {{ 'small' if chico }}" style="{{ estilos.get(empresa, 'background:#6c757d;color:#fff') }}">{{ textos.get(empresa, empresa) }}</span>
+{%- endmacro %}
+
+{% macro packing(b) -%}
+{%- if b.cantidad_packing is not none -%}
+  {%- set d = b.dif_packing -%}
+  <span class="small">{{ '{:,}'.format(b.cantidad_packing) }}</span>
+  {% if d == 0 %}<span class="badge text-bg-success">cuadra</span>
+  {% elif d > 0 %}<span class="badge text-bg-warning">sobran {{ '{:,}'.format(d) }}</span>
+  {% else %}<span class="badge text-bg-danger">faltan {{ '{:,}'.format(-d) }}</span>{% endif %}
+{%- else -%}<span class="text-muted small">—</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro impreso(b) -%}
+{%- if b.reimprimir -%}<span class="badge text-bg-warning" title="Se editó después de imprimir: la etiqueta pegada tiene datos viejos"><i class="bi bi-arrow-repeat"></i> reimprimir</span>
+{%- elif b.impresiones -%}<span class="badge text-bg-light border" title="Última: {{ b.ultima_impresion.strftime('%d/%m/%Y %H:%M') if b.ultima_impresion }}"><i class="bi bi-printer"></i> {{ b.impresiones }}</span>
+{%- else -%}<span class="badge text-bg-danger-subtle text-danger-emphasis border border-danger-subtle">sin etiqueta</span>{%- endif -%}
+{%- endmacro %}

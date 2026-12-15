@@ -15831,6 +15831,8 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/avisos/agente.py',
     'modulos/personal/base.py',          # v40: PERSONAL y TICKETS DE PERMISO (va al final: usa los avisos y el PIN de la tableta)
     'modulos/cotizaciones/base.py',      # v41: COTIZACIONES RÁPIDAS por vendedor (reemplaza en el menú a Nueva Venta / Gestión Comercial)
+    'modulos/verificacion/base.py',      # v43: VERIFICACIÓN POR BULTO (paletas y sueltos, conteo directo con etiqueta)
+    'modulos/verificacion/etiquetas.py', # v43: etiquetas adhesivas A4 con QR (reportlab)
 ]
 
 
