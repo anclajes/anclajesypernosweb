@@ -890,6 +890,8 @@ def verif_foto_quitar(fid):
     foto = VerifFoto.query.get_or_404(fid)
     b = foto.bulto
     if not _verif_puede_editar(b):
+        if _quiere_json():
+            return {'ok': False, 'msg': 'No se puede quitar la foto de este bulto.'}
         flash('No se puede quitar la foto de este bulto.', 'error')
         return redirect(url_for('verif_bulto', bid=b.id))
     try:
@@ -899,6 +901,8 @@ def verif_foto_quitar(fid):
     db.session.delete(foto)
     b.anotar(session.get('nombre'), 'FOTO QUITADA', '')
     db.session.commit()
+    if _quiere_json():
+        return {'ok': True}
     return redirect(request.referrer or url_for('verif_bulto', bid=b.id))
 
 

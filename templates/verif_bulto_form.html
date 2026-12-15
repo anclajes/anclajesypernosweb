@@ -31,6 +31,13 @@
             z-index: 1030; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
   .vficha th { font-weight: 600; color: #6c757d; font-size: .8rem; white-space: nowrap; }
   .vficha td { font-size: .9rem; }
+  #vFotosLista { padding-top: 8px; padding-right: 8px; }
+  .vfoto { position: relative; width: 84px; height: 84px; }
+  .vfoto img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 1px solid #dee2e6; }
+  .vfoto-x { position: absolute; top: -8px; right: -8px; width: 30px; height: 30px; border-radius: 50%; border: 0;
+             background: #dc3545; color: #fff; display: flex; align-items: center; justify-content: center; font-size: .8rem;
+             box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .vfoto .vfoto-nueva { position: absolute; left: 4px; bottom: 4px; font-size: .65rem; }
   .emp-ANCLAJES { background:#0B3D91; color:#fff; } .emp-IMPORTBOLTS { background:#1b6e3a; color:#fff; } .emp-NINGUNO { background:#b42318; color:#fff; }
 </style>
 
@@ -198,10 +205,21 @@
         <div class="col-12 {{ 'col-sm-7' if estados }}"><label class="form-label small mb-1" for="vObs">Observaciones</label>
           <input class="form-control" id="vObs" name="observaciones" value="{{ b.observaciones if b and b.observaciones else '' }}" placeholder="Paleta abierta, cajas húmedas, mezcla de medidas..."></div>
         <div class="col-12">
-          <label class="form-label small mb-1" for="vFotos">Fotos (opcional, máx. {{ max_fotos }})</label>
-          {% if b and b.fotos %}<div class="d-flex gap-2 mb-2 flex-wrap">{% for f in b.fotos %}
-            <a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank"><img src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto {{ loop.index }}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>{% endfor %}</div>{% endif %}
-          <input class="form-control" id="vFotos" name="fotos" type="file" accept="image/*" capture="environment" multiple>
+          <div class="form-label small mb-1">Fotos (opcional, hasta {{ max_fotos }}) <span class="text-muted" id="vFotosCuenta"></span></div>
+          <div id="vFotosLista" class="d-flex gap-2 flex-wrap mb-2">
+            {% if b %}{% for f in b.fotos %}
+            <div class="vfoto" data-existente="1">
+              <a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank"><img src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto guardada {{ loop.index }}"></a>
+              <button type="button" class="vfoto-x" data-quitar="{{ url_for('verif_foto_quitar', fid=f.id) }}" aria-label="Quitar foto guardada {{ loop.index }}"><i class="bi bi-x-lg"></i></button>
+            </div>{% endfor %}{% endif %}
+          </div>
+          <div class="d-flex flex-wrap gap-2" id="vFotosBotones">
+            <label class="btn btn-outline-primary" for="vFotoCam"><i class="bi bi-camera me-1"></i> Tomar foto</label>
+            <label class="btn btn-outline-secondary" for="vFotoGal"><i class="bi bi-images me-1"></i> Elegir de la galería</label>
+          </div>
+          <input type="file" id="vFotoCam" accept="image/*" capture="environment" class="d-none">
+          <input type="file" id="vFotoGal" accept="image/*" multiple class="d-none">
+          <div class="form-text">Toma una por una: se van sumando aquí y puedes quitar la que salió mal antes de guardar.</div>
         </div>
       </div>
     </div></div>
@@ -502,6 +520,64 @@
   ['vCajas', 'vPzas', 'vSueltas', 'vTotal', 'vPkCant'].forEach(function (id) { $(id).addEventListener('input', recalcular); });
   recalcular();
 
+  // ---- fotos: se van sumando una por una (cámara o galería), con vista previa y botón para quitar ----
+  var MAX_FOTOS = {{ max_fotos }}, fotosNuevas = [];
+  function fotosGuardadas() { return document.querySelectorAll('#vFotosLista [data-existente]').length; }
+  function pintarCuentaFotos() {
+    var total = fotosGuardadas() + fotosNuevas.length;
+    $('vFotosCuenta').textContent = total ? '· ' + total + ' de ' + MAX_FOTOS : '';
+    $('vFotosBotones').classList.toggle('d-none', total >= MAX_FOTOS);
+  }
+  function achicar(file) {
+    // las fotos del celular pesan mucho: se reducen a 1600 px (JPEG) antes de subir; si no se puede, va la original
+    return new Promise(function (ok) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (bl) { ok(bl && bl.size < file.size ? bl : file); }, 'image/jpeg', 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ok(file); };
+      img.src = url;
+    });
+  }
+  function agregarFotos(lista) {
+    var libres = MAX_FOTOS - fotosGuardadas() - fotosNuevas.length;
+    var archivos = Array.prototype.slice.call(lista || []).filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name); });
+    if (archivos.length > libres) Swal.fire({icon: 'info', text: 'Máximo ' + MAX_FOTOS + ' fotos por bulto: se agregaron las primeras ' + Math.max(libres, 0) + '.'});
+    archivos.slice(0, Math.max(libres, 0)).forEach(function (f) {
+      achicar(f).then(function (bl) {
+        var item = {archivo: bl, url: URL.createObjectURL(bl)};
+        fotosNuevas.push(item);
+        var caja = el('div', {cls: 'vfoto'}, [el('img', {src: item.url, alt: 'Foto nueva'}), el('span', {cls: 'badge text-bg-success vfoto-nueva', text: 'nueva'})]);
+        var x = el('button', {type: 'button', cls: 'vfoto-x', 'aria-label': 'Quitar esta foto'}, [el('i', {cls: 'bi bi-x-lg'})]);
+        x.addEventListener('click', function () {
+          fotosNuevas = fotosNuevas.filter(function (o) { return o !== item; });
+          URL.revokeObjectURL(item.url); caja.remove(); pintarCuentaFotos();
+        });
+        caja.appendChild(x); $('vFotosLista').appendChild(caja); pintarCuentaFotos();
+      });
+    });
+  }
+  ['vFotoCam', 'vFotoGal'].forEach(function (id) {
+    $(id).addEventListener('change', function () { agregarFotos(this.files); this.value = ''; });
+  });
+  document.querySelectorAll('#vFotosLista [data-quitar]').forEach(function (bt) {
+    bt.addEventListener('click', function () {
+      Swal.fire({icon: 'question', text: '¿Quitar esta foto guardada?', showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc3545'})
+        .then(function (r) {
+          if (!r.isConfirmed) return;
+          fetch(bt.dataset.quitar, {method: 'POST', headers: {'Accept': 'application/json'}}).then(function (x) { return x.json(); }).then(function (d) {
+            if (d.ok) { bt.closest('.vfoto').remove(); pintarCuentaFotos(); }
+            else Swal.fire({icon: 'error', text: d.msg || 'No se pudo quitar.'});
+          }).catch(function () { Swal.fire({icon: 'error', text: 'No se pudo quitar. Revisa la conexión.'}); });
+        });
+    });
+  });
+  pintarCuentaFotos();
+
   // ---- guardar ----
   var enviando = false;
   $('vGuardar').addEventListener('click', function () {
@@ -511,11 +587,13 @@
     if (emp === 'NINGUNO' && $('vDescLibre').value.trim().length < 4) msg.push('Describe el material que no está en el sistema.');
     if (num('vCajas') && !num('vPzas') && !num('vTotal')) msg.push('Indica las piezas por caja o el total.');
     if (total() <= 0) msg.push('Escribe cuánto contaste.');
-    if ($('vFotos').files.length > {{ max_fotos }}) msg.push('Máximo {{ max_fotos }} fotos.');
+    if (fotosGuardadas() + fotosNuevas.length > MAX_FOTOS) msg.push('Máximo ' + MAX_FOTOS + ' fotos.');
     if (msg.length) { Swal.fire({icon: 'warning', html: msg.join('<br>')}); return; }
     enviando = true;
     var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando…';
-    fetch(URL_GUARDAR, {method: 'POST', body: new FormData($('fBulto')), headers: {'Accept': 'application/json'}})
+    var fd = new FormData($('fBulto'));
+    fotosNuevas.forEach(function (f, i) { fd.append('fotos', f.archivo, 'foto_' + (i + 1) + '.jpg'); });
+    fetch(URL_GUARDAR, {method: 'POST', body: fd, headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (d.ok) { location.href = d.url; return; }
         enviando = false; btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar';
