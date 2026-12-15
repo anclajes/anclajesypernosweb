@@ -1,0 +1,27 @@
+{# v43.9 · Lista de cambios hechos al inventario desde la verificación (VerifCambio). Espera: cambios, campos_txt #}
+{% set iconos = {'STOCK': 'bi-123', 'UBICACION': 'bi-geo-alt', 'FOTOS': 'bi-images', 'IMPORTACION': 'bi-box-seam', 'PACKING': 'bi-file-earmark-pdf'} %}
+<style>
+  @media (max-width: 767px) {
+    .tabla-m thead { display: none; }
+    .tabla-m tr { display: block; padding: .45rem 0; border-bottom: 1px solid #eaecf0; }
+    .tabla-m td { display: block; border: 0 !important; padding: .1rem .25rem !important; text-align: left !important; }
+    .tabla-m td[data-t]::before { content: attr(data-t) ": "; font-size: .72rem; color: #6c757d; text-transform: uppercase; }
+  }
+</style>
+<table class="table table-sm mb-0 align-middle tabla-m">
+  <thead class="small table-light"><tr><th>Fecha</th><th>Dato</th><th>Antes</th><th>Después</th><th>Detalle</th><th>Quién</th></tr></thead>
+  <tbody>
+  {% for x in cambios %}
+    <tr>
+      <td data-t="Fecha" class="small text-nowrap">{{ x.fecha.strftime('%d/%m/%Y %H:%M') if x.fecha }}</td>
+      <td data-t="Dato" class="text-nowrap"><i class="bi {{ iconos.get(x.campo, 'bi-dot') }} me-1"></i><b>{{ campos_txt.get(x.campo, x.campo) }}</b></td>
+      <td data-t="Antes" class="small text-muted">{{ x.antes if x.antes is not none else '—' }}</td>
+      <td data-t="Después" class="small fw-semibold">{{ x.despues if x.despues is not none else '—' }}</td>
+      <td data-t="Detalle" class="small">{{ x.detalle or '' }}
+        <div class="text-muted">{% if x.campana %}«{{ x.campana.nombre }}»{% endif %}{% if x.bultos %} · {{ x.bultos }}{% endif %}
+        {% if x.registro_auditoria_id %} · <a href="{{ url_for('admin_auditorias_detalle', reg_id=x.registro_auditoria_id) }}">conteo #{{ x.registro_auditoria_id }}</a>{% endif %}</div></td>
+      <td data-t="Quién" class="small">{{ x.usuario or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

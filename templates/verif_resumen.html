@@ -1,113 +1,7 @@
 {% extends "base.html" %}
 {% import '_verif_macros.html' as vm %}
-{% block title %}Resumen por producto<script>
-(function () {
-  var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
-  var todos = document.getElementById('rTodos');
-  if (todos) todos.addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.rchk').forEach(function (x) { x.checked = v; }); });
-  window.marcarSin = function () { document.querySelectorAll('.rchk').forEach(function (x) { x.checked = x.dataset.sin === '1'; }); };
-  var modo = 'enviar';
-  function marcadas() { return Array.prototype.filter.call(document.querySelectorAll('.rchk'), function (x) { return x.checked; }); }
-  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; t.textContent = txt; return t; }
-  window.abrir = function (m) {
-    var ch = marcadas();
-    if (!ch.length) { Swal.fire({icon: 'info', text: 'Marca los productos con el check de la izquierda.'}); return; }
-    modo = m;
-    document.getElementById('eAccion').value = m;
-    document.getElementById('tEnviar').textContent = m === 'aplicar' ? 'Aplicar al inventario (' + ch.length + ')' : 'Enviar a Revisión de Conteos (' + ch.length + ')';
-    var ok = document.getElementById('eOk');
-    ok.className = 'btn ' + (m === 'aplicar' ? 'btn-success' : 'btn-primary');
-    ok.textContent = m === 'aplicar' ? 'Aplicar al inventario' : 'Enviar';
-    document.getElementById('eAplicar').classList.toggle('d-none', m !== 'aplicar');
-    document.getElementById('eEnviarTxt').textContent = m === 'aplicar' ? '' :
-      'Se crea un conteo por producto con la suma de sus bultos. En Revisión de Conteos se ve el stock del sistema frente a lo contado y se aplica desde ahí.';
-    var tb = document.getElementById('eFilas'); tb.innerHTML = '';
-    document.querySelectorAll('input[name^="stock_"]').forEach(function (x) { x.remove(); });
-    if (m === 'aplicar') {
-      ch.forEach(function (x) {
-        var tr = document.createElement('tr');
-        var a = td(x.dataset.sku + ' · ' + x.dataset.emp);
-        if (parseInt(x.dataset.mov, 10)) { var w = document.createElement('div'); w.className = 'small text-warning-emphasis'; w.textContent = 'Tuvo ' + x.dataset.mov + ' movimiento(s) en el Kardex después de contarlo'; a.appendChild(w); }
-        tr.appendChild(a); tr.appendChild(td(fmt(x.dataset.total), 'text-end')); tr.appendChild(td(fmt(x.dataset.stock), 'text-end'));
-        var c = document.createElement('td'); c.className = 'text-end';
-        var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.className = 'form-control form-control-sm text-end';
-        inp.name = 'stock_' + x.value; inp.value = x.dataset.sug; inp.setAttribute('form', 'fEnviar'); inp.setAttribute('aria-label', 'Stock a registrar de ' + x.dataset.sku);
-        c.appendChild(inp); tr.appendChild(c);
-        var d = td('', 'text-end fw-semibold');
-        var pinta = function () { var v = parseInt(inp.value, 10), s = parseInt(x.dataset.stock, 10); if (isNaN(v)) { d.textContent = '—'; return; } var df = v - s; d.textContent = (df > 0 ? '+' : '') + fmt(df); d.className = 'text-end fw-semibold ' + (df === 0 ? 'text-success' : df > 0 ? 'text-warning-emphasis' : 'text-danger'); };
-        inp.addEventListener('input', pinta); pinta(); tr.appendChild(d);
-        tb.appendChild(tr);
-      });
-      document.getElementById('eConf').checked = false;
-    }
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEnviar')).show();
-  };
-  document.getElementById('eOk') && document.getElementById('eOk').addEventListener('click', function () {
-    if (modo === 'aplicar') {
-      var malo = Array.prototype.some.call(document.querySelectorAll('input[name^="stock_"]'), function (x) { return x.value === '' || parseInt(x.value, 10) < 0; });
-      if (malo) { Swal.fire({icon: 'warning', text: 'Completa el stock a registrar de cada producto.'}); return; }
-      if (!document.getElementById('eConf').checked) { Swal.fire({icon: 'warning', text: 'Marca "Revisé las cantidades" para aplicar.'}); return; }
-    }
-    this.disabled = true;
-    document.getElementById('fEnviar').submit();
-  });
-})();
-</script>
-{% endblock %}
-{% block subtitle %}{{ c.nombre }}<script>
-(function () {
-  var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
-  var todos = document.getElementById('rTodos');
-  if (todos) todos.addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.rchk').forEach(function (x) { x.checked = v; }); });
-  window.marcarSin = function () { document.querySelectorAll('.rchk').forEach(function (x) { x.checked = x.dataset.sin === '1'; }); };
-  var modo = 'enviar';
-  function marcadas() { return Array.prototype.filter.call(document.querySelectorAll('.rchk'), function (x) { return x.checked; }); }
-  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; t.textContent = txt; return t; }
-  window.abrir = function (m) {
-    var ch = marcadas();
-    if (!ch.length) { Swal.fire({icon: 'info', text: 'Marca los productos con el check de la izquierda.'}); return; }
-    modo = m;
-    document.getElementById('eAccion').value = m;
-    document.getElementById('tEnviar').textContent = m === 'aplicar' ? 'Aplicar al inventario (' + ch.length + ')' : 'Enviar a Revisión de Conteos (' + ch.length + ')';
-    var ok = document.getElementById('eOk');
-    ok.className = 'btn ' + (m === 'aplicar' ? 'btn-success' : 'btn-primary');
-    ok.textContent = m === 'aplicar' ? 'Aplicar al inventario' : 'Enviar';
-    document.getElementById('eAplicar').classList.toggle('d-none', m !== 'aplicar');
-    document.getElementById('eEnviarTxt').textContent = m === 'aplicar' ? '' :
-      'Se crea un conteo por producto con la suma de sus bultos. En Revisión de Conteos se ve el stock del sistema frente a lo contado y se aplica desde ahí.';
-    var tb = document.getElementById('eFilas'); tb.innerHTML = '';
-    document.querySelectorAll('input[name^="stock_"]').forEach(function (x) { x.remove(); });
-    if (m === 'aplicar') {
-      ch.forEach(function (x) {
-        var tr = document.createElement('tr');
-        var a = td(x.dataset.sku + ' · ' + x.dataset.emp);
-        if (parseInt(x.dataset.mov, 10)) { var w = document.createElement('div'); w.className = 'small text-warning-emphasis'; w.textContent = 'Tuvo ' + x.dataset.mov + ' movimiento(s) en el Kardex después de contarlo'; a.appendChild(w); }
-        tr.appendChild(a); tr.appendChild(td(fmt(x.dataset.total), 'text-end')); tr.appendChild(td(fmt(x.dataset.stock), 'text-end'));
-        var c = document.createElement('td'); c.className = 'text-end';
-        var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.className = 'form-control form-control-sm text-end';
-        inp.name = 'stock_' + x.value; inp.value = x.dataset.sug; inp.setAttribute('form', 'fEnviar'); inp.setAttribute('aria-label', 'Stock a registrar de ' + x.dataset.sku);
-        c.appendChild(inp); tr.appendChild(c);
-        var d = td('', 'text-end fw-semibold');
-        var pinta = function () { var v = parseInt(inp.value, 10), s = parseInt(x.dataset.stock, 10); if (isNaN(v)) { d.textContent = '—'; return; } var df = v - s; d.textContent = (df > 0 ? '+' : '') + fmt(df); d.className = 'text-end fw-semibold ' + (df === 0 ? 'text-success' : df > 0 ? 'text-warning-emphasis' : 'text-danger'); };
-        inp.addEventListener('input', pinta); pinta(); tr.appendChild(d);
-        tb.appendChild(tr);
-      });
-      document.getElementById('eConf').checked = false;
-    }
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEnviar')).show();
-  };
-  document.getElementById('eOk') && document.getElementById('eOk').addEventListener('click', function () {
-    if (modo === 'aplicar') {
-      var malo = Array.prototype.some.call(document.querySelectorAll('input[name^="stock_"]'), function (x) { return x.value === '' || parseInt(x.value, 10) < 0; });
-      if (malo) { Swal.fire({icon: 'warning', text: 'Completa el stock a registrar de cada producto.'}); return; }
-      if (!document.getElementById('eConf').checked) { Swal.fire({icon: 'warning', text: 'Marca "Revisé las cantidades" para aplicar.'}); return; }
-    }
-    this.disabled = true;
-    document.getElementById('fEnviar').submit();
-  });
-})();
-</script>
-{% endblock %}
+{% block title %}Resumen por producto{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0">
@@ -148,7 +42,7 @@
             {% if gestion %}<td>{% if g.clave and e.estado != 'APLICADO' %}<input class="form-check-input rchk" type="checkbox" name="clave" value="{{ g.clave }}"
                  data-sku="{{ g.sku }}" data-emp="{{ empresas[g.empresa] }}" data-total="{{ g.total }}" data-stock="{{ g.stock }}" data-sug="{{ g.sugerido }}"
                  data-mov="{{ g.mov.n if g.mov else 0 }}" data-sin="{{ '1' if e.estado == 'SIN_ENVIAR' or e.estado == 'CAMBIO' else '0' }}" aria-label="Marcar {{ g.sku }}">{% endif %}</td>{% endif %}
-            <td>{{ vm.emp(g.empresa) }} <b>{{ g.sku }}</b><div class="small">{{ g.descripcion }}</div>
+            <td>{{ vm.emp(g.empresa) }} <b>{{ g.sku }}</b>{% if gestion and g.clave %} <a href="{{ url_for('verif_actualizar', cid=c.id, emp=g.empresa, pid=g.clave.split(':')[1]|int) }}" class="btn btn-sm btn-outline-success py-0 ms-1" title="Comparar con el sistema y actualizar el inventario"><i class="bi bi-arrow-left-right"></i> Comparar</a>{% endif %}<div class="small">{{ g.descripcion }}</div>
               <div class="small text-muted">{{ g.ubicacion or '' }}{% if g.stock_otra is not none %} · otra empresa: {{ '{:,}'.format(g.stock_otra) }}{% endif %}</div></td>
             <td class="text-center small">{{ g.bultos|length }}<div>{% for x in g.bultos %}<a href="{{ url_for('verif_bulto', bid=x.id) }}" class="text-decoration-none" title="{{ x.ref_bulto or '' }} · {{ '{:,}'.format(x.cantidad_total) }} pzas">{{ x.numero }}</a> {% endfor %}</div></td>
             <td class="text-end fw-bold">{{ '{:,}'.format(g.total) }}</td>

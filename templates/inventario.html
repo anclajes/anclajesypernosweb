@@ -401,6 +401,13 @@
                                 <i class="bi bi-box-seam"></i> IMPORTACIÓN
                             </span>
                         {% endif %}
+                        {%- set _vh = verif_historial_url('ANCLAJES', p.id) if verif_historial_url is defined else None %}
+                        {% if _vh %}
+                            <br>
+                            <a href="{{ _vh }}" onclick="event.stopPropagation()" class="badge mt-1 text-white shadow-sm text-decoration-none" style="font-size: 0.7rem; background:#0f766e;" title="Ver lo verificado por bulto y los cambios que tuvo en el inventario">
+                                <i class="bi bi-clipboard-check"></i> VERIFICADO
+                            </a>
+                        {% endif %}
                         {% if p.ultimo_ajuste_auditoria_fecha or p.ultima_edicion_manual_fecha %}
                         <span class="ms-1 align-middle">
                             {% if p.ultimo_ajuste_auditoria_fecha %}

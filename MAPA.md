@@ -923,6 +923,31 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   IMPORTACIÓN en inventario.html, inventario_importbolts.html e inventario_general.html (junto al estado), en los resultados
   de la búsqueda, en el bulto, en la lista de la verificación y en la etiqueta impresa.
 
+- v43.7 · FOTOS de a una (cámara o galería) hasta 3: se van acumulando en `fotosNuevas` (JS) con su ×, se achican a 1600 px
+  JPEG y se mandan en el FormData como `fotos`. Los inputs de cámara/galería NO tienen name.
+- v43.8 · Etiqueta PDF: textos con `_parrafo`/`_medir` (parten en líneas y achican la letra); abajo a todo el ancho
+  "PALETA #x" y "PL: <packing>" (máx. 2 líneas) para que nada se salga. Ventana de impresión: siempre empieza en la
+  posición 1, los cuadros se tocan para elegir, y un enlace "Seguir en la hoja que usaste antes (desde la N)"
+  (localStorage `verif_etq_*`).
+- v43.9 · COMPARAR Y ACTUALIZAR INVENTARIO (por producto) · ruta `verif_actualizar` `/verificacion/<cid>/actualizar/<emp>/<pid>`,
+  template `verif_actualizar.html`. Botón verde en el bulto (arriba y en el aviso de "Bulto guardado") y "Comparar" en cada
+  fila del Resumen. Tabla "Hoy en el sistema" vs "Según la verificación" con un switch por dato:
+  · STOCK: contado + Kardex después = sugerido (editable) → crea/usa el conteo (`_verif_registro_para`, el mismo que usa
+    `verif_enviar`) y lo aplica (`_verif_aplicar_registro`, que deja el movimiento en `reg._mov_creado`).
+  · UBICACIÓN: propuesta "ALMACEN 2 · PALETA 6#" armada con los bultos (`_verif_ubicacion_propuesta`), editable.
+  · FOTOS: las de los bultos con check → copia en S3 a `productos/{anclajes|importbolts}/{sku}/` como ProductImage (máx. 5).
+  · IMPORTACIÓN: pone/quita la marca (VerifImportacion).
+  · PACKING LIST: copia del PDF adjunta con su nombre al movimiento del Kardex del ajuste, tipo `PACKING_LIST`
+    (`TIPOS_DOCUMENTO_MOV.setdefault`); sin ajuste queda en el historial. Un doc ya registrado no se repite.
+  Caja "Esto es lo que va a cambiar" (JS) + check "Revisé los datos" + confirmación. Solo admin actualiza; almacén ve y
+  "Envía a Revisión de Conteos". Todo en una transacción; si una foto/PDF no está en S3 se salta con aviso.
+  · Tabla `verif_cambio` (VerifCambio): empresa, product_id, sku, campaña, conteo, campo STOCK/UBICACION/FOTOS/IMPORTACION/
+    PACKING, antes, después, detalle, bultos, usuario, fecha.
+  · HISTORIAL DEL PRODUCTO `verif_producto` `/verificacion/producto/<emp>/<pid>` (`verif_producto.html`, `_verif_cambios.html`):
+    cambios, bultos (con "Comparar"), packing lists y fotos. En los 3 inventarios, insignia verde "VERIFICADO" (template
+    global `verif_historial_url`, solo roles VERIF_ROLES_VER) que abre ese historial.
+  · Corregido: verif_resumen.html tenía el script pegado dentro de los bloques title y subtitle.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

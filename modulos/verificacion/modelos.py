@@ -9,7 +9,7 @@ corrige Gerencia con las herramientas de siempre. Nada se borra: un bulto mal re
 import json
 from models import db, hora_peru
 
-__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion']
+__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion', 'VerifCambio']
 
 
 class VerifCampana(db.Model):
@@ -206,3 +206,26 @@ class VerifImportacion(db.Model):
     fecha = db.Column(db.DateTime, default=hora_peru)
 
     marcado_por = db.relationship('User')
+
+
+class VerifCambio(db.Model):
+    """v43.9 · Lo que se CAMBIÓ en el inventario desde la verificación ("Comparar y actualizar inventario"): un registro por
+    dato (STOCK, UBICACION, FOTOS, IMPORTACION, PACKING) con cómo estaba y cómo quedó. Es el historial que se ve con el
+    botón "Verificación" del producto en los inventarios."""
+    __tablename__ = 'verif_cambio'
+    id = db.Column(db.Integer, primary_key=True)
+    empresa = db.Column(db.String(12), nullable=False, index=True)
+    product_id = db.Column(db.Integer, nullable=False, index=True)
+    sku = db.Column(db.String(50))
+    campana_id = db.Column(db.Integer, db.ForeignKey('verif_campana.id'), nullable=True)
+    registro_auditoria_id = db.Column(db.Integer, nullable=True)
+    campo = db.Column(db.String(20), nullable=False)        # STOCK / UBICACION / FOTOS / IMPORTACION / PACKING
+    antes = db.Column(db.Text)
+    despues = db.Column(db.Text)
+    detalle = db.Column(db.Text)
+    bultos = db.Column(db.String(300))                      # "V-00001, V-00004"
+    usuario_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    usuario = db.Column(db.String(150))
+    fecha = db.Column(db.DateTime, default=hora_peru, index=True)
+
+    campana = db.relationship('VerifCampana')

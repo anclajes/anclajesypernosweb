@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import '_verif_macros.html' as vm %}
+{# v43.9 · Historial de verificación de UN producto: cambios aplicados al inventario, bultos, packing lists y fotos. #}
+{% block title %}Verificación · {{ prod.sku }}{% endblock %}
+{% block subtitle %}Historial del producto{% endblock %}
+
+{% block content %}
+<style>
+  @media (max-width: 767px) {
+    .tabla-m thead { display: none; }
+    .tabla-m tr { display: block; padding: .45rem 0; border-bottom: 1px solid #eaecf0; }
+    .tabla-m td { display: block; border: 0 !important; padding: .1rem .25rem !important; text-align: left !important; }
+    .tabla-m td[data-t]::before { content: attr(data-t) ": "; font-size: .72rem; color: #6c757d; text-transform: uppercase; }
+  }
+</style>
+<style>
+  .vp { max-width: 1050px; margin: 0 auto; }
+  .vp .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .vp .thumb { width: 82px; height: 82px; object-fit: cover; border-radius: 8px; border: 1px solid #e4e7ec; }
+</style>
+<div class="vp">
+  <a href="javascript:history.back()" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Volver</a>
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-1">
+    {{ vm.emp(emp) }} <h3 class="fw-bold mb-0">{{ prod.sku }}</h3>
+    {% if importacion %}<span class="badge" style="background:#6f42c1"><i class="bi bi-box-seam"></i> Importación</span>{% endif %}
+  </div>
+  <div class="text-muted mb-3">{{ prod.nombre }}{% if prod.calidad %} · {{ prod.calidad }}{% endif %}</div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body py-2"><div class="small text-muted">Stock hoy</div><div class="fs-4 fw-bold">{{ '{:,}'.format(prod.stock_actual or 0) }}</div></div></div></div>
+    <div class="col-6 col-md-5"><div class="card"><div class="card-body py-2"><div class="small text-muted">Ubicación hoy</div><div class="fw-semibold">{{ prod.ubicacion or '—' }}</div></div></div></div>
+    <div class="col-6 col-md-2"><div class="card"><div class="card-body py-2"><div class="small text-muted">Bultos</div><div class="fs-4 fw-bold">{{ bultos|rejectattr('anulado')|list|length }}</div></div></div></div>
+    <div class="col-6 col-md-2"><div class="card"><div class="card-body py-2"><div class="small text-muted">Cambios</div><div class="fs-4 fw-bold">{{ cambios|length }}</div></div></div></div>
+  </div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="fw-bold mb-2"><i class="bi bi-clock-history me-1"></i>Cambios que tuvo en el inventario desde la verificación</div>
+    {% if cambios %}{% include '_verif_cambios.html' %}
+    {% else %}<div class="text-muted small">Todavía no se actualizó nada del inventario desde la verificación.</div>{% endif %}
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="fw-bold mb-2"><i class="bi bi-boxes me-1"></i>Bultos verificados</div>
+    <div><table class="table table-sm mb-0 align-middle tabla-m">
+      <thead class="small table-light"><tr><th>Bulto</th><th>Verificación</th><th>Lugar</th><th class="text-end">Cantidad</th><th>Packing list</th><th>Verificó</th><th></th></tr></thead>
+      <tbody>{% for b in bultos %}<tr class="{{ 'text-muted text-decoration-line-through' if b.anulado }}">
+        <td data-t="Bulto"><a href="{{ url_for('verif_bulto', bid=b.id) }}">{{ b.numero }}</a>{% if b.anulado %} <span class="badge text-bg-secondary">anulado</span>{% endif %}</td>
+        <td data-t="Verificación" class="small">{{ b.campana.nombre if b.campana else '' }}</td>
+        <td data-t="Lugar" class="small">{{ b.ubicacion or '' }}{{ (' · PALETA ' ~ b.ref_bulto) if b.tipo == 'PALETA' else ' · suelto' }}</td>
+        <td data-t="Cantidad" class="text-end fw-semibold">{{ '{:,}'.format(b.cantidad_total) }}<div class="small text-muted">{{ b.detalle_conteo or '' }}</div></td>
+        <td data-t="Packing list" class="small">{% if b.packing_doc %}<a href="{{ url_for('verif_doc', did=b.packing_doc.id) }}" target="_blank">{{ b.packing_doc.titulo or b.packing_doc.nombre }}</a>{% else %}{{ b.packing_ref or '—' }}{% endif %}</td>
+        <td data-t="Verificó" class="small">{{ b.verificado_por.nombre_completo if b.verificado_por else '' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m/%Y') if b.fecha }}</div></td>
+        <td class="text-end">{% if gestion and not b.anulado and b.campana %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('verif_actualizar', cid=b.campana_id, emp=emp, pid=prod.id) }}"><i class="bi bi-arrow-left-right"></i> Comparar</a>{% endif %}</td>
+      </tr>{% else %}<tr><td colspan="7" class="text-muted small">Sin bultos.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+
+  {% set fotos = [] %}{% for b in bultos if not b.anulado %}{% for f in b.fotos %}{% set _ = fotos.append(f) %}{% endfor %}{% endfor %}
+  {% if fotos or docs %}
+  <div class="card mb-4"><div class="card-body">
+    {% if docs %}<div class="fw-bold mb-1"><i class="bi bi-file-earmark-pdf me-1"></i>Packing lists</div>
+      <ul class="small">{% for d in docs %}<li><a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank">{{ d.titulo or d.nombre }}</a></li>{% endfor %}</ul>{% endif %}
+    {% if fotos %}<div class="fw-bold mb-1"><i class="bi bi-images me-1"></i>Fotos de los bultos</div>
+      <div>{% for f in fotos %}<a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank" title="{{ f.bulto.numero }}"><img class="thumb me-1 mb-1" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"></a>{% endfor %}</div>{% endif %}
+  </div></div>
+  {% endif %}
+</div>
+{% endblock %}

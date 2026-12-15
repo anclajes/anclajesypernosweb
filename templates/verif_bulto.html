@@ -4,6 +4,7 @@
 {% block subtitle %}{{ c.nombre }}{% endblock %}
 
 {% block content %}
+{% set puede_act = (session.get('role') in ['admin', 'almacen']) and not b.anulado and b.empresa != 'NINGUNO' and b.producto %}
 <style>
   .vb { max-width: 860px; margin: 0 auto; }
   .vb .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
@@ -27,6 +28,7 @@
       {% endif %}
       <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> Siguiente bulto</a>
       {% endif %}
+      {% if puede_act %}<a class="btn btn-success btn-lg" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar inventario</a>{% endif %}
     </div>
   </div></div>
   {% endif %}
@@ -36,8 +38,9 @@
     {{ vm.emp(b.empresa) }}
     {% if b.es_importacion %}<span class="badge" style="background:#6f42c1"><i class="bi bi-box-seam"></i> Importación</span>{% endif %}
     {% if b.anulado %}<span class="badge text-bg-secondary">ANULADO</span>{% else %}{{ vm.impreso(b) }}{% endif %}
-    <div class="ms-auto d-flex gap-2">
+    <div class="ms-auto d-flex flex-wrap gap-2">
       {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
+      {% if puede_act %}<a class="btn btn-success" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar</a>{% endif %}
       {% if puede_editar %}
       <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalCantidad"><i class="bi bi-123 me-1"></i> Corregir cantidad</button>
       <a class="btn btn-outline-secondary" href="{{ url_for('verif_bulto_editar', bid=b.id) }}"><i class="bi bi-pencil me-1"></i> Editar todo</a>
