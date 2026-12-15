@@ -3553,6 +3553,8 @@ def inventario():
     # --- CORRECCIÓN CRÍTICA ---
     if stock_bajo == 'on':
         query = query.filter(Product.stock_actual <= Product.stock_minimo)
+    # v43.11: ?importacion=<packing list> → solo los productos de esa importación (modulos/verificacion/base.py)
+    query = verif_filtro_importacion_query(query, 'ANCLAJES', Product)
 
     # --- LISTAS DE SUGERENCIAS CRUZADAS: cada una se recalcula según lo que YA está
     # elegido en la otra, así no hace falta seguir un orden (elegir calidad primero
@@ -9921,6 +9923,8 @@ def inventario_importbolts():
             query = query.filter(ProductImportBolts.calidad.ilike(f"%{calidad_filtro}%"))
     if stock_bajo == 'on':
         query = query.filter(ProductImportBolts.stock_actual <= ProductImportBolts.stock_minimo)
+    # v43.11: ?importacion=<packing list> → solo los productos de esa importación (modulos/verificacion/base.py)
+    query = verif_filtro_importacion_query(query, 'IMPORTBOLTS', ProductImportBolts)
 
     # --- LISTAS DE SUGERENCIAS CRUZADAS (familia <-> calidad), igual que en Anclajes ---
     base_familias = ProductImportBolts.query
@@ -11034,6 +11038,8 @@ def inventario_general():
         resultados = [r for r in resultados if qf in (r['calidad'] or '').upper()]
     if stock_bajo == 'on':
         resultados = [r for r in resultados if r['stock'] <= r['stock_min']]
+    # v43.11: ?importacion=<packing list> → solo los productos de esa importación (modulos/verificacion/base.py)
+    resultados = verif_filtro_importacion_lista(resultados)
 
     # Ordenamiento (código/SKU es el predeterminado)
     _orden_productos_lista(resultados, orden)

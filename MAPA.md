@@ -956,8 +956,21 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   · Template global `verif_importacion_info(origen, id)` (una consulta por página, en `g`; solo roles VERIF_ROLES_VER): el
     packing list más reciente de los bultos del producto. En los 3 inventarios, COMPACTO (2 líneas bajo la descripción):
     insignias en una fila [IMPORTACIÓN Nº 20] [VERIFICADO] [PDF ⬇] y una línea "llegó 20/03/2026 · PROVEEDOR" (corta con …,
-    completa al pasar el mouse; al tocarla abre el PDF). Las tres insignias salen de `_imp`, `_vh`, `_vi` en el template.
+    completa al pasar el mouse; al tocarla abre el PDF). Las tres insignias salen de `_imp`, `_vh`, `_vi` en el template. La línea del proveedor va DESPUÉS de los íconos de
+    historial (auditoría/edición manual) para que esos íconos queden en la fila de las insignias y no abran otro renglón.
   · Descarga con el nombre que le pusieron (`VerifDoc.nombre_descarga`), `?download=1`.
+
+- v43.11 · FILTRAR LOS INVENTARIOS POR IMPORTACIÓN (packing list): `?importacion=<id de VerifDoc>` en /inventario,
+  /inventario_importbolts y /inventario_general. En app.py UNA línea por ruta: `verif_filtro_importacion_query(query, emp,
+  Modelo)` (después del filtro de stock bajo) y en general `verif_filtro_importacion_lista(resultados)`. Deja solo los
+  productos con bultos vigentes relacionados a ese packing list (`_verif_doc_productos`). Solo roles VERIF_ROLES_VER; para
+  los demás el parámetro se ignora.
+  · Filtro "Importación" (select con "Imp. Nº 20 · PROVEEDOR · fecha (N)") en los 3 inventarios (template global
+    `verif_importaciones_filtro(emp)`); la paginación conserva `importacion`.
+  · Aviso morado "Mostrando solo la importación …" con PDF y "Quitar filtro" (`verif_importacion_activa()`, filtro de
+    template `dict_sin_importacion`).
+  · La insignia IMPORTACIÓN Nº del producto es un enlace que filtra por esa importación (ícono de embudo).
+  · En la verificación, cada packing list tiene "Ver en inventario" (→ inventario general filtrado).
 
 ## Pruebas (en el entorno de Claude)
 

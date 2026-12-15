@@ -1767,3 +1767,102 @@ def verif_importacion_info(origen, pid):
 
 
 app.add_template_global(verif_importacion_info, 'verif_importacion_info')
+
+
+# ------------------------------------------------ v43.11 · filtrar los inventarios por importación (packing list) ------------------------------------------------
+def _verif_doc_productos(did):
+    """{(empresa, product_id)} de los productos con bultos vigentes relacionados a ese packing list."""
+    res = set()
+    try:
+        if _asegurar_verif():
+            for emp, a, i in (db.session.query(VerifBulto.empresa, VerifBulto.product_id, VerifBulto.product_importbolts_id)
+                              .filter(VerifBulto.packing_doc_id == did, VerifBulto.anulado.is_(False)).distinct().all()):
+                pid = i if emp == 'IMPORTBOLTS' else a
+                if pid:
+                    res.add((emp, pid))
+    except Exception:
+        db.session.rollback()
+    return res
+
+
+def _verif_importacion_pedida():
+    """El packing list pedido con ?importacion=<id> (solo para roles que ven la verificación)."""
+    if 'verif_imp_pedida' not in g:
+        g.verif_imp_pedida = None
+        v = (request.args.get('importacion') or '').strip()
+        if v.isdigit() and _verif_rol() in VERIF_ROLES_VER and _asegurar_verif():
+            d = db.session.get(VerifDoc, int(v))
+            if d and d.activo:
+                g.verif_imp_pedida = d
+    return g.verif_imp_pedida
+
+
+def _verif_doc_etiqueta(d):
+    partes = [('Nº ' + d.numero_importacion) if d.numero_importacion else None, d.proveedor,
+              d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else None]
+    partes = [p for p in partes if p]
+    return ' · '.join(partes) if partes else (d.titulo or d.nombre or f'Packing list #{d.id}')
+
+
+def verif_filtro_importacion_query(query, emp, modelo):
+    """Para /inventario y /inventario_importbolts: deja solo los productos de la importación pedida."""
+    d = _verif_importacion_pedida()
+    if not d:
+        return query
+    ids = [pid for (e, pid) in _verif_doc_productos(d.id) if e == emp]
+    return query.filter(modelo.id.in_(ids or [-1]))
+
+
+def verif_filtro_importacion_lista(resultados):
+    """Para /inventario_general (lista de dicts con 'origen' e 'id')."""
+    d = _verif_importacion_pedida()
+    if not d:
+        return resultados
+    claves = _verif_doc_productos(d.id)
+    return [r for r in resultados if (r.get('origen'), r.get('id')) in claves]
+
+
+def verif_importaciones_filtro(emp=None):
+    """Opciones del filtro "Importación" de los inventarios: packing lists con productos, el más reciente primero."""
+    if _verif_rol() not in VERIF_ROLES_VER:
+        return []
+    clave = 'verif_imp_filtro_' + (emp or 'todos')
+    if clave not in g:
+        ops = []
+        try:
+            if _asegurar_verif():
+                q = (db.session.query(VerifDoc, db.func.count(db.distinct(db.func.coalesce(VerifBulto.product_id, VerifBulto.product_importbolts_id) * 10
+                                                                          + db.case((VerifBulto.empresa == 'IMPORTBOLTS', 1), else_=0))))
+                     .join(VerifBulto, VerifBulto.packing_doc_id == VerifDoc.id)
+                     .filter(VerifDoc.activo.is_(True), VerifBulto.anulado.is_(False), VerifBulto.empresa != 'NINGUNO'))
+                if emp:
+                    q = q.filter(VerifBulto.empresa == emp)
+                for d, n in q.group_by(VerifDoc.id).order_by(VerifDoc.fecha_llegada.desc().nullslast(), VerifDoc.id.desc()).all():
+                    ops.append({'id': d.id, 'etiqueta': _verif_doc_etiqueta(d), 'titulo': d.titulo or d.nombre, 'n': n})
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Verificación: no se pudo armar el filtro de importación")
+        setattr(g, clave, ops)
+    return getattr(g, clave)
+
+
+def verif_importacion_activa():
+    """El filtro de importación puesto ahora (para el aviso "Mostrando solo la importación …"), o None."""
+    d = _verif_importacion_pedida()
+    if not d:
+        return None
+    return {'id': d.id, 'etiqueta': _verif_doc_etiqueta(d), 'titulo': d.titulo or d.nombre,
+            'ver': url_for('verif_doc', did=d.id), 'descargar': url_for('verif_doc', did=d.id, download=1),
+            'n': len(_verif_doc_productos(d.id))}
+
+
+for _f in (verif_importaciones_filtro, verif_importacion_activa):
+    app.add_template_global(_f, _f.__name__)
+
+
+def _dict_sin_importacion(d):
+    """Filtro de template: los parámetros de la URL sin 'importacion' ni 'page' (para "Quitar filtro")."""
+    return {k: v for k, v in dict(d).items() if k not in ('importacion', 'page')}
+
+
+app.add_template_filter(_dict_sin_importacion, 'dict_sin_importacion')

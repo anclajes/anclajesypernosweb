@@ -182,6 +182,7 @@
               <div class="small text-muted">{{ d.nombre }} · {{ d.subido_por.nombre_completo if d.subido_por else '' }} · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}</div>
             </div>
             <a href="{{ url_for('verif_campana', cid=c.id, doc=d.id) }}" class="btn btn-sm btn-outline-primary">{{ bultos_por_doc.get(d.id, 0) }} bulto(s)</a>
+            <a href="{{ url_for('inventario_general', importacion=d.id) }}" class="btn btn-sm btn-outline-primary" style="border-color:#6f42c1;color:#6f42c1;" title="Ver en el inventario solo los productos de este packing list"><i class="bi bi-funnel"></i> Ver en inventario</a>
             <a href="{{ url_for('verif_doc', did=d.id, download=1) }}" class="btn btn-sm btn-link" aria-label="Descargar {{ d.titulo or d.nombre }}"><i class="bi bi-download"></i></a>
             <button class="btn btn-sm btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#ren{{ d.id }}" aria-label="Cambiar nombre de {{ d.titulo or d.nombre }}"><i class="bi bi-pencil"></i></button>
             {% if gestion %}

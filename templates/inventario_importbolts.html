@@ -362,6 +362,16 @@
                 </div>
                 {% endif %}
                 
+                {%- set _imps = verif_importaciones_filtro('IMPORTBOLTS') if verif_importaciones_filtro is defined else [] %}
+                {%- set _impsel = request.args.get('importacion', '') %}
+                {% if _imps or _impsel %}
+                <div class="col-12 col-md-3">
+                    <select name="importacion" class="form-select" style="border-color:#6f42c1;" onchange="document.getElementById('formFiltros').submit()" aria-label="Filtrar por importación">
+                        <option value="">-- Todas las importaciones --</option>
+                        {% for o in _imps %}<option value="{{ o.id }}" {{ 'selected' if _impsel == o.id|string }} title="{{ o.titulo }}">Imp. {{ o.etiqueta }} ({{ o.n }})</option>{% endfor %}
+                    </select>
+                </div>
+                {% endif %}
                 <div class="col-6 col-md-6 col-lg-2 text-end">
                     <div class="form-check form-switch d-inline-block border rounded py-2 px-2 bg-light w-100 text-center">
                         <input class="form-check-input" type="checkbox" name="stock_bajo" id="checkStockBajo" 
@@ -374,6 +384,15 @@
         </form>
     </div>
 </div>
+{%- set _impact = verif_importacion_activa() if verif_importacion_activa is defined else None %}
+{% if _impact %}
+<div class="alert d-flex flex-wrap align-items-center gap-2 py-2 mb-3" style="background:#f5f3ff;border:1px solid #ddd6fe;color:#3b0764;">
+    <i class="bi bi-globe2"></i>
+    <span>Mostrando solo la <b>importación {{ _impact.etiqueta }}</b> <span class="text-muted">({{ _impact.n }} producto(s) relacionados al packing list)</span></span>
+    <a href="{{ _impact.descargar }}" class="badge bg-white text-danger border border-danger text-decoration-none" title="Descargar «{{ _impact.titulo }}»"><i class="bi bi-file-earmark-arrow-down"></i> PDF</a>
+    <a href="{{ url_for('inventario_importbolts', **(request.args.to_dict()|dict_sin_importacion)) }}" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-x-lg"></i> Quitar filtro</a>
+</div>
+{% endif %}
 
 <!-- TABLA PRINCIPAL RESPONSIVE -->
 {{ camino.panel(ec, 'Import Bolts') }}
@@ -418,14 +437,11 @@
                         {% if _imp or _vh or _vi %}
                             <br>
                             <span class="d-inline-flex flex-wrap align-items-center gap-1 mt-1" onclick="event.stopPropagation()">
-                                {% if _imp or (_vi and _vi.numero) %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;" title="{{ 'Marcado como importación desde la Verificación por bulto' if _imp else 'Importación' }}{{ (' · ' ~ _vi.titulo) if _vi }}"><i class="bi bi-box-seam"></i> IMPORTACIÓN{{ (' Nº ' ~ _vi.numero) if _vi and _vi.numero }}</span>{% endif %}
+                                {% if _vi %}<a href="{{ url_for('inventario_importbolts', importacion=_vi.id) }}" class="badge text-white text-decoration-none" style="font-size:.68rem;background:#6f42c1;" title="Ver solo los productos de esta importación · {{ _vi.titulo }}"><i class="bi bi-box-seam"></i> IMPORTACIÓN{{ (' Nº ' ~ _vi.numero) if _vi.numero }} <i class="bi bi-funnel-fill" style="font-size:.6rem;"></i></a>
+                        {% elif _imp %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto"><i class="bi bi-box-seam"></i> IMPORTACIÓN</span>{% endif %}
                                 {% if _vh %}<a href="{{ _vh }}" class="badge text-white text-decoration-none" style="font-size:.68rem;background:#0f766e;" title="Ver lo verificado por bulto y los cambios que tuvo en el inventario"><i class="bi bi-clipboard-check"></i> VERIFICADO</a>{% endif %}
                                 {% if _vi %}<a href="{{ _vi.descargar }}" class="badge bg-white text-danger border border-danger text-decoration-none" style="font-size:.68rem;" title="Descargar «{{ _vi.titulo }}»" aria-label="Descargar el packing list {{ _vi.titulo }}"><i class="bi bi-file-earmark-arrow-down"></i> {{ _vi.ext }}</a>{% endif %}
                             </span>
-                            {% if _vi and (_vi.proveedor or _vi.fecha) %}
-                                <br>
-                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="d-inline-block text-truncate align-middle text-decoration-none" style="font-size:.72rem;color:#5b21b6;max-width:min(330px,100%);" title="{{ ('Llegó ' ~ _vi.fecha ~ ' · ') if _vi.fecha }}{{ _vi.proveedor or '' }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ ('llegó ' ~ _vi.fecha) if _vi.fecha }}{{ ' · ' if _vi.proveedor and _vi.fecha }}{{ _vi.proveedor or '' }}{{ (' · +' ~ _vi.otros) if _vi.otros }}</a>
-                            {% endif %}
                         {% endif %}
                         {% if p.ultimo_ajuste_auditoria_fecha or p.ultima_edicion_manual_fecha %}
                         <span class="ms-1 align-middle">
@@ -438,6 +454,10 @@
                                onclick="mostrarHistorialProducto('edicion', {{ (p.ultima_edicion_manual_fecha.strftime('%d/%m/%Y %H:%M'))|string|tojson|forceescape }}, {{ ((p.ultima_edicion_manual_por or '-'))|string|tojson|forceescape }}, '')"></i>
                             {% endif %}
                         </span>
+                        {% endif %}
+                        {% if _vi and (_vi.proveedor or _vi.fecha) %}
+                                <br>
+                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="d-inline-block text-truncate align-middle text-decoration-none" style="font-size:.72rem;color:#5b21b6;max-width:min(330px,100%);" title="{{ ('Llegó ' ~ _vi.fecha ~ ' · ') if _vi.fecha }}{{ _vi.proveedor or '' }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ ('llegó ' ~ _vi.fecha) if _vi.fecha }}{{ ' · ' if _vi.proveedor and _vi.fecha }}{{ _vi.proveedor or '' }}{{ (' · +' ~ _vi.otros) if _vi.otros }}</a>
                         {% endif %}
                     </td>
                     <td><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>
@@ -509,20 +529,20 @@
     {% if pagination.pages > 1 %}
     <ul class="pagination pagination-sm mb-0 shadow-sm flex-wrap justify-content-center">
         <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('inventario_importbolts', page=pagination.prev_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo) }}">Anterior</a>
+            <a class="page-link" href="{{ url_for('inventario_importbolts', page=pagination.prev_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo, importacion=request.args.get('importacion') or None) }}">Anterior</a>
         </li>
         <li class="page-item disabled d-sm-none"><span class="page-link">{{ pagination.page }}</span></li>
         {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=1) %}
             {% if page_num %}
                 <li class="page-item d-none d-sm-block {% if page_num == pagination.page %}active{% endif %}">
-                    <a class="page-link" {% if page_num == pagination.page %}style="background-color: var(--theme-primary); border-color: var(--theme-primary); color: white;"{% endif %} href="{{ url_for('inventario_importbolts', page=page_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo) }}">{{ page_num }}</a>
+                    <a class="page-link" {% if page_num == pagination.page %}style="background-color: var(--theme-primary); border-color: var(--theme-primary); color: white;"{% endif %} href="{{ url_for('inventario_importbolts', page=page_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo, importacion=request.args.get('importacion') or None) }}">{{ page_num }}</a>
                 </li>
             {% else %}
                 <li class="page-item disabled d-none d-sm-block"><span class="page-link">...</span></li>
             {% endif %}
         {% endfor %}
         <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('inventario_importbolts', page=pagination.next_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo) }}">Siguiente</a>
+            <a class="page-link" href="{{ url_for('inventario_importbolts', page=pagination.next_num, busqueda=search, categoria=cat_filtro, calidad=calidad_filtro, stock_bajo=stock_bajo, per_page=limit, estado_activo=estado_activo, importacion=request.args.get('importacion') or None) }}">Siguiente</a>
         </li>
     </ul>
     {% endif %}
