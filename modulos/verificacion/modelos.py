@@ -24,9 +24,11 @@ class VerifCampana(db.Model):
     fecha_creacion = db.Column(db.DateTime, default=hora_peru)
     cerrado_por_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     fecha_cierre = db.Column(db.DateTime, nullable=True)
+    periodo_id = db.Column(db.Integer, db.ForeignKey('periodo_auditoria.id'), nullable=True)   # v43.2: a dónde van sus conteos
 
     creado_por = db.relationship('User', foreign_keys=[creado_por_id])
     cerrado_por = db.relationship('User', foreign_keys=[cerrado_por_id])
+    periodo = db.relationship('PeriodoAuditoria')
 
     @property
     def abierta(self):
@@ -86,6 +88,8 @@ class VerifBulto(db.Model):
     motivo_anulacion = db.Column(db.Text)
 
     historial_json = db.Column(db.Text)                                   # [{fecha, usuario, accion, detalle}, ...]
+    # v43.2: conteo de Revisión de Conteos (RegistroAuditoria) al que se envió este bulto (sumado con los del mismo producto)
+    registro_auditoria_id = db.Column(db.Integer, db.ForeignKey('registro_auditoria.id'), nullable=True, index=True)
 
     campana = db.relationship('VerifCampana', backref=db.backref('bultos', lazy='dynamic'))
     verificado_por = db.relationship('User', foreign_keys=[verificado_por_id])
@@ -94,6 +98,7 @@ class VerifBulto(db.Model):
     product = db.relationship('Product')
     product_importbolts = db.relationship('ProductImportBolts')
     packing_doc = db.relationship('VerifDoc', foreign_keys=[packing_doc_id])
+    registro_auditoria = db.relationship('RegistroAuditoria')
 
     @property
     def numero(self):

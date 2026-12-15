@@ -1,7 +1,113 @@
 {% extends "base.html" %}
 {% import '_verif_macros.html' as vm %}
-{% block title %}Resumen por producto{% endblock %}
-{% block subtitle %}{{ c.nombre }}{% endblock %}
+{% block title %}Resumen por producto<script>
+(function () {
+  var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+  var todos = document.getElementById('rTodos');
+  if (todos) todos.addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.rchk').forEach(function (x) { x.checked = v; }); });
+  window.marcarSin = function () { document.querySelectorAll('.rchk').forEach(function (x) { x.checked = x.dataset.sin === '1'; }); };
+  var modo = 'enviar';
+  function marcadas() { return Array.prototype.filter.call(document.querySelectorAll('.rchk'), function (x) { return x.checked; }); }
+  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; t.textContent = txt; return t; }
+  window.abrir = function (m) {
+    var ch = marcadas();
+    if (!ch.length) { Swal.fire({icon: 'info', text: 'Marca los productos con el check de la izquierda.'}); return; }
+    modo = m;
+    document.getElementById('eAccion').value = m;
+    document.getElementById('tEnviar').textContent = m === 'aplicar' ? 'Aplicar al inventario (' + ch.length + ')' : 'Enviar a Revisión de Conteos (' + ch.length + ')';
+    var ok = document.getElementById('eOk');
+    ok.className = 'btn ' + (m === 'aplicar' ? 'btn-success' : 'btn-primary');
+    ok.textContent = m === 'aplicar' ? 'Aplicar al inventario' : 'Enviar';
+    document.getElementById('eAplicar').classList.toggle('d-none', m !== 'aplicar');
+    document.getElementById('eEnviarTxt').textContent = m === 'aplicar' ? '' :
+      'Se crea un conteo por producto con la suma de sus bultos. En Revisión de Conteos se ve el stock del sistema frente a lo contado y se aplica desde ahí.';
+    var tb = document.getElementById('eFilas'); tb.innerHTML = '';
+    document.querySelectorAll('input[name^="stock_"]').forEach(function (x) { x.remove(); });
+    if (m === 'aplicar') {
+      ch.forEach(function (x) {
+        var tr = document.createElement('tr');
+        var a = td(x.dataset.sku + ' · ' + x.dataset.emp);
+        if (parseInt(x.dataset.mov, 10)) { var w = document.createElement('div'); w.className = 'small text-warning-emphasis'; w.textContent = 'Tuvo ' + x.dataset.mov + ' movimiento(s) en el Kardex después de contarlo'; a.appendChild(w); }
+        tr.appendChild(a); tr.appendChild(td(fmt(x.dataset.total), 'text-end')); tr.appendChild(td(fmt(x.dataset.stock), 'text-end'));
+        var c = document.createElement('td'); c.className = 'text-end';
+        var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.className = 'form-control form-control-sm text-end';
+        inp.name = 'stock_' + x.value; inp.value = x.dataset.sug; inp.setAttribute('form', 'fEnviar'); inp.setAttribute('aria-label', 'Stock a registrar de ' + x.dataset.sku);
+        c.appendChild(inp); tr.appendChild(c);
+        var d = td('', 'text-end fw-semibold');
+        var pinta = function () { var v = parseInt(inp.value, 10), s = parseInt(x.dataset.stock, 10); if (isNaN(v)) { d.textContent = '—'; return; } var df = v - s; d.textContent = (df > 0 ? '+' : '') + fmt(df); d.className = 'text-end fw-semibold ' + (df === 0 ? 'text-success' : df > 0 ? 'text-warning-emphasis' : 'text-danger'); };
+        inp.addEventListener('input', pinta); pinta(); tr.appendChild(d);
+        tb.appendChild(tr);
+      });
+      document.getElementById('eConf').checked = false;
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEnviar')).show();
+  };
+  document.getElementById('eOk') && document.getElementById('eOk').addEventListener('click', function () {
+    if (modo === 'aplicar') {
+      var malo = Array.prototype.some.call(document.querySelectorAll('input[name^="stock_"]'), function (x) { return x.value === '' || parseInt(x.value, 10) < 0; });
+      if (malo) { Swal.fire({icon: 'warning', text: 'Completa el stock a registrar de cada producto.'}); return; }
+      if (!document.getElementById('eConf').checked) { Swal.fire({icon: 'warning', text: 'Marca "Revisé las cantidades" para aplicar.'}); return; }
+    }
+    this.disabled = true;
+    document.getElementById('fEnviar').submit();
+  });
+})();
+</script>
+{% endblock %}
+{% block subtitle %}{{ c.nombre }}<script>
+(function () {
+  var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+  var todos = document.getElementById('rTodos');
+  if (todos) todos.addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.rchk').forEach(function (x) { x.checked = v; }); });
+  window.marcarSin = function () { document.querySelectorAll('.rchk').forEach(function (x) { x.checked = x.dataset.sin === '1'; }); };
+  var modo = 'enviar';
+  function marcadas() { return Array.prototype.filter.call(document.querySelectorAll('.rchk'), function (x) { return x.checked; }); }
+  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; t.textContent = txt; return t; }
+  window.abrir = function (m) {
+    var ch = marcadas();
+    if (!ch.length) { Swal.fire({icon: 'info', text: 'Marca los productos con el check de la izquierda.'}); return; }
+    modo = m;
+    document.getElementById('eAccion').value = m;
+    document.getElementById('tEnviar').textContent = m === 'aplicar' ? 'Aplicar al inventario (' + ch.length + ')' : 'Enviar a Revisión de Conteos (' + ch.length + ')';
+    var ok = document.getElementById('eOk');
+    ok.className = 'btn ' + (m === 'aplicar' ? 'btn-success' : 'btn-primary');
+    ok.textContent = m === 'aplicar' ? 'Aplicar al inventario' : 'Enviar';
+    document.getElementById('eAplicar').classList.toggle('d-none', m !== 'aplicar');
+    document.getElementById('eEnviarTxt').textContent = m === 'aplicar' ? '' :
+      'Se crea un conteo por producto con la suma de sus bultos. En Revisión de Conteos se ve el stock del sistema frente a lo contado y se aplica desde ahí.';
+    var tb = document.getElementById('eFilas'); tb.innerHTML = '';
+    document.querySelectorAll('input[name^="stock_"]').forEach(function (x) { x.remove(); });
+    if (m === 'aplicar') {
+      ch.forEach(function (x) {
+        var tr = document.createElement('tr');
+        var a = td(x.dataset.sku + ' · ' + x.dataset.emp);
+        if (parseInt(x.dataset.mov, 10)) { var w = document.createElement('div'); w.className = 'small text-warning-emphasis'; w.textContent = 'Tuvo ' + x.dataset.mov + ' movimiento(s) en el Kardex después de contarlo'; a.appendChild(w); }
+        tr.appendChild(a); tr.appendChild(td(fmt(x.dataset.total), 'text-end')); tr.appendChild(td(fmt(x.dataset.stock), 'text-end'));
+        var c = document.createElement('td'); c.className = 'text-end';
+        var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.className = 'form-control form-control-sm text-end';
+        inp.name = 'stock_' + x.value; inp.value = x.dataset.sug; inp.setAttribute('form', 'fEnviar'); inp.setAttribute('aria-label', 'Stock a registrar de ' + x.dataset.sku);
+        c.appendChild(inp); tr.appendChild(c);
+        var d = td('', 'text-end fw-semibold');
+        var pinta = function () { var v = parseInt(inp.value, 10), s = parseInt(x.dataset.stock, 10); if (isNaN(v)) { d.textContent = '—'; return; } var df = v - s; d.textContent = (df > 0 ? '+' : '') + fmt(df); d.className = 'text-end fw-semibold ' + (df === 0 ? 'text-success' : df > 0 ? 'text-warning-emphasis' : 'text-danger'); };
+        inp.addEventListener('input', pinta); pinta(); tr.appendChild(d);
+        tb.appendChild(tr);
+      });
+      document.getElementById('eConf').checked = false;
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEnviar')).show();
+  };
+  document.getElementById('eOk') && document.getElementById('eOk').addEventListener('click', function () {
+    if (modo === 'aplicar') {
+      var malo = Array.prototype.some.call(document.querySelectorAll('input[name^="stock_"]'), function (x) { return x.value === '' || parseInt(x.value, 10) < 0; });
+      if (malo) { Swal.fire({icon: 'warning', text: 'Completa el stock a registrar de cada producto.'}); return; }
+      if (!document.getElementById('eConf').checked) { Swal.fire({icon: 'warning', text: 'Marca "Revisé las cantidades" para aplicar.'}); return; }
+    }
+    this.disabled = true;
+    document.getElementById('fEnviar').submit();
+  });
+})();
+</script>
+{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0">
@@ -14,36 +120,87 @@
     <a href="{{ url_for('verif_excel', cid=c.id) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i> Excel</a>
   </div>
 
-  <div class="alert alert-info small py-2"><i class="bi bi-info-circle me-1"></i>El stock del sistema es el <b>total</b> del producto en todos los almacenes. La diferencia solo es un faltante o sobrante real si el producto está únicamente en {{ c.almacen }}. Esta verificación no cambia el stock.</div>
+  <div class="alert alert-info small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>El stock del sistema es el <b>total</b> del producto en todos los almacenes. La verificación no cambia el stock: márcalos y <b>envíalos a Revisión de Conteos</b>{% if es_gerencia %}, o <b>aplícalos al inventario</b> si todo está bien{% endif %}. <b>Stock sugerido</b> = lo contado + las entradas − las salidas del Kardex después de contarlo.</div>
 
+  <form method="post" action="{{ url_for('verif_enviar', cid=c.id) }}" id="fEnviar">
+  <input type="hidden" name="accion" id="eAccion" value="enviar">
   <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white fw-semibold">{{ filas|length }} producto(s) verificados</div>
+    <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold me-auto">{{ filas|length }} producto(s) verificados</span>
+      {% if gestion %}
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="marcarSin()">Marcar los sin enviar</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="abrir('enviar')"><i class="bi bi-send me-1"></i> Enviar a Revisión de Conteos</button>
+      {% if es_gerencia %}<button type="button" class="btn btn-sm btn-success" onclick="abrir('aplicar')"><i class="bi bi-check2-all me-1"></i> Aplicar al inventario</button>{% endif %}
+      {% endif %}
+    </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover mb-0 align-middle">
         <thead class="table-light small"><tr>
-          <th>Producto</th><th class="text-center">Bultos</th><th>Paletas / ref.</th><th class="text-end">Verificado</th>
-          <th class="text-end">Sistema hoy</th><th class="text-end">Diferencia</th><th class="text-end">Según packing</th><th>Ubicación en sistema</th>
+          {% if gestion %}<th style="width:30px"><input class="form-check-input" type="checkbox" id="rTodos" aria-label="Marcar todos"></th>{% endif %}
+          <th>Producto</th><th class="text-center">Bultos</th><th class="text-end">Verificado</th>
+          <th class="text-end">Sistema hoy</th><th class="text-end">Diferencia</th><th class="text-end">Kardex después</th>
+          <th class="text-end">Stock sugerido</th><th class="text-end">Según packing</th><th>Revisión de Conteos</th>
         </tr></thead>
         <tbody>
         {% for g in filas %}
+          {% set e = g.envio %}
           <tr>
+            {% if gestion %}<td>{% if g.clave and e.estado != 'APLICADO' %}<input class="form-check-input rchk" type="checkbox" name="clave" value="{{ g.clave }}"
+                 data-sku="{{ g.sku }}" data-emp="{{ empresas[g.empresa] }}" data-total="{{ g.total }}" data-stock="{{ g.stock }}" data-sug="{{ g.sugerido }}"
+                 data-mov="{{ g.mov.n if g.mov else 0 }}" data-sin="{{ '1' if e.estado == 'SIN_ENVIAR' or e.estado == 'CAMBIO' else '0' }}" aria-label="Marcar {{ g.sku }}">{% endif %}</td>{% endif %}
             <td>{{ vm.emp(g.empresa) }} <b>{{ g.sku }}</b><div class="small">{{ g.descripcion }}</div>
-              {% if g.stock_otra is not none %}<div class="small text-muted">En la otra empresa: {{ '{:,}'.format(g.stock_otra) }}</div>{% endif %}</td>
-            <td class="text-center">{{ g.bultos|length }}</td>
-            <td class="small">{% for x in g.bultos %}<a href="{{ url_for('verif_bulto', bid=x.id) }}" class="text-decoration-none me-1" title="{{ '{:,}'.format(x.cantidad_total) }} pzas">{{ x.numero }}</a>{% endfor %}<div class="text-muted">{{ g.refs }}</div></td>
+              <div class="small text-muted">{{ g.ubicacion or '' }}{% if g.stock_otra is not none %} · otra empresa: {{ '{:,}'.format(g.stock_otra) }}{% endif %}</div></td>
+            <td class="text-center small">{{ g.bultos|length }}<div>{% for x in g.bultos %}<a href="{{ url_for('verif_bulto', bid=x.id) }}" class="text-decoration-none" title="{{ x.ref_bulto or '' }} · {{ '{:,}'.format(x.cantidad_total) }} pzas">{{ x.numero }}</a> {% endfor %}</div></td>
             <td class="text-end fw-bold">{{ '{:,}'.format(g.total) }}</td>
             <td class="text-end">{{ '{:,}'.format(g.stock) if g.stock is not none else '—' }}</td>
             <td class="text-end">{% if g.dif is none %}—{% elif g.dif == 0 %}<span class="badge text-bg-success">0</span>{% elif g.dif > 0 %}<span class="badge text-bg-warning">+{{ '{:,}'.format(g.dif) }}</span>{% else %}<span class="badge text-bg-danger">{{ '{:,}'.format(g.dif) }}</span>{% endif %}</td>
+            <td class="text-end small">{% if g.mov and g.mov.n %}<span title="{{ g.mov.n }} movimiento(s) después del {{ g.mov.desde.strftime('%d/%m %H:%M') }}">{% if g.mov.entradas %}<span class="text-success">+{{ '{:,}'.format(g.mov.entradas) }}</span> {% endif %}{% if g.mov.salidas %}<span class="text-danger">−{{ '{:,}'.format(g.mov.salidas) }}</span>{% endif %}</span>{% elif g.mov %}<span class="text-muted">ninguno</span>{% else %}—{% endif %}</td>
+            <td class="text-end fw-semibold">{% if g.sugerido is not none %}{{ '{:,}'.format(g.sugerido) }}{% if g.dif_sugerido == 0 %} <i class="bi bi-check-circle-fill text-success" title="Cuadra con el sistema"></i>{% endif %}{% else %}—{% endif %}</td>
             <td class="text-end">{{ '{:,}'.format(g.packing) if g.con_packing else '—' }}</td>
-            <td class="small">{{ g.ubicacion or '—' }}</td>
+            <td class="small">
+              {% if g.empresa == 'NINGUNO' %}<span class="text-danger">No registrado: crea el código en el Maestro y cambia el bulto a ese producto ("Editar todo").</span>
+              {% elif e.estado == 'SIN_ENVIAR' %}<span class="badge text-bg-light border">Sin enviar</span>
+              {% elif e.estado == 'PENDIENTE' or e.estado == 'APROBADO' %}<a href="{{ url_for('admin_auditorias_detalle', reg_id=e.reg.id) }}" class="badge text-bg-primary text-decoration-none">En revisión #{{ e.reg.id }}</a>
+              {% elif e.estado == 'APLICADO' or e.estado == 'CORRECCION_SOLICITADA' %}<a href="{{ url_for('admin_auditorias_detalle', reg_id=e.reg.id) }}" class="badge text-bg-success text-decoration-none">Aplicado #{{ e.reg.id }}</a>
+                <div class="text-muted">{{ e.reg.fecha_aplicacion.strftime('%d/%m %H:%M') if e.reg.fecha_aplicacion }} · {{ e.reg.aplicado_por.nombre_completo if e.reg.aplicado_por else '' }}</div>
+              {% elif e.estado == 'RECHAZADO' %}<a href="{{ url_for('admin_auditorias_detalle', reg_id=e.reg.id) }}" class="badge text-bg-danger text-decoration-none">Rechazado #{{ e.reg.id }}</a><div class="text-muted">puedes reenviarlo</div>
+              {% else %}<span class="badge text-bg-warning">Cambió después de enviar</span><div class="text-muted">reenvíalo</div>{% endif %}
+            </td>
           </tr>
         {% else %}
-          <tr><td colspan="8" class="text-center text-muted py-4">Todavía no hay bultos verificados.</td></tr>
+          <tr><td colspan="10" class="text-center text-muted py-4">Todavía no hay bultos verificados.</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
+
+  <div class="modal fade" id="modalEnviar" tabindex="-1" aria-labelledby="tEnviar" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="tEnviar"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="ePer">Período de auditoría</label>
+          <select class="form-select" name="periodo" id="ePer">
+            <option value="">{{ ('«' ~ c.periodo.nombre ~ '» (el de esta verificación)') if c.periodo and c.periodo.esta_abierto else 'Crear «Verificación · ' ~ c.nombre ~ '»' }}</option>
+            {% for p in periodos if not (c.periodo and c.periodo.id == p.id) %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
+          </select>
+          <div class="form-text">Si el producto también está en otro almacén, cuenta esa parte con la auditoría normal en el MISMO período: en Revisión de Conteos se suman antes de aplicar.</div>
+        </div>
+        <div id="eEnviarTxt" class="small"></div>
+        <div id="eAplicar" class="d-none">
+          <p class="small mb-2">Revisa el <b>stock a registrar</b> de cada producto (viene con el sugerido). Si hay más en otro almacén, súmalo aquí. Se guarda en el Kardex como <b>"Ajuste por Conteo Físico"</b> (entrada si sube, salida si baja). Solo cambia el stock: ubicación, precios y estado quedan igual.</p>
+          <div class="table-responsive"><table class="table table-sm align-middle mb-2">
+            <thead class="small table-light"><tr><th>Producto</th><th class="text-end">Verificado</th><th class="text-end">Sistema hoy</th><th class="text-end" style="width:150px">Stock a registrar</th><th class="text-end">Ajuste</th></tr></thead>
+            <tbody id="eFilas"></tbody>
+          </table></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="confirmo" value="1" id="eConf"><label class="form-check-label" for="eConf">Revisé las cantidades: aplicar al inventario</label></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn" id="eOk"></button></div>
+    </div></div>
+  </div>
+  </form>
 
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-white">
@@ -69,4 +226,57 @@
     </div>
   </div>
 </div>
+<script>
+(function () {
+  var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
+  var todos = document.getElementById('rTodos');
+  if (todos) todos.addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.rchk').forEach(function (x) { x.checked = v; }); });
+  window.marcarSin = function () { document.querySelectorAll('.rchk').forEach(function (x) { x.checked = x.dataset.sin === '1'; }); };
+  var modo = 'enviar';
+  function marcadas() { return Array.prototype.filter.call(document.querySelectorAll('.rchk'), function (x) { return x.checked; }); }
+  function td(txt, cls) { var t = document.createElement('td'); if (cls) t.className = cls; t.textContent = txt; return t; }
+  window.abrir = function (m) {
+    var ch = marcadas();
+    if (!ch.length) { Swal.fire({icon: 'info', text: 'Marca los productos con el check de la izquierda.'}); return; }
+    modo = m;
+    document.getElementById('eAccion').value = m;
+    document.getElementById('tEnviar').textContent = m === 'aplicar' ? 'Aplicar al inventario (' + ch.length + ')' : 'Enviar a Revisión de Conteos (' + ch.length + ')';
+    var ok = document.getElementById('eOk');
+    ok.className = 'btn ' + (m === 'aplicar' ? 'btn-success' : 'btn-primary');
+    ok.textContent = m === 'aplicar' ? 'Aplicar al inventario' : 'Enviar';
+    document.getElementById('eAplicar').classList.toggle('d-none', m !== 'aplicar');
+    document.getElementById('eEnviarTxt').textContent = m === 'aplicar' ? '' :
+      'Se crea un conteo por producto con la suma de sus bultos. En Revisión de Conteos se ve el stock del sistema frente a lo contado y se aplica desde ahí.';
+    var tb = document.getElementById('eFilas'); tb.innerHTML = '';
+    document.querySelectorAll('input[name^="stock_"]').forEach(function (x) { x.remove(); });
+    if (m === 'aplicar') {
+      ch.forEach(function (x) {
+        var tr = document.createElement('tr');
+        var a = td(x.dataset.sku + ' · ' + x.dataset.emp);
+        if (parseInt(x.dataset.mov, 10)) { var w = document.createElement('div'); w.className = 'small text-warning-emphasis'; w.textContent = 'Tuvo ' + x.dataset.mov + ' movimiento(s) en el Kardex después de contarlo'; a.appendChild(w); }
+        tr.appendChild(a); tr.appendChild(td(fmt(x.dataset.total), 'text-end')); tr.appendChild(td(fmt(x.dataset.stock), 'text-end'));
+        var c = document.createElement('td'); c.className = 'text-end';
+        var inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.className = 'form-control form-control-sm text-end';
+        inp.name = 'stock_' + x.value; inp.value = x.dataset.sug; inp.setAttribute('form', 'fEnviar'); inp.setAttribute('aria-label', 'Stock a registrar de ' + x.dataset.sku);
+        c.appendChild(inp); tr.appendChild(c);
+        var d = td('', 'text-end fw-semibold');
+        var pinta = function () { var v = parseInt(inp.value, 10), s = parseInt(x.dataset.stock, 10); if (isNaN(v)) { d.textContent = '—'; return; } var df = v - s; d.textContent = (df > 0 ? '+' : '') + fmt(df); d.className = 'text-end fw-semibold ' + (df === 0 ? 'text-success' : df > 0 ? 'text-warning-emphasis' : 'text-danger'); };
+        inp.addEventListener('input', pinta); pinta(); tr.appendChild(d);
+        tb.appendChild(tr);
+      });
+      document.getElementById('eConf').checked = false;
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEnviar')).show();
+  };
+  document.getElementById('eOk') && document.getElementById('eOk').addEventListener('click', function () {
+    if (modo === 'aplicar') {
+      var malo = Array.prototype.some.call(document.querySelectorAll('input[name^="stock_"]'), function (x) { return x.value === '' || parseInt(x.value, 10) < 0; });
+      if (malo) { Swal.fire({icon: 'warning', text: 'Completa el stock a registrar de cada producto.'}); return; }
+      if (!document.getElementById('eConf').checked) { Swal.fire({icon: 'warning', text: 'Marca "Revisé las cantidades" para aplicar.'}); return; }
+    }
+    this.disabled = true;
+    document.getElementById('fEnviar').submit();
+  });
+})();
+</script>
 {% endblock %}

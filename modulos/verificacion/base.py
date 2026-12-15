@@ -46,6 +46,9 @@ def _asegurar_verif():
         # v43.1: packing list con nombre y relacionado a cada bulto
         _agregar_columnas_si_faltan('verif_doc', [('titulo', 'VARCHAR(150)')])
         _agregar_columnas_si_faltan('verif_bulto', [('packing_doc_id', 'INTEGER')])
+        # v43.2: enviar a Revisión de Conteos / aplicar al inventario
+        _agregar_columnas_si_faltan('verif_campana', [('periodo_id', 'INTEGER')])
+        _agregar_columnas_si_faltan('verif_bulto', [('registro_auditoria_id', 'INTEGER')])
         _verif_listo = True
     except Exception as e:
         db.session.rollback()
@@ -876,7 +879,8 @@ def _verif_resumen(c):
             clave = ('NINGUNO', _verif_norm(b.descripcion))
         else:
             clave = (b.empresa, b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id)
-        g_ = grupos.setdefault(clave, {'empresa': b.empresa, 'sku': b.sku or '', 'descripcion': b.descripcion or '',
+        g_ = grupos.setdefault(clave, {'clave': f"{clave[0]}:{clave[1]}" if b.empresa != 'NINGUNO' else '',
+                                       'empresa': b.empresa, 'sku': b.sku or '', 'descripcion': b.descripcion or '',
                                        'familia': b.familia or '', 'calidad': b.calidad or '', 'bultos': [], 'total': 0,
                                        'packing': 0, 'con_packing': 0, 'pid': clave[1] if b.empresa != 'NINGUNO' else None})
         g_['bultos'].append(b)
@@ -893,8 +897,13 @@ def _verif_resumen(c):
             otro = _verif_otro(g_['empresa'], p.sku)
             g_.update(stock=p.stock_actual or 0, ubicacion=_verif_ubic(p), dif=g_['total'] - (p.stock_actual or 0),
                       stock_otra=(otro.stock_actual if otro else None), descripcion=p.nombre, sku=p.sku)
+            desde = min(x.fecha for x in g_['bultos'] if x.fecha) if any(x.fecha for x in g_['bultos']) else None
+            g_['mov'] = _verif_mov_desde(g_['empresa'], p.id, desde)
+            g_['sugerido'] = max(g_['total'] + g_['mov']['neto'], 0)
+            g_['dif_sugerido'] = g_['sugerido'] - (p.stock_actual or 0)
         else:
-            g_.update(stock=None, ubicacion='', dif=None, stock_otra=None)
+            g_.update(stock=None, ubicacion='', dif=None, stock_otra=None, mov=None, sugerido=None, dif_sugerido=None)
+        g_['envio'] = _verif_estado_envio(g_['bultos'], g_['total'])
         g_['refs'] = ', '.join(sorted({(f"{x.ref_bulto}" if x.ref_bulto else ('suelto' if x.tipo == 'SUELTO' else 'paleta s/ref'))
                                        for x in g_['bultos']}, key=lambda s: _verif_norm(s)))
         filas.append(g_)
@@ -914,14 +923,208 @@ def _verif_resumen(c):
     return filas, pendientes
 
 
+def _verif_mov_desde(empresa, pid, desde):
+    """Entradas y salidas del Kardex de ese producto DESPUÉS de que se contó (sin los ajustes por conteo físico): si se vendió
+    algo de la paleta después de verificarla, el stock a registrar es lo contado menos esa salida."""
+    vacio = {'entradas': 0, 'salidas': 0, 'neto': 0, 'n': 0, 'desde': desde}
+    if not desde or not pid:
+        return vacio
+    M = ProductMovementImportBolts if empresa == 'IMPORTBOLTS' else ProductMovement
+    filas = (M.query.filter(M.product_id == pid, M.fecha > desde)
+             .filter(or_(M.motivo.is_(None), ~M.motivo.ilike('%Conteo F%sico%'))).all())
+    ent = sum(m.cantidad or 0 for m in filas if (m.tipo or '').upper() == 'ENTRADA')
+    sal = sum(m.cantidad or 0 for m in filas if (m.tipo or '').upper() == 'SALIDA')
+    return {'entradas': ent, 'salidas': sal, 'neto': ent - sal, 'n': len(filas), 'desde': desde}
+
+
+def _verif_estado_envio(bultos, total):
+    """En qué está el producto respecto de Revisión de Conteos: SIN_ENVIAR, PENDIENTE (#id), APLICADO, RECHAZADO o CAMBIO
+    (se editó, agregó o anuló un bulto después de enviarlo: hay que reenviar)."""
+    ids = {b.registro_auditoria_id for b in bultos}
+    if ids == {None}:
+        return {'estado': 'SIN_ENVIAR'}
+    reg = RegistroAuditoria.query.get(next(iter(i for i in ids if i))) if len(ids) == 1 else None
+    if not reg:
+        return {'estado': 'CAMBIO', 'reg': None}
+    estado = reg.estado_registro
+    if reg.cantidad_total != total:
+        estado = 'CAMBIO'
+    return {'estado': estado, 'reg': reg}
+
+
+def _verif_periodo(c, eleccion):
+    """El período de auditoría donde caen los conteos de esta verificación: uno abierto elegido, o uno propio con el
+    nombre de la verificación (se crea una sola vez y queda recordado en la verificación)."""
+    if (eleccion or '').isdigit():
+        per = PeriodoAuditoria.query.get(int(eleccion))
+        if not per:
+            return None, 'El período elegido no existe.'
+        if _verificar_cierre_automatico_periodo(per) or not per.esta_abierto:
+            return None, f'El período «{per.nombre}» ya está cerrado. Elige otro o crea uno nuevo.'
+    else:
+        per = PeriodoAuditoria.query.get(c.periodo_id) if c.periodo_id else None
+        if not per or not per.esta_abierto:
+            nombre = f"Verificación · {c.nombre}"[:150]
+            per = PeriodoAuditoria.query.filter_by(nombre=nombre, estado='ABIERTO').first()
+            if not per:
+                per = PeriodoAuditoria(nombre=nombre, descripcion=f"Conteos de la verificación por bulto «{c.nombre}» ({c.almacen})",
+                                       estado='ABIERTO', creado_por_id=session.get('user_id'))
+                db.session.add(per)
+                db.session.flush()
+    c.periodo_id = per.id
+    return per, None
+
+
+def _verif_aplicar_registro(reg, prod, nuevo_stock, c, n_bultos):
+    """Aplica un conteo al inventario igual que "Aplicar" de Revisión de Conteos, pero SOLO el stock (no toca ubicación,
+    precios ni estado): foto de antes, stock nuevo y movimiento "Ajuste por Conteo Físico" en el Kardex si cambia."""
+    origen = reg.origen_inventario
+    ModeloMov = ProductMovementImportBolts if origen == 'IMPORTBOLTS' else ProductMovement
+    ahora = hora_peru()
+    stock_antes = prod.stock_actual or 0
+    diferencia = nuevo_stock - stock_antes
+    reg.snapshot_antes_ubicacion = prod.ubicacion
+    reg.snapshot_antes_stock = prod.stock_actual
+    reg.snapshot_antes_stock_minimo = prod.stock_minimo
+    reg.snapshot_antes_peso_kg = prod.peso_kg
+    reg.snapshot_antes_precio_unidad = prod.precio_unidad
+    reg.snapshot_antes_precio_caja = prod.precio_caja
+    reg.snapshot_antes_estado = prod.estado
+    reg.snapshot_antes_activo = prod.activo
+    reg.snapshot_antes_fecha = ahora
+    prod.stock_actual = nuevo_stock
+    prod.fecha_actualizacion = ahora
+    prod.actualizado_por = session.get('nombre')
+    prod.ultimo_ajuste_auditoria_fecha = ahora
+    prod.ultimo_ajuste_auditoria_por = session.get('nombre')
+    prod.ultimo_ajuste_auditoria_conteo_por = reg.trabajador.nombre_completo if reg.trabajador else None
+    if diferencia != 0:
+        db.session.add(ModeloMov(
+            product_id=prod.id, user_id=session['user_id'], tipo='ENTRADA' if diferencia > 0 else 'SALIDA',
+            cantidad=abs(diferencia), stock_anterior=stock_antes, stock_nuevo=nuevo_stock,
+            motivo=f"Ajuste por Conteo Físico #{reg.id} (Verificación por bulto «{c.nombre}», {n_bultos} bulto(s))"[:200],
+            observacion=f"Período: {reg.periodo.nombre if reg.periodo else '-'}. Aplicado desde el Resumen por producto de la verificación."[:300]))
+    reg.estado_registro = 'APLICADO'
+    reg.aplicado_por_id = reg.revisado_por_id = session['user_id']
+    reg.fecha_aplicacion = reg.fecha_revision = ahora
+    reg.bloqueado = True
+    registrar_log_auditoria(reg, 'APLICADO', f"{session.get('nombre')} lo aplicó desde la verificación por bulto «{c.nombre}»: "
+                                             f"stock {stock_antes:,} → {nuevo_stock:,} (dif {diferencia:+,}). Solo cambia el stock.")
+    return stock_antes, diferencia
+
+
+@app.route('/verificacion/<int:cid>/enviar', methods=['POST'])
+def verif_enviar(cid):
+    """Envía a Revisión de Conteos los productos marcados del Resumen (un conteo por producto con la suma de sus bultos).
+    Con accion=aplicar (solo Gerencia) además los aplica al inventario con el stock confirmado en la ventana."""
+    if not _verif_puede(VERIF_ROLES_GESTION):
+        return _verif_denegado()
+    c = _verif_campana_o_404(cid)
+    aplicar = request.form.get('accion') == 'aplicar'
+    if aplicar and _verif_rol() != 'admin':
+        flash('Solo Gerencia puede aplicar directo al inventario. Envíalo a Revisión de Conteos.', 'error')
+        return redirect(url_for('verif_resumen', cid=c.id))
+    claves = [k for k in request.form.getlist('clave') if re.match(r'^(ANCLAJES|IMPORTBOLTS):\d+$', k)]
+    if not claves:
+        flash('Marca al menos un producto.', 'error')
+        return redirect(url_for('verif_resumen', cid=c.id))
+    if aplicar and request.form.get('confirmo') != '1':
+        flash('Confirma que revisaste las cantidades antes de aplicar.', 'error')
+        return redirect(url_for('verif_resumen', cid=c.id))
+    per, error = _verif_periodo(c, request.form.get('periodo'))
+    if error:
+        flash(error, 'error')
+        return redirect(url_for('verif_resumen', cid=c.id))
+
+    enviados, aplicados, saltados, lineas = 0, 0, [], []
+    for clave in claves:
+        emp, pid = clave.split(':')
+        pid = int(pid)
+        prod = _verif_producto(emp, pid)
+        campo = VerifBulto.product_importbolts_id if emp == 'IMPORTBOLTS' else VerifBulto.product_id
+        bultos = VerifBulto.query.filter(VerifBulto.campana_id == c.id, VerifBulto.empresa == emp, campo == pid,
+                                         VerifBulto.anulado.is_(False)).order_by(VerifBulto.id).all()
+        if not prod or not bultos:
+            saltados.append(f"{clave}: ya no tiene bultos vigentes")
+            continue
+        total = sum(b.cantidad_total or 0 for b in bultos)
+        envio = _verif_estado_envio(bultos, total)
+        reg = envio.get('reg')
+        if envio['estado'] == 'APLICADO':
+            saltados.append(f"{prod.sku}: ya estaba aplicado (conteo #{reg.id})")
+            continue
+        if not (reg and reg.estado_registro == 'PENDIENTE'):
+            reg = None
+        # quién contó: el que verificó más bultos; el detalle de todos va en las observaciones
+        conteo_por = {}
+        for b in bultos:
+            conteo_por[b.verificado_por_id] = conteo_por.get(b.verificado_por_id, 0) + 1
+        trabajador_id = max(conteo_por, key=conteo_por.get) or session['user_id']
+        obs = (f"VERIFICACIÓN POR BULTO «{c.nombre}» ({c.almacen}). " +
+               '; '.join(f"{b.numero} {'paleta ' + (b.ref_bulto or 's/ref') if b.tipo == 'PALETA' else 'suelto'}"
+                         f"{(' ' + b.ubicacion) if b.ubicacion else ''}: {b.cantidad_total:,}"
+                         f"{(' (' + b.detalle_conteo + ')') if b.detalle_conteo else ''} — {_verif_usuario_nombre(b.verificado_por)}"
+                         for b in bultos))
+        estados = [b.estado_fisico for b in bultos if b.estado_fisico]
+        if not reg:
+            reg = RegistroAuditoria(origen_inventario=emp, trabajador_id=trabajador_id, periodo_id=per.id,
+                                    estado_registro='PENDIENTE', bloqueado=True, unidad_medida='UN')
+            if emp == 'IMPORTBOLTS':
+                reg.product_importbolts_id = prod.id
+            else:
+                reg.product_id = prod.id
+            db.session.add(reg)
+            accion_log = 'CREADO'
+        else:
+            accion_log = 'EDITADO_POR_AUDITOR'
+        reg.periodo_id = per.id
+        reg.sku_snapshot, reg.nombre_snapshot, reg.familia, reg.calidad = prod.sku, prod.nombre, prod.categoria, prod.calidad
+        reg.num_cajas = sum(b.num_cajas or 0 for b in bultos)
+        reg.num_bolsas = 0
+        reg.cantidad_total = total
+        reg.estado_fisico = estados[0] if estados else None
+        reg.observaciones = obs
+        reg.stock_sistema_snapshot = prod.stock_actual
+        db.session.flush()
+        registrar_log_auditoria(reg, accion_log, f"{session.get('nombre')} lo envió desde la verificación por bulto «{c.nombre}»: "
+                                                 f"{len(bultos)} bulto(s), {total:,} pzas (período {per.nombre})")
+        for b in bultos:
+            if b.registro_auditoria_id != reg.id:
+                b.registro_auditoria_id = reg.id
+                b.anotar(session.get('nombre'), 'ENVIADO A REVISIÓN', f"conteo #{reg.id} ({per.nombre})")
+        enviados += 1
+        if aplicar:
+            valor = (request.form.get(f'stock_{clave}') or '').replace(',', '').strip()
+            if not valor.isdigit():
+                saltados.append(f"{prod.sku}: falta el stock a registrar (quedó enviado, sin aplicar)")
+                continue
+            antes, dif = _verif_aplicar_registro(reg, prod, int(valor), c, len(bultos))
+            aplicados += 1
+            lineas.append(f"{prod.sku}: {antes:,} → {int(valor):,} ({dif:+,})")
+            for b in bultos:
+                b.anotar(session.get('nombre'), 'APLICADO AL INVENTARIO', f"conteo #{reg.id}: stock {antes:,} → {int(valor):,}")
+    registrar_log(f"Verificación «{c.nombre}»: {enviados} producto(s) enviados a Revisión de Conteos"
+                  + (f", {aplicados} aplicados al inventario" if aplicar else ''), 'bi-send-check', 'text-primary')
+    db.session.commit()
+    if aplicar:
+        flash(f"Aplicados al inventario: {aplicados} producto(s). " + ' · '.join(lineas[:12]) + (' …' if len(lineas) > 12 else ''), 'success')
+    elif enviados:
+        flash(f"{enviados} producto(s) enviados a Revisión de Conteos (período «{per.nombre}»). Ahí se revisan y se aplican.", 'success')
+    if saltados:
+        flash('No se procesaron: ' + ' · '.join(saltados), 'error')
+    return redirect(url_for('verif_resumen', cid=c.id))
+
+
 @app.route('/verificacion/<int:cid>/resumen')
 def verif_resumen(cid):
     if not _verif_puede():
         return _verif_denegado()
     c = _verif_campana_o_404(cid)
     filas, pendientes = _verif_resumen(c)
+    periodos = PeriodoAuditoria.query.filter_by(estado='ABIERTO').order_by(PeriodoAuditoria.fecha_creacion.desc()).all()
     return render_template('verif_resumen.html', c=c, filas=filas, pendientes=pendientes, empresas=VERIF_EMPRESAS,
-                           con_stock=sum(1 for p in pendientes if p['stock'] > 0))
+                           con_stock=sum(1 for p in pendientes if p['stock'] > 0), periodos=periodos,
+                           gestion=_verif_rol() in VERIF_ROLES_GESTION, es_gerencia=_verif_rol() == 'admin')
 
 
 @app.route('/verificacion/<int:cid>/excel')

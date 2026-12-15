@@ -881,6 +881,21 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   `?doc=`), renombrar (`verif_doc_renombrar`). La etiqueta sale con "PL: <nombre>".
 - v43.1 · "Corregir cantidad" (`verif_bulto_cantidad`, con motivo): mismo N° V-, queda en el historial y marcado para
   reimprimir. "Editar todo" sigue disponible.
+- v43.2 · DEL CONTEO AL STOCK (Resumen por producto, `verif_enviar`): se marcan productos y
+  · "Enviar a Revisión de Conteos" (admin, almacen): UN `RegistroAuditoria` por producto con la SUMA de sus bultos
+    (sin anaquel/casillero → el panel de aplicar mantiene la ubicación del producto; observaciones = lista de V-),
+    en el período elegido o en uno propio "Verificación · <nombre>" (`_verif_periodo`, queda en `VerifCampana.periodo_id`).
+    Los bultos guardan `registro_auditoria_id`. Si el conteo sigue PENDIENTE, reenviar lo actualiza; si ya se aplicó o
+    rechazó, crea otro. Se aplica en Revisión de Conteos como siempre (ahí se suma con conteos de otros almacenes).
+  · "Aplicar al inventario" (SOLO admin): crea el conteo y lo aplica al toque con el "stock a registrar" que confirma en la
+    ventana (por defecto el SUGERIDO) y el check "Revisé las cantidades". `_verif_aplicar_registro`: foto de antes,
+    stock nuevo, movimiento Kardex "Ajuste por Conteo Físico #id (Verificación por bulto …)" y registro APLICADO.
+    SOLO cambia el stock (no ubicación, precios ni estado).
+  · Stock SUGERIDO = verificado + entradas − salidas del Kardex DESPUÉS del primer bulto contado (`_verif_mov_desde`,
+    sin los ajustes por conteo físico): si se vendió de la paleta después de contarla, no se infla el stock.
+  · Estado por producto (`_verif_estado_envio`): Sin enviar / En revisión #id / Aplicado #id / Rechazado / "Cambió
+    después de enviar" (se editó, agregó o anuló un bulto: reenviar). NO REGISTRADO: crear el código en el Maestro y
+    pasar el bulto a ese producto con "Editar todo".
 
 ## Pruebas (en el entorno de Claude)
 
