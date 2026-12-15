@@ -292,6 +292,9 @@
                         {% if p.estado %}
                             <span class="badge bg-danger ms-1" style="font-size:.65rem;"><i class="bi bi-exclamation-triangle-fill"></i> {{ p.estado }}</span>
                         {% endif %}
+                        {% if es_importacion is defined and es_importacion(p.origen, p.id) %}
+                            <span class="badge ms-1 text-white" style="font-size:.65rem;background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto"><i class="bi bi-box-seam"></i> IMPORTACIÓN</span>
+                        {% endif %}
                         {% if p.ultimo_ajuste_fecha or p.edicion_manual_fecha %}
                         <span class="ms-1 align-middle">
                             {% if p.ultimo_ajuste_fecha %}

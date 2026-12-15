@@ -54,6 +54,7 @@ modulos/
     modelos.py           tabla MovimientoEliminado (auditoría de movimientos eliminados)
     eliminar.py          ELIMINAR un movimiento registrado por error (Gerencia y Jefe de Almacén): revierte el stock, corrige
                          los saldos posteriores y guarda la copia en "Movimientos eliminados" (/kardex/eliminados)
+    cambiar_empresa.py   v44: PASAR UN MOVIMIENTO A LA OTRA EMPRESA (se registró en la equivocada) (ver "## Kardex")
     revertir_oc.py       REVERTIR EL INGRESO AL KARDEX de una OC (v28): lo pide Almacén, lo confirma Logística (ver "## Kardex")
     maestro_familias.py  MAESTRO · FAMILIAS (v29): "Nueva familia" sola (Category + CategoryImportBolts, máx. 50 letras, sin
     maestro_codigos.py   v36: CAMBIAR CÓDIGO de un producto y ver DÓNDE QUEDA en el orden de su familia (ver "## Maestro: códigos y orden")
@@ -575,6 +576,16 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
   Jefe de Almacén (rol `almacen`) solo de los últimos 7 días (`DIAS_ELIMINAR_ALMACEN`). Pide motivo; revierte el stock (salida vuelve,
   entrada se descuenta) y corrige el saldo de los posteriores; no deja stock negativo. No se eliminan los de OC, proceso por OC, pedidos (NP-),
   inter-empresa, saldo inicial ni auditorías. Auditoría completa en "Movimientos eliminados".
+- **Pasar un movimiento a la otra empresa** (v44, `modulos/kardex/cambiar_empresa.py`, botón "⇄ Pasar a Import Bolts / Anclajes"
+  debajo de "Eliminar" en los dos Kardex; mismos roles y bloqueos que Eliminar: `_bloqueo_eliminar_mov`). En un paso:
+  · DESTINO: crea el MISMO movimiento (todas las columnas: fecha, tipo, cantidad, motivo, referencia, cliente/proveedor, venta tras
+    servicio, observación + nota "[Pasado desde Kardex X (mov. #id) por … : motivo]") sobre el producto con el MISMO código y con
+    SU stock: saldo en esa fecha = `stock_anterior` del primer movimiento posterior (o el stock actual si no hay), y los de fecha
+    posterior corrigen su saldo. Los documentos adjuntos (MovimientoDocumento) se re-apuntan al movimiento nuevo.
+  · ORIGEN: `_eliminar_mov_auditado` (stock revertido, saldos posteriores, copia en Movimientos eliminados con motivo
+    "CAMBIO DE EMPRESA → …").
+  · No deja si el código no existe/está inactivo en la otra empresa o si su stock (hoy, ese día o algún saldo posterior) quedaría
+    negativo. Previa: `/kardex/<origen>/movimiento/<id>/cambiar_empresa/previa` (tabla stock hoy → queda en las dos empresas).
 - Borrar un código del Maestro: el "Saldo Inicial" (carga del Excel) no cuenta como movimiento; si es el único, se borra con el código.
 - **Revertir el ingreso de una OC** (v28, `modulos/kardex/revertir_oc.py`, plantilla `_oc_reversion.html`, tabla `oc_reversion_kardex`
   = OCReversionKardex): para una OC mal digitada (6 MT en vez de 1 UN) o DUPLICADA que ya sumó al Kardex.
@@ -901,6 +912,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   el código es el mismo en las dos empresas, viene del Maestro): dentro, un botón por empresa con su stock, ubicación,
   estado y lo ya verificado ("No está en Import Bolts" si no existe). Se toca la EMPRESA donde está registrado el bulto.
   Los parecidos de la ficha también van agrupados por código.
+- v43.5 · Resultados ORDENADOS POR CÓDIGO (como todo el sistema; el exacto primero). Filtro ESTADO (select2): todos / "Buen
+  estado (sin estado)" / cada estado (catálogo + los que tienen los productos). `_verif_estado` = `_normalizar_estado_producto`.
+  También detecta el estado ESCRITO EN LA DESCRIPCIÓN (`estado_desc`, p. ej. "... (OXIDADO)") y lo muestra como
+  "En la descripción: OXIDADO"; el filtro lo considera. La etiqueta imprime "ESTADO: X" si el producto tiene estado.
+- v43.6 · Check "ES IMPORTACIÓN" en el paso 2 (switch al elegir el producto; viene marcado si ya lo está). Al guardar
+  (`importacion_campo=1`) pone o quita la marca del PRODUCTO en su empresa: tabla propia `VerifImportacion` (empresa,
+  product_id, sku, bulto_id, quién, fecha; NO cambia las tablas de productos) + log + historial del bulto. El bulto guarda
+  `es_importacion`. Template global `es_importacion(origen, id)` (lee la tabla una vez por página, en `g`): etiqueta morada
+  IMPORTACIÓN en inventario.html, inventario_importbolts.html e inventario_general.html (junto al estado), en los resultados
+  de la búsqueda, en el bulto, en la lista de la verificación y en la etiqueta impresa.
 
 ## Pruebas (en el entorno de Claude)
 

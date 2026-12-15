@@ -15822,6 +15822,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/compras/vaciar_menu.py',
     'modulos/kardex/venta_servicio.py',
     'modulos/kardex/eliminar.py',
+    'modulos/kardex/cambiar_empresa.py', # v44: pasar un movimiento a la OTRA empresa (se registró en la equivocada)
     'modulos/kardex/revertir_oc.py',
     'modulos/kardex/maestro_familias.py',
     'modulos/kardex/maestro_codigos.py',

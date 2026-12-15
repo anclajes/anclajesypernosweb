@@ -117,7 +117,9 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
     cuerpo_top = yt - banda - 2 * M
     cuerpo_bot = y_pie + tam_pie + 3 * M
     desc = _verif_texto_pdf(b.descripcion or 'SIN DESCRIPCION')
-    sub = ' · '.join(s for s in [b.sku or ('Material no registrado en el sistema' if b.empresa == 'NINGUNO' else ''), b.calidad or ''] if s)
+    estado_prod = _verif_estado(b.producto.estado) if b.producto is not None else ''
+    sub = ' · '.join(s for s in [b.sku or ('Material no registrado en el sistema' if b.empresa == 'NINGUNO' else ''), b.calidad or '',
+                                 ('ESTADO: ' + estado_prod) if estado_prod else '', 'IMPORTACIÓN' if b.es_importacion else ''] if s)
     cant = f"{b.cantidad_total:,} pzas"
     det = b.detalle_conteo
     ref = ('PALETA ' if b.tipo == 'PALETA' else 'SUELTO ') + (b.ref_bulto or '')

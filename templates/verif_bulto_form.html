@@ -105,16 +105,24 @@
       <h5 class="fw-bold mb-3"><span class="paso">2</span>¿Qué producto es?</h5>
       <div id="vBuscarBox">
         <div class="row g-2 mb-2">
-          <div class="col-12 col-sm-7">
+          <div class="col-12 col-sm-6">
             <label class="form-label small mb-1" for="vFam">Familia</label>
             <select class="form-select" id="vFam">
               <option value="">Todas las familias</option>
               {% for f in familias %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
             </select>
           </div>
-          <div class="col-12 col-sm-5">
+          <div class="col-6 col-sm-3">
             <label class="form-label small mb-1" for="vCal">Calidad</label>
             <select class="form-select" id="vCal"><option value="">Todas las calidades</option></select>
+          </div>
+          <div class="col-6 col-sm-3">
+            <label class="form-label small mb-1" for="vEst">Estado</label>
+            <select class="form-select" id="vEst">
+              <option value="">Todos los estados</option>
+              <option value="OK">Buen estado (sin estado)</option>
+              {% for e in estados_prod %}<option value="{{ e }}">{{ e }}</option>{% endfor %}
+            </select>
           </div>
         </div>
         <div class="input-group input-group-lg">
@@ -140,6 +148,12 @@
           <span class="badge" id="vElEmp"></span>
           <div class="flex-grow-1"><div class="fw-bold" id="vElSku"></div><div id="vElNom"></div></div>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="vCambiar">Quitar</button>
+        </div>
+        <input type="hidden" name="importacion_campo" id="vImpCampo" value="0">
+        <div class="form-check form-switch mt-2 py-2 pe-2 rounded border" style="padding-left:3.2rem;background:#f4f0fb;border-color:#d9cdf0 !important;">
+          <input class="form-check-input" type="checkbox" role="switch" name="es_importacion" value="1" id="vImp" style="transform:scale(1.3);margin-top:.35rem;">
+          <label class="form-check-label" for="vImp"><b style="color:#5b2c9e"><i class="bi bi-box-seam me-1"></i>Es importación</b>
+            <div class="small text-muted">En el inventario de <span id="vImpEmp">esta empresa</span> el producto saldrá con la etiqueta IMPORTACIÓN. Si lo desmarcas, se le quita.</div></label>
         </div>
         <div id="vFicha" class="mt-2"></div>
       </div>
@@ -255,6 +269,7 @@
   var TODAS_CAL = Array.from(new Set([].concat.apply([], FAM_KEYS.map(function (k) { return FAMILIAS[k]; })))).sort();
   function famValida() { return $('vFam').value || ''; }
   function calValida() { return $('vCal').value || ''; }
+  function estValida() { return $('vEst').value || ''; }
   function llenarCalidades(elegida) {
     // las calidades de la familia elegida (o todas); conserva la elegida si sigue existiendo
     var sel = $('vCal'), f = famValida(), lista = f ? FAMILIAS[f] || [] : TODAS_CAL, previa = elegida !== undefined ? elegida : sel.value;
@@ -277,9 +292,11 @@
       .on('select2:open', function () { var b = document.querySelector('.select2-container--open .select2-search__field'); if (b) { b.placeholder = 'Escribe para filtrar familias…'; b.focus(); } });
     jQuery('#vCal').select2(opts('Todas las calidades')).on('change', alCambiarCalidad)
       .on('select2:open', function () { var b = document.querySelector('.select2-container--open .select2-search__field'); if (b) { b.placeholder = 'Escribe para filtrar calidades…'; b.focus(); } });
+    jQuery('#vEst').select2(opts('Todos los estados')).on('change', alCambiarCalidad);
   } else {
     $('vFam').addEventListener('change', alCambiarFamilia);
     $('vCal').addEventListener('change', alCambiarCalidad);
+    $('vEst').addEventListener('change', alCambiarCalidad);
   }
   llenarCalidades();
 
@@ -310,21 +327,23 @@
     return t.join(' · ');
   }
   function buscar() {
-    var q = $('vBuscar').value.trim(), fam = famValida() || '', cal = calValida() || '';
-    var clave = q + '|' + fam + '|' + cal; ultimo = clave;
+    var q = $('vBuscar').value.trim(), fam = famValida() || '', cal = calValida() || '', est = estValida();
+    var clave = q + '|' + fam + '|' + cal + '|' + est; ultimo = clave;
     var res = $('vRes');
-    if (q.length < 2 && !fam && !cal) { res.innerHTML = ''; $('vResCaja').classList.add('d-none'); $('vResInfo').textContent = 'Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.'; return; }
+    if (q.length < 2 && !fam && !cal && !est) { res.innerHTML = ''; $('vResCaja').classList.add('d-none'); $('vResInfo').textContent = 'Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.'; return; }
     $('vResInfo').textContent = 'Buscando…';
-    fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q) + '&familia=' + encodeURIComponent(fam) + '&calidad=' + encodeURIComponent(cal), {headers: {'Accept': 'application/json'}})
+    fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q) + '&familia=' + encodeURIComponent(fam) + '&calidad=' + encodeURIComponent(cal) + '&estado=' + encodeURIComponent(est), {headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (clave !== ultimo) return;
         res.innerHTML = '';
         if (!d.ok) { $('vResInfo').textContent = d.msg || 'Error al buscar'; return; }
         var nPar = d.resultados.filter(function (x) { return x.parecidos && x.parecidos.length; }).length;
         $('vResCaja').classList.remove('d-none');
-        $('vResTitulo').textContent = (fam || cal) ? 'Productos de ' + [fam, cal].filter(Boolean).join(' · ') + (q ? ' con «' + q + '»' : '') : 'Resultados de «' + q + '»';
+        var estTxt = est === 'OK' ? 'en buen estado' : est ? 'con estado ' + est : '';
+        $('vResTitulo').textContent = (fam || cal) ? 'Productos de ' + [fam, cal].filter(Boolean).join(' · ') + (estTxt ? ' ' + estTxt : '') + (q ? ' con «' + q + '»' : '') :
+          q ? 'Resultados de «' + q + '»' + (estTxt ? ' ' + estTxt : '') : 'Productos ' + estTxt;
         $('vResCuenta').textContent = d.total + ' código(s)';
-        $('vResSub').textContent = d.resultados.length ? ('Cada código sale una vez: ' + d.en_anclajes + ' están en Anclajes y ' + d.en_importbolts +
+        $('vResSub').textContent = d.resultados.length ? ('Ordenados por código. Cada código sale una vez: ' + d.en_anclajes + ' están en Anclajes y ' + d.en_importbolts +
           ' en Import Bolts. Toca la EMPRESA donde está registrado este bulto.' + (d.mas ? ' Se muestran 150: afina la búsqueda.' : '')) : '';
         $('vResInfo').textContent = !d.resultados.length ? 'Nada encontrado. Prueba con menos palabras, cambia la familia o marca "No está en el sistema".' :
           (nPar ? nPar + ' código(s) tienen un nombre casi igual a otro: mira lo resaltado antes de elegir.' : 'Elige el producto en la lista de abajo.');
@@ -333,14 +352,17 @@
           var marcar = {};
           (p.parecidos || []).forEach(function (x) { x.propio.forEach(function (t) { marcar[t] = 1; }); });
           var cab = el('div', {cls: 'd-flex flex-wrap gap-1 align-items-center'}, [el('b', {cls: 'fs-6', text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]);
-          if (p.estado) cab.appendChild(el('span', {cls: 'badge vest', text: p.estado}));
+          if (p.estado) cab.appendChild(el('span', {cls: 'badge vest'}, [el('i', {cls: 'bi bi-exclamation-diamond me-1'}), 'ESTADO: ' + p.estado]));
+          if (p.estado_desc && p.estado_desc.length) cab.appendChild(el('span', {cls: 'badge vest', title: 'El estado está escrito en la descripción del producto'}, [el('i', {cls: 'bi bi-exclamation-diamond me-1'}), 'En la descripción: ' + p.estado_desc.join(', ')]));
           var botones = el('div', {cls: 'd-flex flex-wrap gap-2 mt-2'});
           ['ANCLAJES', 'IMPORTBOLTS'].forEach(function (emp) {
             var e = p.empresas[emp];
             if (!e) { botones.appendChild(el('div', {cls: 'vemp-no', text: 'No está en ' + EMP_TXT[emp]})); return; }
             var k = emp + ':' + e.id;
             var hijosB = [el('div', {}, [badge(emp), el('b', {cls: 'ms-1', text: 'Stock ' + fmt(e.stock)})]),
-                          el('div', {cls: 'small text-muted', text: (e.ubicacion || 'sin ubicación') + (e.estado ? ' · ' + e.estado : '')})];
+                          el('div', {cls: 'small text-muted', text: e.ubicacion || 'sin ubicación'})];
+            if (e.estado) hijosB.push(el('span', {cls: 'badge vest', text: e.estado}));
+            if (e.importacion) hijosB.push(el('span', {cls: 'badge ms-1', style: 'background:#6f42c1;color:#fff', text: 'IMPORTACIÓN'}));
             if (e.ya_bultos) hijosB.push(el('div', {cls: 'small text-success fw-semibold', text: 'Ya verificado: ' + e.ya_bultos + ' bulto(s), ' + fmt(e.ya_total)}));
             var b = el('button', {type: 'button', cls: 'btn btn-sm vemp ' + (selKey === k ? 'btn-success' : 'btn-outline-secondary'), 'data-k': k,
                                   'aria-label': 'Elegir ' + p.sku + ' en ' + EMP_TXT[emp]}, hijosB);
@@ -385,6 +407,7 @@
     $('vElEmp').className = 'badge emp-' + p.empresa; $('vElEmp').textContent = p.empresa_txt;
     $('vElSku').textContent = p.sku + (p.calidad ? ' · ' + p.calidad : '') + (p.estado ? ' · ' + p.estado : '');
     $('vElNom').textContent = p.nombre;
+    $('vImp').checked = !!p.importacion; $('vImpCampo').value = '1'; $('vImpEmp').textContent = p.empresa_txt;
     var f = $('vFicha'); f.innerHTML = '';
     var colA = p.empresa === 'ANCLAJES' ? p : o, colI = p.empresa === 'IMPORTBOLTS' ? p : o;
     var celda = function (x, campo) { return x ? (campo === 'stock' ? el('b', {text: fmt(x.stock)}) : document.createTextNode(x[campo] || '—')) : el('span', {cls: 'text-muted', text: 'no registrado'}); };
@@ -439,7 +462,7 @@
     $('vNinguno').classList.toggle('d-none', que !== 'ninguno');
   }
   $('vCambiar').addEventListener('click', function () { $('vEmpresa').value = ''; $('vProdId').value = ''; selKey = ''; marcarSel(); mostrar(''); $('vBuscar').focus(); });
-  $('vBtnNinguno').addEventListener('click', function () { $('vEmpresa').value = 'NINGUNO'; $('vProdId').value = ''; selKey = ''; marcarSel(); mostrar('ninguno'); $('vDescLibre').focus(); });
+  $('vBtnNinguno').addEventListener('click', function () { $('vImpCampo').value = '0'; $('vEmpresa').value = 'NINGUNO'; $('vProdId').value = ''; selKey = ''; marcarSel(); mostrar('ninguno'); $('vDescLibre').focus(); });
   $('vNingunoCancel').addEventListener('click', function () { $('vEmpresa').value = ''; mostrar(''); });
 
   if (FICHA_INICIAL) {

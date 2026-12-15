@@ -142,7 +142,7 @@
             <td class="fw-bold text-nowrap"><a href="{{ url_for('verif_bulto', bid=b.id) }}" class="text-decoration-none">{{ b.numero }}</a></td>
             <td class="text-nowrap"><span class="badge {{ 'text-bg-dark' if b.tipo == 'PALETA' else 'text-bg-light border' }}">{{ 'Paleta' if b.tipo == 'PALETA' else 'Suelto' }}</span> {{ b.ref_bulto or '' }}</td>
             <td class="desc">
-              {{ vm.emp(b.empresa) }} <span class="fw-semibold">{{ b.sku or '' }}</span>
+              {{ vm.emp(b.empresa) }} <span class="fw-semibold">{{ b.sku or '' }}</span>{% if b.es_importacion %} <span class="badge" style="background:#6f42c1;font-size:.65rem">IMPORTACIÓN</span>{% endif %}
               <div class="small text-truncate" style="max-width:340px" title="{{ b.descripcion }}">{{ b.descripcion }}</div>
             </td>
             <td class="text-end text-nowrap"><div class="fw-bold">{{ '{:,}'.format(b.cantidad_total) }}</div><div class="small text-muted">{{ b.detalle_conteo }}</div></td>

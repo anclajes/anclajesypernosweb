@@ -10,7 +10,7 @@
 # =====================================================================================
 import difflib
 import unicodedata
-from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc
+from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion
 
 VERIF_ROLES = ('admin', 'almacen', 'auditor_stock')            # verifican
 VERIF_ROLES_GESTION = ('admin', 'almacen')                      # crean / cierran verificaciones, anulan cualquier bulto
@@ -41,7 +41,7 @@ def _asegurar_verif():
     if _verif_listo:
         return True
     try:
-        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc):
+        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
         # v43.1: packing list con nombre y relacionado a cada bulto
         _agregar_columnas_si_faltan('verif_doc', [('titulo', 'VARCHAR(150)')])
@@ -49,6 +49,7 @@ def _asegurar_verif():
         # v43.2: enviar a Revisión de Conteos / aplicar al inventario
         _agregar_columnas_si_faltan('verif_campana', [('periodo_id', 'INTEGER')])
         _agregar_columnas_si_faltan('verif_bulto', [('registro_auditoria_id', 'INTEGER')])
+        _agregar_columnas_si_faltan('verif_bulto', [('es_importacion', 'BOOLEAN')])     # v43.6
         _verif_listo = True
     except Exception as e:
         db.session.rollback()
@@ -61,6 +62,49 @@ with app.app_context():
 
 
 # ------------------------------------------------ utilidades ------------------------------------------------
+def _verif_importados():
+    """{'ANCLAJES': {ids}, 'IMPORTBOLTS': {ids}} marcados como IMPORTACIÓN (se lee una vez por página)."""
+    if 'verif_importados' not in g:
+        res = {'ANCLAJES': set(), 'IMPORTBOLTS': set()}
+        try:
+            if _asegurar_verif():
+                for emp, pid in db.session.query(VerifImportacion.empresa, VerifImportacion.product_id).all():
+                    res.setdefault(emp, set()).add(pid)
+        except Exception:
+            db.session.rollback()
+        g.verif_importados = res
+    return g.verif_importados
+
+
+def es_importacion(origen, pid):
+    """Para los inventarios: ¿el producto está marcado como IMPORTACIÓN? (origen ANCLAJES / IMPORTBOLTS)."""
+    try:
+        return int(pid) in _verif_importados().get('IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES', set())
+    except (TypeError, ValueError):
+        return False
+
+
+app.add_template_global(es_importacion, 'es_importacion')
+
+
+def _verif_marcar_importacion(empresa, prod, marcar, bulto=None):
+    """Pone o quita la marca IMPORTACIÓN del producto. Devuelve True si cambió algo."""
+    fila = VerifImportacion.query.filter_by(empresa=empresa, product_id=prod.id).first()
+    if marcar and not fila:
+        db.session.add(VerifImportacion(empresa=empresa, product_id=prod.id, sku=prod.sku, bulto_id=bulto.id if bulto else None,
+                                        marcado_por_id=session.get('user_id')))
+        registrar_log(f"Marcó {prod.sku} como IMPORTACIÓN en {VERIF_EMPRESAS[empresa]}"
+                      + (f" (bulto {bulto.numero})" if bulto else ''), 'bi-box-seam', 'text-primary')
+    elif not marcar and fila:
+        db.session.delete(fila)
+        registrar_log(f"Quitó la marca IMPORTACIÓN de {prod.sku} en {VERIF_EMPRESAS[empresa]}"
+                      + (f" (bulto {bulto.numero})" if bulto else ''), 'bi-box-seam', 'text-secondary')
+    else:
+        return False
+    g.pop('verif_importados', None)
+    return True
+
+
 def _verif_rol():
     return session.get('role')
 
@@ -127,7 +171,28 @@ def _verif_prod_dict(p, empresa):
         return None
     return {'empresa': empresa, 'empresa_txt': VERIF_EMPRESAS.get(empresa, empresa), 'id': p.id, 'sku': p.sku,
             'nombre': p.nombre, 'familia': p.categoria or '', 'calidad': p.calidad or '', 'stock': p.stock_actual or 0,
-            'ubicacion': _verif_ubic(p), 'estado': p.estado or '', 'activo': bool(p.activo)}
+            'ubicacion': _verif_ubic(p), 'estado': _verif_estado(p.estado), 'activo': bool(p.activo),
+            'importacion': es_importacion(empresa, p.id)}
+
+
+def _verif_estado(valor):
+    """Estado del producto (OXIDADO, RETOCAR...); vacío = buen estado. Igual que el resto del sistema."""
+    if '_normalizar_estado_producto' in globals():
+        return _normalizar_estado_producto(valor)
+    v = ' '.join((valor or '').split()).upper()
+    return '' if v in ('', 'OK', 'BUEN ESTADO (OK)') else v
+
+
+def _verif_estados_productos():
+    """Estados que tienen hoy los productos activos de las dos empresas (para el filtro del paso 2)."""
+    est = set()
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        M = _verif_modelo(emp)
+        for (v,) in db.session.query(M.estado).filter(M.activo.is_(True)).distinct().all():
+            e = _verif_estado(v)
+            if e:
+                est.add(e)
+    return sorted(est)
 
 
 def _verif_usuario_nombre(u):
@@ -443,10 +508,14 @@ def verif_api_buscar():
     texto = (request.args.get('q') or '').strip()
     familia = ' '.join((request.args.get('familia') or '').split())
     calidad = ' '.join((request.args.get('calidad') or '').split())
+    estado = (request.args.get('estado') or '').strip().upper()      # '' = todos, 'OK' = sin estado (buen estado)
     cid = _verif_int(request.args.get('cid'))
-    if len(texto) < 2 and not familia and not calidad:
+    if len(texto) < 2 and not familia and not calidad and not estado:
         return {'ok': True, 'resultados': []}
-    tope = 120 if (familia or calidad) else 50
+    tope = 120 if (familia or calidad or estado) else 50
+    # estados conocidos (del catálogo y de los productos): para detectar los que se escribieron DENTRO de la descripción
+    estados_conocidos = set(_verif_estados_productos()) | {e for e in (_verif_estado(x) for x in _verif_estados_fisicos()) if e}
+    patrones_estado = [(e, re.compile(r'(?<![A-Z0-9])' + re.escape(e) + r'(?![A-Z0-9])')) for e in estados_conocidos]
     resultados = []
     for emp in ('ANCLAJES', 'IMPORTBOLTS'):
         M = _verif_modelo(emp)
@@ -457,8 +526,15 @@ def verif_api_buscar():
             q = q.filter(func.upper(func.trim(M.categoria)) == familia.upper())
         if calidad:
             q = q.filter(func.upper(func.trim(M.calidad)) == calidad.upper())
-        for p in q.order_by(M.sku).limit(tope).all():
-            resultados.append(_verif_prod_dict(p, emp))
+        for p in q.order_by(M.sku).limit(tope if not estado else 2000).all():
+            d = _verif_prod_dict(p, emp)
+            nombre_n = _verif_norm(d['nombre'])
+            d['estado_desc'] = [e for e, pat in patrones_estado if e != d['estado'] and pat.search(nombre_n)]
+            if estado == 'OK' and (d['estado'] or d['estado_desc']):
+                continue
+            if estado and estado != 'OK' and d['estado'] != estado and estado not in d['estado_desc']:
+                continue
+            resultados.append(d)
     # Cuánto ya se verificó de cada uno en esta verificación
     if cid and resultados:
         for emp, campo in (('ANCLAJES', VerifBulto.product_id), ('IMPORTBOLTS', VerifBulto.product_importbolts_id)):
@@ -474,9 +550,9 @@ def verif_api_buscar():
                     r['ya_bultos'], r['ya_total'] = ya[r['id']][0], int(ya[r['id']][1] or 0)
     codigos = _verif_agrupar_codigos(resultados, cid)
     t = texto.upper()
-    # código exacto primero; luego por familia y descripción, así los parecidos quedan juntos
+    # como en todo el sistema: por CÓDIGO (dentro de una familia el código sigue la medida); el código exacto va primero
     codigos.sort(key=lambda r: (0 if t and r['sku'].upper() == t else 1 if t and r['sku'].upper().startswith(t) else 2,
-                                r['familia'].upper(), ' '.join(_verif_tokens(r['nombre']))))
+                                r['sku'].upper()))
     total = len(codigos)
     codigos = _verif_marcar_parecidos(codigos[:150])
     return {'ok': True, 'resultados': codigos, 'total': total, 'mas': total > 150,
@@ -492,7 +568,8 @@ def _verif_agrupar_codigos(filas, cid=None):
     for r in filas:
         g_ = codigos.setdefault(r['sku'].upper(), {'sku': r['sku'], 'nombre': r['nombre'], 'familia': r['familia'],
                                                    'calidad': r['calidad'], 'empresas': {}})
-        g_['empresas'][r['empresa']] = {k: r.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre', 'ya_bultos', 'ya_total')}
+        g_['empresas'][r['empresa']] = {k: r.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre', 'ya_bultos', 'ya_total', 'importacion')}
+        g_.setdefault('estado_desc', set()).update(r.get('estado_desc') or [])
     for emp in ('ANCLAJES', 'IMPORTBOLTS'):
         faltan = [k for k, g_ in codigos.items() if emp not in g_['empresas']]
         if not faltan:
@@ -503,7 +580,7 @@ def _verif_agrupar_codigos(filas, cid=None):
                 g_ = codigos.get((p.sku or '').upper())
                 if g_ is not None:
                     d = _verif_prod_dict(p, emp)
-                    g_['empresas'][emp] = {k: d.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre')}
+                    g_['empresas'][emp] = {k: d.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre', 'importacion')}
                     if cid:
                         campo = VerifBulto.product_importbolts_id if emp == 'IMPORTBOLTS' else VerifBulto.product_id
                         n, tot = (db.session.query(func.count(VerifBulto.id), func.sum(VerifBulto.cantidad_total))
@@ -517,6 +594,7 @@ def _verif_agrupar_codigos(filas, cid=None):
         g_['empresa'], g_['id'] = pref, g_['empresas'][pref]['id']
         estados = sorted({e['estado'] for e in g_['empresas'].values() if e.get('estado')})
         g_['estado'] = ' / '.join(estados)
+        g_['estado_desc'] = sorted(set(g_.get('estado_desc') or []) - set(estados))
         salida.append(g_)
     return salida
 
@@ -545,7 +623,8 @@ def _verif_form_ctx(c, b=None):
         previo['doc'] = _verif_int(request.args.get('doc')) or None
     docs = [d for d in c.docs if d.activo]
     return dict(c=c, b=b, ficha=ficha, previo=previo, estados=_verif_estados_fisicos(), max_fotos=VERIF_MAX_FOTOS,
-                docs=docs, familias=_verif_familias())
+                docs=docs, familias=_verif_familias(),
+                estados_prod=sorted(set(_verif_estados_productos()) | {e for e in map(_verif_estado, _verif_estados_fisicos()) if e}))
 
 
 @app.route('/verificacion/<int:cid>/bulto/nuevo')
@@ -678,6 +757,7 @@ def verif_bulto_guardar(cid):
         b.sku, b.descripcion, b.familia, b.calidad = None, descripcion, None, None
         b.stock_sistema = b.stock_otra = b.ubicacion_sistema = None
     b.num_cajas, b.pzas_por_caja, b.sueltas, b.cantidad_total = cajas, pzas, sueltas, total
+    b.es_importacion = bool(prod) and f.get('es_importacion') == '1'
     b.estado_fisico = (f.get('estado_fisico') or '').strip()[:100] or None
     b.observaciones = (f.get('observaciones') or '').strip() or None
     usuario = session.get('nombre') or session.get('username')
@@ -692,6 +772,10 @@ def verif_bulto_guardar(cid):
         cambios = [f"{k}: {antes[k]} → {despues[k]}" for k in antes if str(antes[k]) != str(despues[k])]
         b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
         b.anotar(usuario, 'EDITADO', '; '.join(cambios) or 'sin cambios en producto, cantidad ni ubicación')
+
+    if prod and f.get('importacion_campo') == '1':          # el check estaba en pantalla: se aplica al producto
+        if _verif_marcar_importacion(empresa, prod, b.es_importacion, b):
+            b.anotar(usuario, 'IMPORTACIÓN', ('marcó' if b.es_importacion else 'quitó') + f" la marca IMPORTACIÓN de {prod.sku} en {VERIF_EMPRESAS[empresa]}")
 
     for a in archivos:
         error = _verif_subir_foto(b, a)

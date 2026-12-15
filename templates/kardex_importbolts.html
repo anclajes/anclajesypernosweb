@@ -69,9 +69,14 @@
             <div class="col-12 col-lg-4">
                 <div class="kardex-filtros-grupo">
                     <label class="form-label"><i class="bi bi-search"></i> Búsqueda</label>
-                    <input type="text" name="busqueda" class="form-control form-control-sm"
-                           placeholder="Código, descripción, motivo, OC/Factura, RUC u observación..."
-                           value="{{ request.args.get('busqueda', '') }}">
+                    <div class="input-group input-group-sm">
+                        <input type="search" name="busqueda" class="form-control form-control-sm" enterkeyhint="search"
+                               placeholder="Código, descripción, motivo, OC/Factura, RUC u observación..."
+                               value="{{ request.args.get('busqueda', '') }}" aria-label="Buscar en el Kardex">
+                        <button type="submit" class="btn btn-sm text-white fw-bold px-3" style="background-color: var(--theme-primary);" aria-label="Buscar">
+                            <i class="bi bi-search"></i> Buscar
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -432,6 +437,8 @@
                         {% if session.get('role') in roles_eliminan_kardex %}{% set _bq = bloqueo_eliminar_mov(origen_kardex, m) %}
                         {% if not _bq %}<div><button type="button" class="btn btn-link btn-sm p-0 text-danger" style="font-size:.7rem;" title="Eliminar este movimiento (registrado por error): revierte el stock y queda en la auditoría"
                                 onclick="eliminarMovKardex({{ m.id }})"><i class="bi bi-trash3"></i> Eliminar</button></div>
+                        <div><button type="button" class="btn btn-link btn-sm p-0 text-warning-emphasis" style="font-size:.7rem;" title="Se registró en la empresa equivocada: vuelve el stock aquí y se registra igual en la otra empresa, con su stock"
+                                onclick="cambiarEmpresaMov({{ m.id }})"><i class="bi bi-arrow-left-right"></i> Pasar a {{ empresa_kardex_txt[otra_empresa_kardex(origen_kardex)] }}</button></div>
                         {% elif 'solo Gerencia puede eliminarlo' in _bq %}<div class="text-muted" style="font-size:.68rem; cursor:help;" title="{{ _bq }}"><i class="bi bi-lock"></i> solo Gerencia</div>{% endif %}{% endif %}
                         {{ rv.kardex_link(m, (oc_por_mov or {}).get(m.id)) }}
                     </td>
@@ -538,6 +545,7 @@ function validarAdjuntarDoc() {
 {% endif %}
 {% if session.get('role') in roles_eliminan_kardex %}
 <form method="POST" id="formElimMov" class="d-none"><input type="hidden" name="motivo" id="elimMovMotivo"><input type="hidden" name="volver" value="{{ request.full_path }}"></form>
+<form method="POST" id="formCambioEmp" class="d-none"><input type="hidden" name="motivo" id="cambioEmpMotivo"><input type="hidden" name="volver" value="{{ request.full_path }}"></form>
 <script>
 // Eliminar un movimiento registrado por error: muestra qué pasará con el stock y pide el motivo (queda en la auditoría)
 function eliminarMovKardex(id) {
@@ -558,6 +566,34 @@ function eliminarMovKardex(id) {
             if (!r.isConfirmed) return;
             const f = document.getElementById('formElimMov'); f.action = base;
             document.getElementById('elimMovMotivo').value = r.value; f.submit();
+        });
+    }).catch(() => Swal.fire('Error de conexión', '', 'error'));
+}
+// v44 · Pasar el movimiento a la OTRA empresa (se registró en la equivocada): vuelve el stock aquí y se descuenta / suma allá
+function cambiarEmpresaMov(id) {
+    const base = {{ url_for('kardex_cambiar_empresa', origen=origen_kardex, mov_id=0)|tojson }}.replace(/\/0\/cambiar_empresa$/, '/' + id + '/cambiar_empresa');
+    const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const n = v => Number(v).toLocaleString('en-US');
+    fetch(base + '/previa', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
+        if (d.status !== 'success') return Swal.fire('No se puede cambiar de empresa', d.msg || 'Error', 'warning');
+        const sal = d.tipo === 'SALIDA';
+        Swal.fire({ title: `¿Pasar a ${e(d.destino)}?`, icon: 'question', width: 560, showCancelButton: true,
+            confirmButtonText: `Pasar a ${e(d.destino)}`, cancelButtonText: 'Cancelar', confirmButtonColor: '#b26b00',
+            input: 'textarea', inputPlaceholder: `Motivo (obligatorio): ej. la salida era material de ${d.destino}; la importación de ${d.origen} sigue en almacén`,
+            html: `<div class="text-start small"><div class="border rounded p-2 mb-2 bg-light"><b>${e(d.sku)}</b> · ${e(d.producto)}<br>
+                    <b>${e(d.tipo)} ${n(d.cantidad)}</b> · ${e(d.fecha)} · ${e(d.motivo)}${d.referencia ? ' / ' + e(d.referencia) : ''}${d.cliente ? '<br>' + e(d.cliente) : ''}</div>
+                    <table class="table table-sm mb-2"><thead><tr><th></th><th>Stock hoy</th><th>Queda</th></tr></thead><tbody>
+                    <tr><td><b>${e(d.origen)}</b> <span class="text-muted">(${sal ? 'vuelve' : 'se descuenta'} ${n(d.cantidad)})</span></td><td>${n(d.o_actual)}</td><td><b>${n(d.o_nuevo)}</b></td></tr>
+                    <tr><td><b>${e(d.destino)}</b> <span class="text-muted">(${sal ? 'se descuenta' : 'se suma'} ${n(d.cantidad)})</span></td><td>${n(d.d_actual)}</td><td><b>${n(d.d_nuevo)}</b></td></tr>
+                    </tbody></table>
+                    El movimiento queda en el Kardex de <b>${e(d.destino)}</b> con su misma fecha, cliente, factura y documentos
+                    (saldo ese día: ${n(d.d_saldo_antes)} → ${n(d.d_saldo_despues)}${d.d_post ? `; se corrige el de ${d.d_post} movimiento(s) posterior(es)` : ''}).
+                    En ${e(d.origen)} queda la copia en <b>Movimientos eliminados</b>${d.o_post ? ` y se corrige el saldo de ${d.o_post} movimiento(s) posterior(es)` : ''}.</div>`,
+            inputValidator: v => (!v || v.trim().length < 10) ? 'Escribe el motivo (mínimo 10 letras)' : undefined
+        }).then(r => {
+            if (!r.isConfirmed) return;
+            const f = document.getElementById('formCambioEmp'); f.action = base;
+            document.getElementById('cambioEmpMotivo').value = r.value; f.submit();
         });
     }).catch(() => Swal.fire('Error de conexión', '', 'error'));
 }

@@ -395,6 +395,12 @@
                                 <i class="bi bi-exclamation-triangle-fill"></i> {{ p.estado }}
                             </span>
                         {% endif %}
+                        {% if es_importacion is defined and es_importacion('ANCLAJES', p.id) %}
+                            <br>
+                            <span class="badge mt-1 text-white shadow-sm" style="font-size: 0.7rem; background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto">
+                                <i class="bi bi-box-seam"></i> IMPORTACIÓN
+                            </span>
+                        {% endif %}
                         {% if p.ultimo_ajuste_auditoria_fecha or p.ultima_edicion_manual_fecha %}
                         <span class="ms-1 align-middle">
                             {% if p.ultimo_ajuste_auditoria_fecha %}

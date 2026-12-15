@@ -9,7 +9,7 @@ corrige Gerencia con las herramientas de siempre. Nada se borra: un bulto mal re
 import json
 from models import db, hora_peru
 
-__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc']
+__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion']
 
 
 class VerifCampana(db.Model):
@@ -88,6 +88,7 @@ class VerifBulto(db.Model):
     motivo_anulacion = db.Column(db.Text)
 
     historial_json = db.Column(db.Text)                                   # [{fecha, usuario, accion, detalle}, ...]
+    es_importacion = db.Column(db.Boolean, nullable=True)                 # v43.6: el bulto es material de importación
     # v43.2: conteo de Revisión de Conteos (RegistroAuditoria) al que se envió este bulto (sumado con los del mismo producto)
     registro_auditoria_id = db.Column(db.Integer, db.ForeignKey('registro_auditoria.id'), nullable=True, index=True)
 
@@ -188,3 +189,20 @@ class VerifDoc(db.Model):
 
     campana = db.relationship('VerifCampana', backref=db.backref('docs', order_by='VerifDoc.id'))
     subido_por = db.relationship('User')
+
+
+class VerifImportacion(db.Model):
+    """v43.6 · Productos marcados como IMPORTACIÓN (desde la verificación por bulto). Una fila = un producto de una empresa;
+    en los inventarios sale la etiqueta IMPORTACIÓN. Quitar la marca = borrar la fila (queda en el log y en el historial
+    del bulto). Tabla propia: no cambia las tablas de productos."""
+    __tablename__ = 'verif_importacion'
+    __table_args__ = (db.UniqueConstraint('empresa', 'product_id', name='uq_verif_importacion'),)
+    id = db.Column(db.Integer, primary_key=True)
+    empresa = db.Column(db.String(12), nullable=False)          # ANCLAJES / IMPORTBOLTS
+    product_id = db.Column(db.Integer, nullable=False, index=True)   # product.id o product_importbolts.id según la empresa
+    sku = db.Column(db.String(50))
+    bulto_id = db.Column(db.Integer, nullable=True)             # desde qué bulto se marcó
+    marcado_por_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    fecha = db.Column(db.DateTime, default=hora_peru)
+
+    marcado_por = db.relationship('User')
