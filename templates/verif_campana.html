@@ -173,6 +173,12 @@
             <i class="bi {{ 'bi-file-earmark-pdf text-danger' if (d.mime or '').endswith('pdf') else 'bi-file-earmark-excel text-success' if 'sheet' in (d.mime or '') or 'excel' in (d.mime or '') else 'bi-file-earmark-image' }} fs-5"></i>
             <div class="me-auto">
               <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="fw-semibold text-decoration-none">{{ d.titulo or d.nombre }}</a>
+              <div class="small">
+                {% if d.numero_importacion %}<span class="badge" style="background:#6f42c1">Importación Nº {{ d.numero_importacion }}</span>{% endif %}
+                {% if d.proveedor %}<span class="fw-semibold">{{ d.proveedor }}</span>{% endif %}
+                {% if d.fecha_llegada %}<span class="text-muted">· llegó {{ d.fecha_llegada.strftime('%d/%m/%Y') }}</span>{% endif %}
+                {% if not (d.numero_importacion or d.proveedor or d.fecha_llegada) %}<a href="#ren{{ d.id }}" data-bs-toggle="collapse" class="text-warning-emphasis">Falta proveedor, fecha de llegada y Nº de importación</a>{% endif %}
+              </div>
               <div class="small text-muted">{{ d.nombre }} · {{ d.subido_por.nombre_completo if d.subido_por else '' }} · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}</div>
             </div>
             <a href="{{ url_for('verif_campana', cid=c.id, doc=d.id) }}" class="btn btn-sm btn-outline-primary">{{ bultos_por_doc.get(d.id, 0) }} bulto(s)</a>
@@ -184,9 +190,17 @@
             {% endif %}
           </div>
           <form method="post" action="{{ url_for('verif_doc_renombrar', did=d.id) }}" class="collapse mt-2" id="ren{{ d.id }}">
-            <div class="input-group input-group-sm" style="max-width:460px">
-              <input class="form-control" name="titulo" value="{{ d.titulo or '' }}" minlength="3" maxlength="150" required aria-label="Nuevo nombre">
-              <button class="btn btn-outline-primary">Guardar nombre</button>
+            <input type="hidden" name="sugerir" value="0">
+            <div class="row g-2 align-items-end">
+              <div class="col-12 col-md-6"><label class="form-label small mb-0" for="rt{{ d.id }}">Nombre</label>
+                <input class="form-control form-control-sm" id="rt{{ d.id }}" name="titulo" value="{{ d.titulo or '' }}" minlength="3" maxlength="150" required></div>
+              <div class="col-12 col-md-6"><label class="form-label small mb-0" for="rp{{ d.id }}">Proveedor</label>
+                <input class="form-control form-control-sm text-uppercase" id="rp{{ d.id }}" name="proveedor" value="{{ d.proveedor or '' }}" maxlength="200" list="verifProveedores"></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-0" for="rf{{ d.id }}">Fecha de llegada</label>
+                <input type="date" class="form-control form-control-sm" id="rf{{ d.id }}" name="fecha_llegada" value="{{ d.fecha_llegada.isoformat() if d.fecha_llegada else '' }}"></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-0" for="rn{{ d.id }}">Nº de importación</label>
+                <input class="form-control form-control-sm text-uppercase" id="rn{{ d.id }}" name="numero_importacion" value="{{ d.numero_importacion or '' }}" maxlength="50" placeholder="20"></div>
+              <div class="col-12 col-md-3"><button class="btn btn-sm btn-primary w-100">Guardar datos</button></div>
             </div>
           </form>
         </div>
@@ -201,7 +215,15 @@
         <div class="col-md-5"><label class="form-label small mb-1" for="dArc">Archivo (PDF, Excel o foto)</label>
           <input type="file" class="form-control" id="dArc" name="doc" required accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"></div>
         <div class="col-md-2"><button class="btn btn-outline-primary w-100"><i class="bi bi-upload me-1"></i> Subir</button></div>
+        <div class="col-md-5"><label class="form-label small mb-1" for="dProv">Proveedor <span class="text-muted">(opcional)</span></label>
+          <input class="form-control text-uppercase" id="dProv" name="proveedor" maxlength="200" list="verifProveedores" placeholder="NINGBO GANGTONG ZHELI"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1" for="dFec">Fecha de llegada</label>
+          <input type="date" class="form-control" id="dFec" name="fecha_llegada"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-1" for="dNum">Nº importación</label>
+          <input class="form-control text-uppercase" id="dNum" name="numero_importacion" maxlength="50" placeholder="20"></div>
+        <div class="col-12 small text-muted">Si los dejas vacíos se sacan del nombre (por ejemplo «ANCLAJES Y PERNOS - NINGBO GANGTONG ZHELI - 20-03-2026 Nº20»). Salen en el inventario de cada producto con el PDF para descargar.</div>
       </form>
+      <datalist id="verifProveedores">{% for p in proveedores_imp %}<option value="{{ p }}">{% endfor %}</datalist>
     </div>
   </div>
 </div>

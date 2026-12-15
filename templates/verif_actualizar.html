@@ -154,7 +154,7 @@
             <td class="nuevo" data-t="Según la verificación">
               {% if comp.docs %}
                 {% for d in comp.docs %}<div class="form-check"><input class="form-check-input vdoc" type="checkbox" name="doc" value="{{ d.id }}" id="vDoc{{ d.id }}" {{ 'checked' if d.id not in comp.docs_hechos }}>
-                  <label class="form-check-label" for="vDoc{{ d.id }}"><b>{{ d.titulo or d.nombre }}</b></label> <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="small">ver</a>{% if d.id in comp.docs_hechos %} <span class="badge text-bg-light border">ya registrado</span>{% endif %}</div>{% endfor %}
+                  <label class="form-check-label" for="vDoc{{ d.id }}"><b>{{ d.titulo or d.nombre }}</b></label>{% if d.numero_importacion or d.proveedor %}<div class="small text-muted">{{ ('Imp. Nº ' ~ d.numero_importacion ~ ' · ') if d.numero_importacion }}{{ d.proveedor or '' }}{{ (' · llegó ' ~ d.fecha_llegada.strftime('%d/%m/%Y')) if d.fecha_llegada }}</div>{% endif %} <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="small">ver</a>{% if d.id in comp.docs_hechos %} <span class="badge text-bg-light border">ya registrado</span>{% endif %}</div>{% endfor %}
                 <div class="small text-muted">Se adjunta (con su nombre) al movimiento del Kardex del ajuste de stock; si no hay ajuste, queda en el historial del producto.</div>
               {% else %}<span class="text-muted small">Los bultos no tienen packing list relacionado.</span>{% endif %}
             </td>

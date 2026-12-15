@@ -948,6 +948,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
     global `verif_historial_url`, solo roles VERIF_ROLES_VER) que abre ese historial.
   · Corregido: verif_resumen.html tenía el script pegado dentro de los bloques title y subtitle.
 
+- v43.10 · DATOS DE IMPORTACIÓN A LA VISTA EN EL INVENTARIO. VerifDoc (packing list) tiene `proveedor`, `fecha_llegada`,
+  `numero_importacion`. Al subirlo, si se dejan vacíos se SUGIEREN leyendo el nombre (`_verif_leer_titulo`: "ANCLAJES Y
+  PERNOS -NINGBO GANGTONG ZHELI -20-03-2026 Nº20" → NINGBO GANGTONG ZHELI / 20-03-2026 / 20; salta nuestras empresas y "PL").
+  Al crearse las columnas se llenan los packing lists que ya existían. Se corrigen en la verificación (lápiz del packing
+  list → "Guardar datos", ruta `verif_doc_renombrar`; datalist con proveedores usados + Proveedor INTERNACIONAL).
+  · Template global `verif_importacion_info(origen, id)` (una consulta por página, en `g`; solo roles VERIF_ROLES_VER): el
+    packing list más reciente de los bultos del producto. En los 3 inventarios, debajo de IMPORTACIÓN/VERIFICADO, una caja
+    morada "Imp. Nº 20 · llegó 20/03/2026 [PDF] [ver]" + proveedor (+N más si tiene otros).
+  · Descarga con el nombre que le pusieron (`VerifDoc.nombre_descarga`), `?download=1`.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

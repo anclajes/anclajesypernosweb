@@ -186,9 +186,23 @@ class VerifDoc(db.Model):
     subido_por_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     fecha = db.Column(db.DateTime, default=hora_peru)
     activo = db.Column(db.Boolean, default=True, nullable=False)
+    # v43.10: datos de la importación, para verlos rápido en el inventario
+    proveedor = db.Column(db.String(200))
+    fecha_llegada = db.Column(db.Date)
+    numero_importacion = db.Column(db.String(50))
 
     campana = db.relationship('VerifCampana', backref=db.backref('docs', order_by='VerifDoc.id'))
     subido_por = db.relationship('User')
+
+    @property
+    def ext(self):
+        return self.s3_key.rsplit('.', 1)[-1].lower() if self.s3_key and '.' in self.s3_key else ''
+
+    @property
+    def nombre_descarga(self):
+        """Nombre con el que se descarga: el que le pusieron + extensión."""
+        base = ' '.join((self.titulo or self.nombre or 'packing list').replace('/', '-').replace('\\', '-').split())
+        return f"{base}.{self.ext}" if self.ext and not base.lower().endswith('.' + self.ext) else base
 
 
 class VerifImportacion(db.Model):

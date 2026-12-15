@@ -59,7 +59,10 @@
   {% if fotos or docs %}
   <div class="card mb-4"><div class="card-body">
     {% if docs %}<div class="fw-bold mb-1"><i class="bi bi-file-earmark-pdf me-1"></i>Packing lists</div>
-      <ul class="small">{% for d in docs %}<li><a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank">{{ d.titulo or d.nombre }}</a></li>{% endfor %}</ul>{% endif %}
+      <ul class="small">{% for d in docs %}<li class="mb-1"><a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank">{{ d.titulo or d.nombre }}</a>
+        {% if d.numero_importacion %}<span class="badge" style="background:#6f42c1">Imp. Nº {{ d.numero_importacion }}</span>{% endif %}
+        {% if d.proveedor %}<b>{{ d.proveedor }}</b>{% endif %}{% if d.fecha_llegada %} · llegó {{ d.fecha_llegada.strftime('%d/%m/%Y') }}{% endif %}
+        <a href="{{ url_for('verif_doc', did=d.id, download=1) }}" class="btn btn-sm btn-outline-danger py-0 px-1 ms-1"><i class="bi bi-file-earmark-arrow-down"></i> Descargar</a></li>{% endfor %}</ul>{% endif %}
     {% if fotos %}<div class="fw-bold mb-1"><i class="bi bi-images me-1"></i>Fotos de los bultos</div>
       <div>{% for f in fotos %}<a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank" title="{{ f.bulto.numero }}"><img class="thumb me-1 mb-1" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"></a>{% endfor %}</div>{% endif %}
   </div></div>

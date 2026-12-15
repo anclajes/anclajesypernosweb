@@ -10,7 +10,7 @@
 # =====================================================================================
 import difflib
 import unicodedata
-from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio
+from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, Proveedor
 
 VERIF_ROLES = ('admin', 'almacen', 'auditor_stock')            # verifican
 VERIF_ROLES_GESTION = ('admin', 'almacen')                      # crean / cierran verificaciones, anulan cualquier bulto
@@ -35,6 +35,75 @@ NOMBRES_PAGINA.update({
 _verif_listo = False
 
 
+VERIF_EMPRESAS_PROPIAS = ('ANCLAJES Y PERNOS', 'ANCLAJES & PERNOS', 'IMPORT BOLTS', 'IMPORTBOLTS', 'ARGENTINA BOLTS')
+
+
+def _verif_leer_titulo(titulo):
+    """Saca de un nombre como "ANCLAJES Y PERNOS -NINGBO GANGTONG ZHELI -20-03-2026 Nº20" el proveedor, la fecha y el Nº.
+    Es solo una sugerencia: los datos se pueden corregir a mano."""
+    from datetime import date as _date
+    t = ' '.join((titulo or '').split())
+    res = {'proveedor': None, 'fecha': None, 'numero': None}
+    m = re.search(r'\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b', t)
+    if m:
+        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        y = y + 2000 if y < 100 else y
+        try:
+            res['fecha'] = _date(y, mth, d)
+        except ValueError:
+            pass
+    n = re.search(r'N\s*[º°o.]?\s*[º°]?\s*(\d+[A-Z0-9-]*)\s*$', t, re.I) or re.search(r'\bN\s*[º°]\s*(\d+[A-Z0-9-]*)', t, re.I)
+    if n:
+        res['numero'] = n.group(1)
+    partes = [x.strip(' -') for x in re.split(r'\s+-\s*|\s*-\s+|·|\|', t)]
+    if len(partes) > 1:
+        for parte in partes:
+            parte = re.sub(r'\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\bN\s*[º°o.]?\s*[º°]?\s*\d+\S*$|\bOC\s*\S*\d\S*', '', parte, flags=re.I)
+            parte = re.sub(r'^(PL|PACKING(\s+LIST)?)\b\s*', '', parte.strip(), flags=re.I).strip(' -.,')
+            if len(parte) < 3 or parte.upper() in VERIF_EMPRESAS_PROPIAS or not re.search(r'[A-Za-z]{3}', parte):
+                continue
+            res['proveedor'] = parte.upper()[:200]
+            break
+    return res
+
+
+def _verif_doc_completar(d):
+    """Llena lo que falte (proveedor / fecha / Nº) leyendo el nombre del packing list."""
+    x = _verif_leer_titulo(d.titulo)
+    if not d.proveedor and x['proveedor']:
+        d.proveedor = x['proveedor']
+    if not d.fecha_llegada and x['fecha']:
+        d.fecha_llegada = x['fecha']
+    if not d.numero_importacion and x['numero']:
+        d.numero_importacion = x['numero']
+
+
+def _verif_doc_datos_form(d, form):
+    """Toma proveedor / fecha de llegada / Nº del formulario (vacíos = se sugieren del nombre)."""
+    from datetime import datetime as _dt
+    d.proveedor = ' '.join((form.get('proveedor') or '').split()).upper()[:200] or None
+    d.numero_importacion = ' '.join((form.get('numero_importacion') or '').split()).upper().lstrip('Nº°').strip()[:50] or None
+    f = (form.get('fecha_llegada') or '').strip()
+    try:
+        d.fecha_llegada = _dt.strptime(f, '%Y-%m-%d').date() if f else None
+    except ValueError:
+        d.fecha_llegada = None
+    if form.get('sugerir', '1') == '1':
+        _verif_doc_completar(d)
+
+
+def _verif_proveedores_imp():
+    """Sugerencias para el campo Proveedor: los ya usados en packing lists + los proveedores INTERNACIONALES."""
+    nombres = set()
+    try:
+        nombres |= {x for (x,) in db.session.query(VerifDoc.proveedor).filter(VerifDoc.proveedor.isnot(None)).distinct()}
+        nombres |= {(x or '').upper() for (x,) in db.session.query(Proveedor.razon_social)
+                    .filter(Proveedor.tipo_proveedor == 'INTERNACIONAL').all()}
+    except Exception:
+        db.session.rollback()
+    return sorted(n for n in nombres if n)
+
+
 def _asegurar_verif():
     """Crea las tablas del módulo si faltan (una sola vez). No toca ninguna tabla existente."""
     global _verif_listo
@@ -50,6 +119,15 @@ def _asegurar_verif():
         _agregar_columnas_si_faltan('verif_campana', [('periodo_id', 'INTEGER')])
         _agregar_columnas_si_faltan('verif_bulto', [('registro_auditoria_id', 'INTEGER')])
         _agregar_columnas_si_faltan('verif_bulto', [('es_importacion', 'BOOLEAN')])     # v43.6
+        # v43.10: proveedor, fecha de llegada y Nº de importación del packing list (al crearse se llenan leyendo el nombre)
+        from sqlalchemy import inspect as _sa_inspect
+        nuevas = 'numero_importacion' not in {c['name'] for c in _sa_inspect(db.engine).get_columns('verif_doc')}
+        _agregar_columnas_si_faltan('verif_doc', [('proveedor', 'VARCHAR(200)'), ('fecha_llegada', 'DATE'),
+                                                  ('numero_importacion', 'VARCHAR(50)')])
+        if nuevas:
+            for d in VerifDoc.query.all():
+                _verif_doc_completar(d)
+            db.session.commit()
         _verif_listo = True
     except Exception as e:
         db.session.rollback()
@@ -493,6 +571,7 @@ def verif_campana(cid):
     return render_template('verif_campana.html', c=c, kpi=kpi, bultos=bultos, verificadores=verificadores,
                            ids_sin_imprimir=ids_sin_imprimir, gestion=_verif_rol() in VERIF_ROLES_GESTION,
                            args=request.args, empresas=VERIF_EMPRESAS, docs=[d for d in c.docs if d.activo],
+                           proveedores_imp=_verif_proveedores_imp(),
                            bultos_por_doc=dict(db.session.query(VerifBulto.packing_doc_id, func.count(VerifBulto.id))
                                                .filter(VerifBulto.campana_id == c.id, VerifBulto.anulado.is_(False),
                                                        VerifBulto.packing_doc_id.isnot(None))
@@ -945,11 +1024,14 @@ def verif_doc_subir(cid):
         return _error(f'No se pudo subir "{a.filename}": {e}')
     d = VerifDoc(campana_id=c.id, titulo=titulo, nombre=secure_filename(a.filename) or f'documento.{ext}',
                  s3_key=s3_key, mime=VERIF_DOC_EXT[ext], subido_por_id=session.get('user_id'))
+    _verif_doc_datos_form(d, request.form)
     db.session.add(d)
     registrar_log(f"Adjuntó el packing list «{titulo}» a la verificación «{c.nombre}»", 'bi-paperclip', 'text-primary')
     db.session.commit()
     if quiere_json:
-        return {'ok': True, 'id': d.id, 'titulo': d.titulo, 'url': url_for('verif_doc', did=d.id)}
+        return {'ok': True, 'id': d.id, 'titulo': d.titulo, 'url': url_for('verif_doc', did=d.id),
+                'proveedor': d.proveedor, 'numero': d.numero_importacion,
+                'fecha': d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else None}
     flash(f'Packing list «{titulo}» adjuntado.', 'success')
     return redirect(url_for('verif_campana', cid=c.id) + '#docs')
 
@@ -968,9 +1050,14 @@ def verif_doc_renombrar(did):
         flash('El nombre debe tener al menos 3 letras.', 'error')
     else:
         d.titulo = titulo
+        _verif_doc_datos_form(d, request.form)   # v43.10: proveedor, fecha de llegada, Nº de importación
+        g.pop('verif_imp_info', None)
+        registrar_log(f"Editó el packing list «{titulo}»: {d.proveedor or '-'} · llegada "
+                      f"{d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else '-'} · Nº {d.numero_importacion or '-'}",
+                      'bi-paperclip', 'text-primary')
         db.session.commit()
-        flash('Nombre del packing list actualizado (las etiquetas nuevas salen con este nombre).', 'success')
-    return redirect(url_for('verif_campana', cid=d.campana_id) + '#docs')
+        flash('Datos del packing list actualizados (las etiquetas nuevas salen con este nombre).', 'success')
+    return redirect(request.form.get('volver') or (url_for('verif_campana', cid=d.campana_id) + '#docs'))
 
 
 @app.route('/verificacion/doc/<int:did>')
@@ -982,7 +1069,7 @@ def verif_doc(did):
     try:
         obj = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=d.s3_key)
         return send_file(io.BytesIO(obj['Body'].read()), mimetype=d.mime or 'application/octet-stream',
-                         as_attachment=request.args.get('download') == '1', download_name=d.nombre or 'documento')
+                         as_attachment=request.args.get('download') == '1', download_name=d.nombre_descarga)
     except Exception as e:
         return f"<h3>No se pudo abrir el documento</h3><p>{html.escape(str(e))}</p>", 404
 
@@ -1632,3 +1719,51 @@ def verif_producto(emp, pid):
     return render_template('verif_producto.html', emp=emp, prod=prod, bultos=bultos, cambios=cambios, docs=docs,
                            empresas=VERIF_EMPRESAS, campos_txt=VERIF_CAMPOS_TXT, importacion=es_importacion(emp, pid),
                            gestion=_verif_rol() in VERIF_ROLES_GESTION)
+
+
+
+# ------------------------------------------------ v43.10 · datos de importación en el inventario ------------------------------------------------
+def _verif_imp_info_todos():
+    """{(empresa, product_id): [packing lists del producto, el más reciente primero]} (una consulta por página, en g)."""
+    if 'verif_imp_info' not in g:
+        res = {}
+        try:
+            if _asegurar_verif():
+                filas = (db.session.query(VerifBulto.empresa, VerifBulto.product_id, VerifBulto.product_importbolts_id, VerifDoc)
+                         .join(VerifDoc, VerifDoc.id == VerifBulto.packing_doc_id)
+                         .filter(VerifBulto.anulado.is_(False), VerifDoc.activo.is_(True))
+                         .order_by(VerifDoc.fecha_llegada.desc().nullslast(), VerifDoc.id.desc()).all())
+                for emp, a, i, d in filas:
+                    pid = i if emp == 'IMPORTBOLTS' else a
+                    if not pid:
+                        continue
+                    lista = res.setdefault((emp, pid), [])
+                    if d not in lista:
+                        lista.append(d)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Verificación: no se pudo leer los datos de importación")
+        g.verif_imp_info = res
+    return g.verif_imp_info
+
+
+def verif_importacion_info(origen, pid):
+    """Para los inventarios: el packing list (importación) más reciente del producto con proveedor, fecha de llegada, Nº y
+    los enlaces para ver / descargar el PDF. None si no tiene o si el rol no ve la verificación."""
+    if _verif_rol() not in VERIF_ROLES_VER:
+        return None
+    try:
+        emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+        docs = _verif_imp_info_todos().get((emp, int(pid)))
+    except (TypeError, ValueError):
+        return None
+    if not docs:
+        return None
+    d = docs[0]
+    return {'id': d.id, 'titulo': d.titulo or d.nombre, 'proveedor': d.proveedor, 'numero': d.numero_importacion,
+            'fecha': d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else None,
+            'ver': url_for('verif_doc', did=d.id), 'descargar': url_for('verif_doc', did=d.id, download=1),
+            'otros': len(docs) - 1, 'ext': (d.ext or 'pdf').upper()}
+
+
+app.add_template_global(verif_importacion_info, 'verif_importacion_info')
