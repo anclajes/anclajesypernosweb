@@ -122,15 +122,20 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
                                  ('ESTADO: ' + estado_prod) if estado_prod else '', 'IMPORTACIÓN' if b.es_importacion else ''] if s)
     cant = f"{b.cantidad_total:,} pzas"
     det = b.detalle_conteo
-    ref = ('PALETA ' if b.tipo == 'PALETA' else 'SUELTO ') + (b.ref_bulto or '')
-    if b.packing_txt:
-        ref += f"  ·  PL: {b.packing_txt}"
-    ref = _verif_texto_pdf(ref.strip())
+    lugar = _verif_texto_pdf((('PALETA ' if b.tipo == 'PALETA' else 'SUELTO ') + (b.ref_bulto or '')).strip())
+    pl = _verif_texto_pdf(('PL: ' + b.packing_txt) if b.packing_txt else '')
 
-    def _linea(texto, fuente, tam, x0, ancho, yy, interlinea=1.3):
-        yy -= tam * interlinea
+    def _medir(texto, fuente, tam_max, tam_min, ancho, max_lineas):
+        """(líneas, tamaño) con que el texto entra en el ancho y en max_lineas (achica la letra; corta con ... si no entra)."""
+        return _verif_ajustar(texto, fuente, tam_max, tam_min, ancho, max_lineas)
+
+    def _parrafo(texto, fuente, tam_max, tam_min, x0, yy, ancho, max_lineas, interlinea=1.15):
+        """Dibuja el texto en varias líneas (cada una DENTRO del ancho) y devuelve dónde terminó."""
+        lineas, tam = _medir(texto, fuente, tam_max, tam_min, ancho, max_lineas)
         cv.setFont(fuente, tam)
-        cv.drawString(x0, yy, _verif_ajustar(texto, fuente, tam, 6, ancho, 1)[0][0])
+        for ln in lineas:
+            yy -= tam * interlinea
+            cv.drawString(x0, yy, ln)
         return yy
 
     def _cantidad(x0, ancho, yy, tam_max, tam_det):
@@ -141,23 +146,19 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
         cv.setFont('Helvetica-Bold', tam_cant)
         cv.drawString(x0, yy, cant)
         if det:
-            yy = _linea(_verif_texto_pdf(det), 'Helvetica', tam_det, x0, ancho, yy - tam_det * 0.25, 1.3)
+            yy = _parrafo(_verif_texto_pdf(det), 'Helvetica', tam_det, 6, x0, yy - tam_det * 0.2, ancho, 1, 1.3)
         return yy
 
     if h > w * 1.2:
         # ETIQUETA ALTA (4 por hoja): todo apilado y grande, QR abajo
         ancho_t = xf - xi
-        yy = cuerpo_top
-        lineas, tam = _verif_ajustar(desc, 'Helvetica-Bold', 17, 9, ancho_t, 3)
-        cv.setFont('Helvetica-Bold', tam)
-        for ln in lineas:
-            yy -= tam * 1.1
-            cv.drawString(xi, yy, ln)
+        yy = _parrafo(desc, 'Helvetica-Bold', 17, 9, xi, cuerpo_top, ancho_t, 3, 1.1)
         if sub:
-            yy = _linea(_verif_texto_pdf(sub), 'Helvetica', 11, xi, ancho_t, yy, 1.4)
-        yy -= 2 * M
-        yy = _cantidad(xi, ancho_t, yy, 38, 12)
-        yy = _linea(ref, 'Helvetica-Bold', 13, xi, ancho_t, yy - 2 * M, 1.3)
+            yy = _parrafo(_verif_texto_pdf(sub), 'Helvetica', 11, 7, xi, yy, ancho_t, 2, 1.3)
+        yy = _cantidad(xi, ancho_t, yy - 2 * M, 38, 12)
+        yy = _parrafo(lugar, 'Helvetica-Bold', 14, 8, xi, yy - 2 * M, ancho_t, 1, 1.3)
+        if pl:
+            yy = _parrafo(pl, 'Helvetica-Bold', 11, 7, xi, yy, ancho_t, 3, 1.25)
         q = min(yy - cuerpo_bot - 3 * M, 48 * M)
         if q > 15 * M:
             cv.drawImage(_verif_qr_imagen(url_qr), xi, cuerpo_bot, q, q)
@@ -167,26 +168,31 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
             cv.drawString(xi + q + 4 * M, cuerpo_bot + q / 2 - 5 * M, 'Escanea para ver la ficha')
         return
 
-    # ETIQUETA ANCHA (8 o 10 por hoja): QR a la izquierda, datos a la derecha
-    q = min(cuerpo_top - cuerpo_bot, (xf - xi) * 0.34)
+    # ETIQUETA ANCHA (8 o 10 por hoja)
+    # abajo, a todo el ancho: PALETA / SUELTO y el packing list (hasta 2 líneas, siempre dentro de la etiqueta)
+    ancho_total = xf - xi
+    tam_lugar = 10 * escala
+    pl_lineas, tam_pl = _medir(pl, 'Helvetica-Bold', 8.5 * escala, 6, ancho_total, 2) if pl else ([], 0)
+    alto_abajo = tam_lugar * 1.25 + len(pl_lineas) * tam_pl * 1.2 + 1 * M
+    tope_abajo = cuerpo_bot + alto_abajo
+    # arriba: QR a la izquierda y datos a la derecha, en el espacio que queda
+    alto_arriba = cuerpo_top - tope_abajo - 1 * M
+    q = max(min(alto_arriba, ancho_total * 0.32), 14 * M)
     cv.drawImage(_verif_qr_imagen(url_qr), xi, cuerpo_top - q, q, q)
     xt = xi + q + 3 * M
     ancho_t = xf - xt
-    yy = cuerpo_top
-    lineas, tam = _verif_ajustar(desc, 'Helvetica-Bold', 12.5 * escala, 7, ancho_t, 3)
-    cv.setFont('Helvetica-Bold', tam)
-    for ln in lineas:
-        yy -= tam * 1.08
-        cv.drawString(xt, yy, ln)
+    yy = _parrafo(desc, 'Helvetica-Bold', 12 * escala, 7, xt, cuerpo_top, ancho_t, 3, 1.08)
     if sub:
-        yy = _linea(_verif_texto_pdf(sub), 'Helvetica', 9 * escala, xt, ancho_t, yy, 1.35)
-    yy = _cantidad(xt, ancho_t, yy - 1 * M, 23 * escala, 9 * escala)
-    # paleta / packing: a la derecha si entra, si no debajo del QR a todo el ancho
-    tam_ref = 10 * escala
-    if yy - tam_ref * 1.5 >= cuerpo_bot:
-        _linea(ref, 'Helvetica-Bold', tam_ref, xt, ancho_t, yy, 1.5)
-    else:
-        _linea(ref, 'Helvetica-Bold', tam_ref, xi, xf - xi, max(cuerpo_top - q, cuerpo_bot) + tam_ref * 0.2, 1.4)
+        yy = _parrafo(_verif_texto_pdf(sub), 'Helvetica', 8.5 * escala, 6, xt, yy, ancho_t, 2, 1.3)
+    _cantidad(xt, ancho_t, yy - 0.8 * M, 22 * escala, 8.5 * escala)
+    # bloque de abajo
+    yb = tope_abajo + 0.2 * M
+    yb = _parrafo(lugar, 'Helvetica-Bold', tam_lugar, 7, xi, yb + tam_lugar * 0.05, ancho_total, 1, 1.1)
+    if pl_lineas:
+        cv.setFont('Helvetica-Bold', tam_pl)
+        for ln in pl_lineas:
+            yb -= tam_pl * 1.2
+            cv.drawString(xi, yb, ln)
 
 def _verif_pdf_etiquetas(bultos, formato='8', inicio=1, ajuste_x=0.0, ajuste_y=0.0, borde=False):
     f = VERIF_FORMATOS_ETIQUETA.get(str(formato)) or VERIF_FORMATOS_ETIQUETA['8']

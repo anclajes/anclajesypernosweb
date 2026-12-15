@@ -20,7 +20,8 @@
           <div class="d-flex align-items-start gap-3">
             <input type="number" class="form-control" style="max-width:110px" name="inicio" id="vimpInicio" min="1" value="1">
             <div id="vimpMapa" class="d-grid gap-1" style="grid-template-columns:repeat(2, 34px);" aria-hidden="true"></div>
-            <div class="small text-muted">Para aprovechar una hoja ya usada: cuenta de izquierda a derecha y de arriba abajo. El sistema recuerda dónde te quedaste.</div>
+            <div class="small text-muted">Toca en el dibujo la casilla donde quieres que salga la primera etiqueta (las grises quedan en blanco). Para una hoja nueva, deja la 1.
+              <div id="vimpSeguir" class="mt-1 d-none"><button type="button" class="btn btn-link btn-sm p-0" id="vimpSeguirBtn"></button></div></div>
           </div>
         </div>
         <details class="mb-2">
@@ -58,16 +59,25 @@
     ini.max = n; ini.value = i0;
     mapa.style.gridTemplateColumns = 'repeat(2, 34px)';
     mapa.innerHTML = '';
+    mapa.removeAttribute('aria-hidden');
     for (var k = 1; k <= n; k++) {
-      var d = document.createElement('div');
+      var d = document.createElement('button');
+      d.type = 'button';
       var usado = k < i0, toca = k >= i0 && k < i0 + cuantas;
-      d.style.cssText = 'height:' + (n <= 4 ? 34 : n <= 8 ? 20 : 16) + 'px;border:1px solid #adb5bd;border-radius:3px;font-size:10px;display:flex;align-items:center;justify-content:center;' +
+      d.style.cssText = 'height:' + (n <= 4 ? 40 : n <= 8 ? 30 : 26) + 'px;border:1px solid #adb5bd;border-radius:4px;font-size:11px;padding:0;display:flex;align-items:center;justify-content:center;' +
         (usado ? 'background:#e9ecef;color:#adb5bd;' : toca ? 'background:#0d6efd;color:#fff;border-color:#0d6efd;' : 'background:#fff;color:#6c757d;');
       d.textContent = k;
+      d.setAttribute('aria-label', 'Empezar en la etiqueta ' + k);
+      (function (pos) { d.addEventListener('click', function () { ini.value = pos; pintar(); }); })(k);
       mapa.appendChild(d);
     }
+    mapa.style.gridTemplateColumns = 'repeat(2, 40px)';
+    var sig = parseInt(g('inicio_' + sel.value, 1), 10) || 1, seguir = document.getElementById('vimpSeguir');
+    seguir.classList.toggle('d-none', !(sig > 1 && sig !== i0));
+    document.getElementById('vimpSeguirBtn').textContent = 'Seguir en la hoja que usaste antes (desde la ' + sig + ')';
+    document.getElementById('vimpSeguirBtn').onclick = function () { ini.value = sig; pintar(); };
   }
-  sel.addEventListener('change', function () { ini.value = g('inicio_' + sel.value, 1); s('formato', sel.value); pintar(); });
+  sel.addEventListener('change', function () { ini.value = 1; s('formato', sel.value); pintar(); });
   ini.addEventListener('input', pintar);
   window.verifImprimir = function (ids) {
     ids = (ids || []).filter(Boolean);
@@ -76,7 +86,7 @@
     document.getElementById('vimpIds').value = ids.join(',');
     document.getElementById('vimpCuantas').textContent = ids.length;
     sel.value = g('formato', '8');
-    ini.value = g('inicio_' + sel.value, 1);
+    ini.value = 1;   // siempre arranca en la 1 (hoja nueva); "Seguir en la hoja que usaste antes" la propone aparte
     document.getElementById('vimpAx').value = g('ax', 0);
     document.getElementById('vimpAy').value = g('ay', 0);
     document.getElementById('vimpBorde').checked = g('borde', '0') === '1';
