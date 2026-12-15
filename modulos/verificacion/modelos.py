@@ -46,7 +46,8 @@ class VerifBulto(db.Model):
     ubicacion = db.Column(db.String(200))                                 # texto libre: "ALMACEN 2 - fila B"
 
     # --- packing list (opcional) ---
-    packing_ref = db.Column(db.String(150))                               # "OC 2026-00037", "PL INSY20260423VC"...
+    packing_ref = db.Column(db.String(150))                               # texto libre si no hay PDF ("OC 2026-00037")
+    packing_doc_id = db.Column(db.Integer, db.ForeignKey('verif_doc.id'), nullable=True, index=True)   # v43.1: PDF del packing list
     cantidad_packing = db.Column(db.Integer, nullable=True)               # lo que dice el packing para este bulto
 
     # --- qué producto (empresa = en qué inventario está registrado) ---
@@ -92,6 +93,7 @@ class VerifBulto(db.Model):
     anulado_por = db.relationship('User', foreign_keys=[anulado_por_id])
     product = db.relationship('Product')
     product_importbolts = db.relationship('ProductImportBolts')
+    packing_doc = db.relationship('VerifDoc', foreign_keys=[packing_doc_id])
 
     @property
     def numero(self):
@@ -116,6 +118,16 @@ class VerifBulto(db.Model):
         if self.sueltas and partes:
             partes.append(f"+ {self.sueltas:,} sueltas")
         return ' '.join(partes)
+
+    @property
+    def packing_txt(self):
+        """Cómo se nombra su packing list: el nombre del PDF relacionado y/o la referencia escrita."""
+        partes = []
+        if self.packing_doc_id and self.packing_doc:
+            partes.append(self.packing_doc.titulo or self.packing_doc.nombre or '')
+        if self.packing_ref and self.packing_ref not in partes:
+            partes.append(self.packing_ref)
+        return ' · '.join(p for p in partes if p)
 
     @property
     def dif_packing(self):
@@ -156,11 +168,13 @@ class VerifFoto(db.Model):
 
 
 class VerifDoc(db.Model):
-    """Packing lists (PDF, Excel o imagen) adjuntados a la verificación, solo para consultarlos (opcional)."""
+    """Packing lists (PDF, Excel o imagen) adjuntados a la verificación (opcional). Cada uno con un NOMBRE para saber cuál es
+    (p. ej. "PL Hebei julio · OC 2026-00037"); cada bulto puede relacionarse con uno (VerifBulto.packing_doc_id)."""
     __tablename__ = 'verif_doc'
     id = db.Column(db.Integer, primary_key=True)
     campana_id = db.Column(db.Integer, db.ForeignKey('verif_campana.id'), nullable=False, index=True)
-    nombre = db.Column(db.String(200))
+    titulo = db.Column(db.String(150))                                    # v43.1: nombre que le pone el usuario
+    nombre = db.Column(db.String(200))                                    # nombre del archivo
     s3_key = db.Column(db.String(500), nullable=False)
     mime = db.Column(db.String(100))
     subido_por_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)

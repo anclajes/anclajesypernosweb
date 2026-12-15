@@ -105,6 +105,13 @@
           <option value="sin" {{ 'selected' if args.get('imp') == 'sin' }}>Sin imprimir</option>
           <option value="si" {{ 'selected' if args.get('imp') == 'si' }}>Impresas</option></select>
       </div>
+      {% if docs %}
+      <div class="col-12 col-md-4">
+        <label class="form-label small mb-0" for="fdoc">Packing list</label>
+        <select class="form-select" id="fdoc" name="doc"><option value="">Todos</option>
+          {% for d in docs %}<option value="{{ d.id }}" {{ 'selected' if args.get('doc') == d.id|string }}>{{ d.titulo or d.nombre }}</option>{% endfor %}</select>
+      </div>
+      {% endif %}
       <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
         <div class="form-check"><input class="form-check-input" type="checkbox" name="dif" value="1" id="fdif" {{ 'checked' if args.get('dif') == '1' }}><label class="form-check-label small" for="fdif">Solo los que no cuadran con el packing</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="anulados" value="1" id="fanu" {{ 'checked' if args.get('anulados') == '1' }}><label class="form-check-label small" for="fanu">Ver anulados ({{ kpi.anulados }})</label></div>
@@ -139,14 +146,14 @@
               <div class="small text-truncate" style="max-width:340px" title="{{ b.descripcion }}">{{ b.descripcion }}</div>
             </td>
             <td class="text-end text-nowrap"><div class="fw-bold">{{ '{:,}'.format(b.cantidad_total) }}</div><div class="small text-muted">{{ b.detalle_conteo }}</div></td>
-            <td class="col-movil-no text-nowrap">{{ vm.packing(b) }}{% if b.packing_ref %}<div class="small text-muted text-truncate" style="max-width:160px">{{ b.packing_ref }}</div>{% endif %}</td>
+            <td class="col-movil-no text-nowrap">{{ vm.packing(b) }}{% if b.packing_txt %}<div class="small text-muted text-truncate" style="max-width:180px" title="{{ b.packing_txt }}">{{ b.packing_txt }}</div>{% endif %}</td>
             <td class="col-movil-no small">{{ b.ubicacion or '' }}</td>
             <td class="col-movil-no small text-nowrap">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m %H:%M') if b.fecha }}</div></td>
             <td class="text-nowrap">{% if b.anulado %}<span class="badge text-bg-secondary">anulado</span>{% else %}{{ vm.impreso(b) }}{% endif %}</td>
           </tr>
         {% else %}
           <tr><td colspan="9" class="text-center text-muted py-5">
-            {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') %}Ningún bulto con esos filtros.
+            {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') or args.get('doc') %}Ningún bulto con esos filtros.
             {% else %}Aún no se verificó ningún bulto.{% if c.abierta %} <a href="{{ url_for('verif_bulto_nuevo', cid=c.id) }}">Verificar el primero</a>{% endif %}{% endif %}
           </td></tr>
         {% endfor %}
@@ -156,29 +163,44 @@
   </div>
 
   <div class="card border-0 shadow-sm mb-4" id="docs">
-    <div class="card-header bg-white fw-semibold"><i class="bi bi-paperclip me-1"></i> Packing lists (opcional, solo para consultarlos)</div>
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-paperclip me-1"></i> Packing lists (opcional)</div>
     <div class="card-body">
       {% if docs %}
-      <ul class="list-unstyled mb-3">
+      <div class="list-group mb-3">
         {% for d in docs %}
-        <li class="d-flex align-items-center gap-2 py-1 border-bottom">
-          <i class="bi {{ 'bi-file-earmark-pdf text-danger' if (d.mime or '').endswith('pdf') else 'bi-file-earmark-excel text-success' if 'sheet' in (d.mime or '') or 'excel' in (d.mime or '') else 'bi-file-earmark-image' }}"></i>
-          <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="text-decoration-none">{{ d.nombre }}</a>
-          <span class="small text-muted ms-auto">{{ d.subido_por.nombre_completo if d.subido_por else '' }} · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}</span>
-          <a href="{{ url_for('verif_doc', did=d.id, download=1) }}" class="btn btn-sm btn-link" aria-label="Descargar {{ d.nombre }}"><i class="bi bi-download"></i></a>
-          {% if gestion %}
-          <form method="post" action="{{ url_for('verif_doc_quitar', did=d.id) }}" onsubmit="return confirm('¿Quitar este documento de la lista?')">
-            <button class="btn btn-sm btn-link text-danger" aria-label="Quitar {{ d.nombre }}"><i class="bi bi-x-lg"></i></button></form>
-          {% endif %}
-        </li>
+        <div class="list-group-item">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <i class="bi {{ 'bi-file-earmark-pdf text-danger' if (d.mime or '').endswith('pdf') else 'bi-file-earmark-excel text-success' if 'sheet' in (d.mime or '') or 'excel' in (d.mime or '') else 'bi-file-earmark-image' }} fs-5"></i>
+            <div class="me-auto">
+              <a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="fw-semibold text-decoration-none">{{ d.titulo or d.nombre }}</a>
+              <div class="small text-muted">{{ d.nombre }} · {{ d.subido_por.nombre_completo if d.subido_por else '' }} · {{ d.fecha.strftime('%d/%m/%Y') if d.fecha }}</div>
+            </div>
+            <a href="{{ url_for('verif_campana', cid=c.id, doc=d.id) }}" class="btn btn-sm btn-outline-primary">{{ bultos_por_doc.get(d.id, 0) }} bulto(s)</a>
+            <a href="{{ url_for('verif_doc', did=d.id, download=1) }}" class="btn btn-sm btn-link" aria-label="Descargar {{ d.titulo or d.nombre }}"><i class="bi bi-download"></i></a>
+            <button class="btn btn-sm btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#ren{{ d.id }}" aria-label="Cambiar nombre de {{ d.titulo or d.nombre }}"><i class="bi bi-pencil"></i></button>
+            {% if gestion %}
+            <form method="post" action="{{ url_for('verif_doc_quitar', did=d.id) }}" onsubmit="return confirm('¿Quitar este packing list de la lista? Los bultos que lo tienen lo siguen mostrando.')">
+              <button class="btn btn-sm btn-link text-danger" aria-label="Quitar {{ d.titulo or d.nombre }}"><i class="bi bi-x-lg"></i></button></form>
+            {% endif %}
+          </div>
+          <form method="post" action="{{ url_for('verif_doc_renombrar', did=d.id) }}" class="collapse mt-2" id="ren{{ d.id }}">
+            <div class="input-group input-group-sm" style="max-width:460px">
+              <input class="form-control" name="titulo" value="{{ d.titulo or '' }}" minlength="3" maxlength="150" required aria-label="Nuevo nombre">
+              <button class="btn btn-outline-primary">Guardar nombre</button>
+            </div>
+          </form>
+        </div>
         {% endfor %}
-      </ul>
+      </div>
       {% else %}
-      <p class="text-muted small">No hay packing lists adjuntos. Si los tienen en PDF, súbanlos aquí para abrirlos desde el celular mientras verifican.</p>
+      <p class="text-muted small">No hay packing lists. Súbelos con un nombre para reconocerlos; luego, al verificar cada bulto, eliges de cuál es.</p>
       {% endif %}
-      <form method="post" action="{{ url_for('verif_doc_subir', cid=c.id) }}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
-        <input type="file" class="form-control" style="max-width:420px" name="docs" multiple accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp" aria-label="Packing lists">
-        <button class="btn btn-outline-primary"><i class="bi bi-upload me-1"></i> Adjuntar</button>
+      <form method="post" action="{{ url_for('verif_doc_subir', cid=c.id) }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+        <div class="col-md-5"><label class="form-label small mb-1" for="dTit">Nombre</label>
+          <input class="form-control" id="dTit" name="titulo" required minlength="3" maxlength="150" placeholder="PL Hebei julio · OC 2026-00037"></div>
+        <div class="col-md-5"><label class="form-label small mb-1" for="dArc">Archivo (PDF, Excel o foto)</label>
+          <input type="file" class="form-control" id="dArc" name="doc" required accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"></div>
+        <div class="col-md-2"><button class="btn btn-outline-primary w-100"><i class="bi bi-upload me-1"></i> Subir</button></div>
       </form>
     </div>
   </div>

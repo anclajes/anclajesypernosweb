@@ -121,8 +121,8 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
     cant = f"{b.cantidad_total:,} pzas"
     det = b.detalle_conteo
     ref = ('PALETA ' if b.tipo == 'PALETA' else 'SUELTO ') + (b.ref_bulto or '')
-    if b.packing_ref:
-        ref += f"  ·  PL: {b.packing_ref}"
+    if b.packing_txt:
+        ref += f"  ·  PL: {b.packing_txt}"
     ref = _verif_texto_pdf(ref.strip())
 
     def _linea(texto, fuente, tam, x0, ancho, yy, interlinea=1.3):

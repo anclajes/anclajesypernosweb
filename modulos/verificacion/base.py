@@ -43,6 +43,9 @@ def _asegurar_verif():
     try:
         for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
+        # v43.1: packing list con nombre y relacionado a cada bulto
+        _agregar_columnas_si_faltan('verif_doc', [('titulo', 'VARCHAR(150)')])
+        _agregar_columnas_si_faltan('verif_bulto', [('packing_doc_id', 'INTEGER')])
         _verif_listo = True
     except Exception as e:
         db.session.rollback()
@@ -148,18 +151,79 @@ def _verif_puede_editar(b):
     return _verif_rol() in VERIF_ROLES_GESTION or (b.verificado_por_id == session.get('user_id') and _verif_rol() in VERIF_ROLES)
 
 
+def _verif_tokens(nombre):
+    """Palabras de una descripción (sin tildes, en mayúsculas): 'TUERCA', '2H', '1', '1/4"-8', 'GALV.', '(OXIDADO)'..."""
+    return [t.strip('()[],;') for t in _verif_norm(nombre).split() if t.strip('()[],;')]
+
+
+def _verif_diferencia(nombre_a, nombre_b):
+    """Palabras que tiene A y no B, y las que tiene B y no A (para avisar qué distingue a dos productos parecidos)."""
+    ta, tb = _verif_tokens(nombre_a), _verif_tokens(nombre_b)
+    sa, sb = set(ta), set(tb)
+    return [t for t in ta if t not in sb], [t for t in tb if t not in sa]
+
+
+VERIF_UMBRAL_PARECIDO = 0.85
+
+
+def _verif_marcar_parecidos(resultados):
+    """A cada resultado le agrega 'parecidos': otros resultados de la MISMA familia con descripción casi igual (misma medida
+    con un estado agregado en la descripción, otra rosca, otro acabado...) y en qué se diferencian."""
+    norm = [' '.join(_verif_tokens(r['nombre'])) for r in resultados]
+    for i, r in enumerate(resultados):
+        par = []
+        for j, o in enumerate(resultados):
+            if i == j or o['sku'].upper() == r['sku'].upper() or r['familia'].upper() != o['familia'].upper():
+                continue
+            ratio = difflib.SequenceMatcher(None, norm[i], norm[j]).ratio()
+            if ratio < VERIF_UMBRAL_PARECIDO:
+                continue
+            propio, otro = _verif_diferencia(r['nombre'], o['nombre'])
+            par.append({'empresa': o['empresa'], 'id': o['id'], 'sku': o['sku'], 'propio': propio, 'otro': otro,
+                        'estado': o['estado'], 'calidad': o['calidad'], 'ratio': round(ratio, 2)})
+        par.sort(key=lambda x: -x['ratio'])
+        unicos = {}
+        for x in par:                     # el mismo código en las dos empresas cuenta una vez
+            if x['sku'].upper() in unicos:
+                unicos[x['sku'].upper()]['empresas'].append(x['empresa'])
+            else:
+                x['empresas'] = [x['empresa']]
+                unicos[x['sku'].upper()] = x
+        r['parecidos'] = list(unicos.values())[:4]
+    return resultados
+
+
+def _verif_familias():
+    """{familia: [calidades]} de los productos activos de las DOS empresas (para los filtros del paso 2)."""
+    mapa = {}
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        M = _verif_modelo(emp)
+        q = db.session.query(M.categoria, M.calidad).filter(M.activo.is_(True))
+        if emp == 'ANCLAJES':
+            q = q.filter(Product.es_shadow_importbolts.isnot(True))
+        for fam, cal in q.distinct().all():
+            fam = ' '.join((fam or '').split())
+            if not fam:
+                continue
+            cals = mapa.setdefault(fam, set())
+            if (cal or '').strip():
+                cals.add(' '.join(cal.split()))
+    return {f: sorted(c) for f, c in sorted(mapa.items(), key=lambda t: t[0].upper())}
+
+
 def _verif_relacionados(p, empresa, limite=8):
-    """Productos parecidos de la misma familia (otro acabado, otra rosca, otro largo) en las dos empresas."""
+    """Productos parecidos de la misma familia (otro acabado, otra rosca, otro largo, con estado) en las dos empresas,
+    con las palabras que los diferencian del elegido."""
     if not p or not p.categoria:
         return []
-    base = _verif_norm(p.nombre)
+    base = ' '.join(_verif_tokens(p.nombre))
     candidatos = []
     for emp in ('ANCLAJES', 'IMPORTBOLTS'):
         M = _verif_modelo(emp)
         for x in _verif_q_productos(emp).filter(M.categoria == p.categoria).limit(800).all():
             if (x.sku or '').upper() == (p.sku or '').upper():
                 continue
-            r = difflib.SequenceMatcher(None, base, _verif_norm(x.nombre)).ratio()
+            r = difflib.SequenceMatcher(None, base, ' '.join(_verif_tokens(x.nombre))).ratio()
             if r >= 0.72:
                 candidatos.append((r, emp, x))
     candidatos.sort(key=lambda t: -t[0])
@@ -170,6 +234,8 @@ def _verif_relacionados(p, empresa, limite=8):
             continue
         vistos.add(clave)
         d = _verif_prod_dict(x, emp)
+        d['propio'], d['otro'] = _verif_diferencia(p.nombre, x.nombre)   # propio = lo que tiene el ELEGIDO y este no
+        d['muy_parecido'] = r >= VERIF_UMBRAL_PARECIDO
         salida.append(d)
         if len(salida) >= limite:
             break
@@ -303,6 +369,10 @@ def _verif_filtrar(c, args):
             filtro = _filtro_busqueda_flexible(texto, VerifBulto.sku, VerifBulto.descripcion, VerifBulto.ref_bulto,
                                                VerifBulto.packing_ref, VerifBulto.ubicacion, VerifBulto.familia,
                                                VerifBulto.calidad)
+            docs_ids = [d.id for d in VerifDoc.query.filter(VerifDoc.campana_id == c.id,
+                                                            _filtro_busqueda_flexible(texto, VerifDoc.titulo)).all()]
+            if docs_ids:
+                filtro = or_(filtro, VerifBulto.packing_doc_id.in_(docs_ids))
             if m:
                 filtro = or_(filtro, VerifBulto.id == int(m.group(1)))
             q = q.filter(filtro)
@@ -317,6 +387,8 @@ def _verif_filtrar(c, args):
         q = q.filter(or_(VerifBulto.impresiones.is_(None), VerifBulto.impresiones == 0))
     elif imp == 'si':
         q = q.filter(VerifBulto.impresiones > 0)
+    if (args.get('doc') or '').isdigit():
+        q = q.filter(VerifBulto.packing_doc_id == int(args['doc']))
     if args.get('dif') == '1':
         q = q.filter(VerifBulto.cantidad_packing.isnot(None), VerifBulto.cantidad_packing != VerifBulto.cantidad_total)
     return q
@@ -350,6 +422,10 @@ def verif_campana(cid):
     return render_template('verif_campana.html', c=c, kpi=kpi, bultos=bultos, verificadores=verificadores,
                            ids_sin_imprimir=ids_sin_imprimir, gestion=_verif_rol() in VERIF_ROLES_GESTION,
                            args=request.args, empresas=VERIF_EMPRESAS, docs=[d for d in c.docs if d.activo],
+                           bultos_por_doc=dict(db.session.query(VerifBulto.packing_doc_id, func.count(VerifBulto.id))
+                                               .filter(VerifBulto.campana_id == c.id, VerifBulto.anulado.is_(False),
+                                                       VerifBulto.packing_doc_id.isnot(None))
+                                               .group_by(VerifBulto.packing_doc_id).all()),
                            puede_editar=_verif_puede_editar, formatos=VERIF_FORMATOS_ETIQUETA)
 
 
@@ -359,14 +435,23 @@ def verif_api_buscar():
     if not _verif_puede():
         return {'ok': False, 'msg': 'No autorizado'}, 403
     texto = (request.args.get('q') or '').strip()
+    familia = ' '.join((request.args.get('familia') or '').split())
+    calidad = ' '.join((request.args.get('calidad') or '').split())
     cid = _verif_int(request.args.get('cid'))
-    if len(texto) < 2:
+    if len(texto) < 2 and not familia and not calidad:
         return {'ok': True, 'resultados': []}
+    tope = 120 if (familia or calidad) else 50
     resultados = []
     for emp in ('ANCLAJES', 'IMPORTBOLTS'):
         M = _verif_modelo(emp)
-        filtro = _filtro_busqueda_flexible(texto, M.sku, M.nombre, M.categoria, M.calidad)
-        for p in _verif_q_productos(emp).filter(filtro).order_by(M.sku).limit(40).all():
+        q = _verif_q_productos(emp)
+        if texto:
+            q = q.filter(_filtro_busqueda_flexible(texto, M.sku, M.nombre, M.categoria, M.calidad))
+        if familia:
+            q = q.filter(func.upper(func.trim(M.categoria)) == familia.upper())
+        if calidad:
+            q = q.filter(func.upper(func.trim(M.calidad)) == calidad.upper())
+        for p in q.order_by(M.sku).limit(tope).all():
             resultados.append(_verif_prod_dict(p, emp))
     # Cuánto ya se verificó de cada uno en esta verificación
     if cid and resultados:
@@ -382,9 +467,12 @@ def verif_api_buscar():
                 if r['empresa'] == emp and r['id'] in ya:
                     r['ya_bultos'], r['ya_total'] = ya[r['id']][0], int(ya[r['id']][1] or 0)
     t = texto.upper()
-    resultados.sort(key=lambda r: (0 if r['sku'].upper() == t else 1 if r['sku'].upper().startswith(t) else 2,
-                                   r['sku'], r['empresa']))
-    return {'ok': True, 'resultados': resultados[:60], 'mas': len(resultados) > 60}
+    # código exacto primero; luego por familia y descripción, así los parecidos quedan juntos
+    resultados.sort(key=lambda r: (0 if t and r['sku'].upper() == t else 1 if t and r['sku'].upper().startswith(t) else 2,
+                                   r['familia'].upper(), ' '.join(_verif_tokens(r['nombre'])), r['empresa']))
+    total = len(resultados)
+    resultados = _verif_marcar_parecidos(resultados[:150])
+    return {'ok': True, 'resultados': resultados, 'total': total, 'mas': total > 150}
 
 
 @app.route('/verificacion/api/ficha')
@@ -408,7 +496,10 @@ def _verif_form_ctx(c, b=None):
     if not b:
         # "Otro producto en esta misma paleta": vuelve con el mismo tipo, referencia, ubicación y packing
         previo = {k: (request.args.get(k) or '').strip() for k in ('tipo', 'ref', 'ubicacion', 'packing')}
-    return dict(c=c, b=b, ficha=ficha, previo=previo, estados=_verif_estados_fisicos(), max_fotos=VERIF_MAX_FOTOS)
+        previo['doc'] = _verif_int(request.args.get('doc')) or None
+    docs = [d for d in c.docs if d.activo]
+    return dict(c=c, b=b, ficha=ficha, previo=previo, estados=_verif_estados_fisicos(), max_fotos=VERIF_MAX_FOTOS,
+                docs=docs, familias=_verif_familias())
 
 
 @app.route('/verificacion/<int:cid>/bulto/nuevo')
@@ -468,6 +559,11 @@ def verif_bulto_guardar(cid):
     ref = ' '.join((f.get('ref_bulto') or '').split())[:100]
     ubic = ' '.join((f.get('ubicacion') or '').split())[:200] or c.almacen
     packing_ref = ' '.join((f.get('packing_ref') or '').split())[:150] or None
+    packing_doc = None
+    if _verif_int(f.get('packing_doc_id')):
+        packing_doc = VerifDoc.query.get(_verif_int(f.get('packing_doc_id')))
+        if not packing_doc or packing_doc.campana_id != c.id or not packing_doc.activo:
+            return {'ok': False, 'msg': 'El packing list elegido ya no está disponible. Vuelve a elegirlo.'}
     cant_packing = f.get('cantidad_packing')
     cant_packing = _verif_int(cant_packing, None) if (cant_packing or '').strip() else None
     if cant_packing is not None and cant_packing < 0:
@@ -517,10 +613,12 @@ def verif_bulto_guardar(cid):
     else:
         antes = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
                  'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
-                 'packing': f"{b.packing_ref or ''} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
+                 'packing': f"{b.packing_txt} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
 
     b.tipo, b.ref_bulto, b.ubicacion = tipo, ref or None, ubic
     b.packing_ref, b.cantidad_packing = packing_ref, cant_packing
+    b.packing_doc_id = packing_doc.id if packing_doc else None
+    b.packing_doc = packing_doc
     b.empresa = empresa
     if prod:
         b.product_id = prod.id if empresa == 'ANCLAJES' else None
@@ -544,7 +642,7 @@ def verif_bulto_guardar(cid):
     else:
         despues = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
                    'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
-                   'packing': f"{b.packing_ref or ''} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
+                   'packing': f"{b.packing_txt} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
         cambios = [f"{k}: {antes[k]} → {despues[k]}" for k in antes if str(antes[k]) != str(despues[k])]
         b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
         b.anotar(usuario, 'EDITADO', '; '.join(cambios) or 'sin cambios en producto, cantidad ni ubicación')
@@ -605,6 +703,39 @@ def verif_bulto_anular(bid):
     return redirect(url_for('verif_campana', cid=b.campana_id))
 
 
+@app.route('/verificacion/bulto/<int:bid>/cantidad', methods=['POST'])
+def verif_bulto_cantidad(bid):
+    """Corregir SOLO la cantidad de un bulto (recontaron, sacaron o agregaron cajas). Mismo número V-: queda marcado para
+    reimprimir su etiqueta y el cambio queda en su historial con el motivo."""
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    b = VerifBulto.query.get_or_404(bid)
+    if not _verif_puede_editar(b):
+        flash('Este bulto ya no se puede corregir (verificación cerrada, bulto anulado o no lo verificaste tú).', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    f = request.form
+    motivo = ' '.join((f.get('motivo') or '').split())
+    cajas, pzas, sueltas = (max(_verif_int(f.get(k)), 0) for k in ('num_cajas', 'pzas_por_caja', 'sueltas'))
+    total = cajas * pzas + sueltas if (cajas and pzas) else (max(_verif_int(f.get('cantidad_total')), 0) or sueltas)
+    if len(motivo) < 5:
+        flash('Escribe el motivo del cambio (mínimo 5 letras): "se recontó", "salieron 2 cajas"...', 'error')
+    elif cajas and not pzas and not _verif_int(f.get('cantidad_total')):
+        flash('Indica cuántas piezas trae cada caja, o escribe el total.', 'error')
+    elif total <= 0:
+        flash('La cantidad debe ser mayor que cero. Si el bulto ya no está, anúlalo.', 'error')
+    else:
+        antes = f"{b.cantidad_total:,}" + (f" ({b.detalle_conteo})" if b.detalle_conteo else '')
+        b.num_cajas, b.pzas_por_caja, b.sueltas, b.cantidad_total = cajas, pzas if cajas else 0, sueltas, total
+        despues = f"{b.cantidad_total:,}" + (f" ({b.detalle_conteo})" if b.detalle_conteo else '')
+        b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
+        b.anotar(session.get('nombre'), 'CANTIDAD CORREGIDA', f"{antes} → {despues} · {motivo}")
+        registrar_log(f"Corrigió la cantidad del bulto {b.numero}: {antes} → {despues} ({motivo})", 'bi-pencil', 'text-warning')
+        db.session.commit()
+        return redirect(url_for('verif_bulto', bid=b.id, editado=1))
+    return redirect(url_for('verif_bulto', bid=b.id))
+
+
 @app.route('/verificacion/foto/<int:fid>')
 def verif_foto(fid):
     if not _verif_puede(VERIF_ROLES_VER):
@@ -644,37 +775,68 @@ def verif_foto_quitar(fid):
 # ------------------------------------------------ packing lists (opcional) ------------------------------------------------
 @app.route('/verificacion/<int:cid>/docs/subir', methods=['POST'])
 def verif_doc_subir(cid):
+    """Sube UN packing list con su nombre. Responde JSON si lo pide el formulario del bulto (para elegirlo al toque)."""
     if not _verif_puede():
         return _verif_denegado()
     c = _verif_campana_o_404(cid)
-    subidos = 0
-    for a in request.files.getlist('docs'):
-        if not a or not a.filename:
-            continue
-        ext = a.filename.rsplit('.', 1)[-1].lower() if '.' in a.filename else ''
-        if ext not in VERIF_DOC_EXT:
-            flash(f'"{a.filename}": formato no permitido (PDF, Excel o imagen).', 'error')
-            continue
-        a.stream.seek(0, 2)
-        tam = a.stream.tell()
-        a.stream.seek(0)
-        if tam > 20 * 1024 * 1024:
-            flash(f'"{a.filename}" pesa más de 20 MB.', 'error')
-            continue
-        s3_key = f"verificacion/{c.id}/docs/{uuid.uuid4().hex}.{ext}"
-        try:
-            s3_client.upload_fileobj(a, S3_BUCKET_NAME, s3_key, ExtraArgs={'ContentType': VERIF_DOC_EXT[ext]})
-        except Exception as e:
-            flash(f'No se pudo subir "{a.filename}": {e}', 'error')
-            continue
-        db.session.add(VerifDoc(campana_id=c.id, nombre=secure_filename(a.filename) or f'documento.{ext}',
-                                s3_key=s3_key, mime=VERIF_DOC_EXT[ext], subido_por_id=session.get('user_id')))
-        subidos += 1
-    if subidos:
-        registrar_log(f"Adjuntó {subidos} packing list(s) a la verificación «{c.nombre}»", 'bi-paperclip', 'text-primary')
-        db.session.commit()
-        flash(f'{subidos} documento(s) adjuntado(s).', 'success')
+    quiere_json = _quiere_json()
+
+    def _error(msg):
+        if quiere_json:
+            return {'ok': False, 'msg': msg}
+        flash(msg, 'error')
+        return redirect(url_for('verif_campana', cid=c.id) + '#docs')
+
+    titulo = ' '.join((request.form.get('titulo') or '').split())[:150]
+    a = request.files.get('doc')
+    if not a or not a.filename:
+        return _error('Elige el archivo del packing list.')
+    if len(titulo) < 3:
+        return _error('Ponle un nombre al packing list para saber cuál es (por ejemplo "PL Hebei julio · OC 2026-00037").')
+    if VerifDoc.query.filter(VerifDoc.campana_id == c.id, VerifDoc.activo.is_(True),
+                             func.upper(VerifDoc.titulo) == titulo.upper()).first():
+        return _error(f'Ya hay un packing list llamado «{titulo}» en esta verificación. Usa otro nombre.')
+    ext = a.filename.rsplit('.', 1)[-1].lower() if '.' in a.filename else ''
+    if ext not in VERIF_DOC_EXT:
+        return _error(f'"{a.filename}": formato no permitido (PDF, Excel o imagen).')
+    a.stream.seek(0, 2)
+    tam = a.stream.tell()
+    a.stream.seek(0)
+    if tam > 20 * 1024 * 1024:
+        return _error(f'"{a.filename}" pesa más de 20 MB.')
+    s3_key = f"verificacion/{c.id}/docs/{uuid.uuid4().hex}.{ext}"
+    try:
+        s3_client.upload_fileobj(a, S3_BUCKET_NAME, s3_key, ExtraArgs={'ContentType': VERIF_DOC_EXT[ext]})
+    except Exception as e:
+        return _error(f'No se pudo subir "{a.filename}": {e}')
+    d = VerifDoc(campana_id=c.id, titulo=titulo, nombre=secure_filename(a.filename) or f'documento.{ext}',
+                 s3_key=s3_key, mime=VERIF_DOC_EXT[ext], subido_por_id=session.get('user_id'))
+    db.session.add(d)
+    registrar_log(f"Adjuntó el packing list «{titulo}» a la verificación «{c.nombre}»", 'bi-paperclip', 'text-primary')
+    db.session.commit()
+    if quiere_json:
+        return {'ok': True, 'id': d.id, 'titulo': d.titulo, 'url': url_for('verif_doc', did=d.id)}
+    flash(f'Packing list «{titulo}» adjuntado.', 'success')
     return redirect(url_for('verif_campana', cid=c.id) + '#docs')
+
+
+@app.route('/verificacion/doc/<int:did>/renombrar', methods=['POST'])
+def verif_doc_renombrar(did):
+    if not _verif_puede():
+        return _verif_denegado()
+    _asegurar_verif()
+    d = VerifDoc.query.get_or_404(did)
+    if _verif_rol() not in VERIF_ROLES_GESTION and d.subido_por_id != session.get('user_id'):
+        flash('Solo quien lo subió, Almacén o Gerencia pueden cambiarle el nombre.', 'error')
+        return redirect(url_for('verif_campana', cid=d.campana_id) + '#docs')
+    titulo = ' '.join((request.form.get('titulo') or '').split())[:150]
+    if len(titulo) < 3:
+        flash('El nombre debe tener al menos 3 letras.', 'error')
+    else:
+        d.titulo = titulo
+        db.session.commit()
+        flash('Nombre del packing list actualizado (las etiquetas nuevas salen con este nombre).', 'success')
+    return redirect(url_for('verif_campana', cid=d.campana_id) + '#docs')
 
 
 @app.route('/verificacion/doc/<int:did>')
@@ -795,13 +957,13 @@ def verif_excel(cid):
     bultos = VerifBulto.query.filter_by(campana_id=c.id).order_by(VerifBulto.id).all()
     hoja(ws, f"Verificación por bulto · {c.nombre}",
          ['N° etiqueta', 'Fecha', 'Verificó', 'Tipo', 'Paleta / ref.', 'Ubicación', 'Empresa', 'Código', 'Descripción',
-          'Familia', 'Calidad', 'Cajas', 'Pzas/caja', 'Sueltas', 'Total contado', 'Packing (ref.)', 'Según packing',
+          'Familia', 'Calidad', 'Cajas', 'Pzas/caja', 'Sueltas', 'Total contado', 'Packing list', 'Según packing',
           'Dif. packing', 'Stock sistema al verificar', 'Stock otra empresa', 'Ubicación en sistema', 'Estado físico',
           'Observaciones', 'Etiquetas impresas', 'Estado'],
          [[b.numero, b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha else '', _verif_usuario_nombre(b.verificado_por), b.tipo,
            b.ref_bulto or '', b.ubicacion or '', VERIF_EMPRESAS.get(b.empresa, b.empresa), b.sku or '', b.descripcion or '',
            b.familia or '', b.calidad or '', b.num_cajas or None, b.pzas_por_caja or None, b.sueltas or None, b.cantidad_total,
-           b.packing_ref or '', b.cantidad_packing, b.dif_packing, b.stock_sistema, b.stock_otra, b.ubicacion_sistema or '',
+           b.packing_txt, b.cantidad_packing, b.dif_packing, b.stock_sistema, b.stock_otra, b.ubicacion_sistema or '',
            b.estado_fisico or '', b.observaciones or '', b.impresiones or 0,
            f"ANULADO: {b.motivo_anulacion or ''}" if b.anulado else 'Vigente'] for b in bultos],
          [11, 16, 20, 9, 16, 22, 14, 16, 42, 22, 12, 8, 9, 9, 12, 20, 12, 11, 13, 13, 22, 14, 30, 10, 18])

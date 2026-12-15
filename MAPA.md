@@ -869,6 +869,18 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   almacenes) y "en el sistema con ubicación <almacén> y sin verificar" (regex sin tildes: ALMACÉN 2 = ALMACEN 2 - FILA B).
   Excel con 3 hojas: Bultos, Resumen por producto, Sin verificar.
 - Tablas creadas al arrancar con `_asegurar_verif()` (no toca tablas existentes).
+- v43.1 · Paso 2 con filtros FAMILIA y CALIDAD (inputs con datalist, se puede escribir; `_verif_familias()` = {familia:
+  [calidades]} de las dos empresas). Con familia/calidad elegida lista todos sus productos sin escribir nada (hasta 150).
+  La lista queda SIEMPRE a la vista (el elegido se marca en azul y su ficha sale debajo). `_verif_marcar_parecidos`:
+  resultados de la misma familia con descripción casi igual (difflib ≥ 0.85 sobre `_verif_tokens`) → aviso "Parecido a X:
+  este dice «…», ese dice «…», estado …" y las palabras que lo distinguen resaltadas. En la ficha, "Ojo: hay N productos
+  casi iguales" con botón "elegir este".
+- v43.1 · Packing lists con NOMBRE (`VerifDoc.titulo`, único por verificación) y relacionados a cada bulto
+  (`VerifBulto.packing_doc_id`; `packing_txt` = nombre del PDF + referencia escrita). Se suben en la verificación o desde el
+  formulario del bulto ("Subir otro packing list" → JSON, queda elegido). Lista de packing lists con N° de bultos (filtro
+  `?doc=`), renombrar (`verif_doc_renombrar`). La etiqueta sale con "PL: <nombre>".
+- v43.1 · "Corregir cantidad" (`verif_bulto_cantidad`, con motivo): mismo N° V-, queda en el historial y marcado para
+  reimprimir. "Editar todo" sigue disponible.
 
 ## Pruebas (en el entorno de Claude)
 

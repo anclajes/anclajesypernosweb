@@ -11,8 +11,13 @@
               align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; margin-right: .4rem; }
   .vf .form-control, .vf .form-select { font-size: 1.05rem; }
   .vf .num { font-size: 1.25rem; text-align: center; font-weight: 600; }
-  .vres { max-height: 340px; overflow-y: auto; }
-  .vres button { text-align: left; }
+  .vres { max-height: 420px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 10px; }
+  .vres:empty { display: none; }
+  .vres button { text-align: left; border-left: 0; border-right: 0; }
+  .vres button.vsel { background: #e8f0fe; box-shadow: inset 4px 0 0 #0d6efd; }
+  .vres mark { background: #ffe08a; padding: 0 2px; border-radius: 3px; }
+  .vpar { font-size: .8rem; color: #8a5a00; background: #fff7e0; border-radius: 6px; padding: 2px 6px; margin-top: 3px; }
+  .vest { background: #ffe8cc; color: #8a3b00; }
   .vtotal { font-size: 2rem; font-weight: 800; line-height: 1; }
   .vbarra { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #dee2e6; padding: .6rem 1rem;
             z-index: 1030; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
@@ -52,19 +57,37 @@
           <input class="form-control" id="vUbic" name="ubicacion" maxlength="200" value="{{ b.ubicacion if b else (previo.ubicacion or c.almacen) }}" placeholder="{{ c.almacen }} - fila B, junto a la puerta...">
         </div>
       </div>
-      <details class="mt-3" {{ 'open' if (b and (b.packing_ref or b.cantidad_packing is not none)) or previo.packing }}>
+      {% set doc_sel = b.packing_doc_id if b else previo.doc %}
+      <details class="mt-3" {{ 'open' if (b and (b.packing_doc_id or b.packing_ref or b.cantidad_packing is not none)) or previo.packing or previo.doc }}>
         <summary class="text-primary small fw-semibold" style="cursor:pointer"><i class="bi bi-file-earmark-text me-1"></i>Packing list (opcional)</summary>
         <div class="row g-2 mt-1">
+          <div class="col-12">
+            <label class="form-label small mb-1" for="vPkDoc">¿De qué packing list es?</label>
+            <div class="input-group">
+              <select class="form-select" id="vPkDoc" name="packing_doc_id">
+                <option value="">— Sin packing list —</option>
+                {% for d in docs %}<option value="{{ d.id }}" data-url="{{ url_for('verif_doc', did=d.id) }}" {{ 'selected' if doc_sel == d.id }}>{{ d.titulo or d.nombre }}</option>{% endfor %}
+              </select>
+              <a class="btn btn-outline-secondary {{ '' if doc_sel else 'disabled' }}" id="vPkAbrir" href="#" target="_blank" aria-label="Abrir el packing list"><i class="bi bi-box-arrow-up-right"></i> Abrir</a>
+            </div>
+            <button type="button" class="btn btn-link btn-sm px-0" data-bs-toggle="collapse" data-bs-target="#vPkSubir" aria-expanded="false" aria-controls="vPkSubir"><i class="bi bi-upload me-1"></i>Subir otro packing list</button>
+            <div class="collapse" id="vPkSubir">
+              <div class="border rounded p-2 bg-light">
+                <label class="form-label small mb-1" for="vPkTitulo">Nombre para reconocerlo</label>
+                <input class="form-control form-control-sm mb-2" id="vPkTitulo" maxlength="150" placeholder="PL Hebei julio · OC 2026-00037">
+                <input class="form-control form-control-sm mb-2" id="vPkArchivo" type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp" aria-label="Archivo del packing list">
+                <button type="button" class="btn btn-sm btn-primary" id="vPkSubirBtn"><i class="bi bi-upload me-1"></i> Subir y elegir</button>
+              </div>
+            </div>
+          </div>
           <div class="col-7">
-            <label class="form-label small mb-1" for="vPkRef">Importación / packing</label>
-            <input class="form-control" id="vPkRef" name="packing_ref" maxlength="150" value="{{ b.packing_ref if b and b.packing_ref else previo.packing or '' }}" placeholder="OC 2026-00037">
+            <label class="form-label small mb-1" for="vPkRef">Referencia escrita (si no hay PDF)</label>
+            <input class="form-control" id="vPkRef" name="packing_ref" maxlength="150" value="{{ b.packing_ref if b and b.packing_ref else previo.packing or '' }}" placeholder="OC 2026-00037, paleta 6#">
           </div>
           <div class="col-5">
             <label class="form-label small mb-1" for="vPkCant">Cantidad según packing</label>
             <input class="form-control" id="vPkCant" name="cantidad_packing" type="number" min="0" inputmode="numeric" value="{{ b.cantidad_packing if b and b.cantidad_packing is not none else '' }}">
           </div>
-          {% set docs = c.docs|selectattr('activo')|list %}
-          {% if docs %}<div class="col-12 small">Abrir: {% for d in docs %}<a href="{{ url_for('verif_doc', did=d.id) }}" target="_blank" class="me-2">{{ d.nombre }}</a>{% endfor %}</div>{% endif %}
         </div>
       </details>
     </div></div>
@@ -73,27 +96,48 @@
     <div class="card mb-3"><div class="card-body">
       <h5 class="fw-bold mb-3"><span class="paso">2</span>¿Qué producto es?</h5>
       <div id="vBuscarBox">
+        <div class="row g-2 mb-2">
+          <div class="col-12 col-sm-7">
+            <label class="form-label small mb-1" for="vFam">Familia</label>
+            <div class="input-group">
+              <input class="form-control" id="vFam" list="dlFam" autocomplete="off" placeholder="Escribe o elige: TUERCA HEX 2H...">
+              <button class="btn btn-outline-secondary" type="button" id="vFamX" aria-label="Quitar familia"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <datalist id="dlFam">{% for f in familias %}<option value="{{ f }}">{% endfor %}</datalist>
+          </div>
+          <div class="col-12 col-sm-5">
+            <label class="form-label small mb-1" for="vCal">Calidad</label>
+            <div class="input-group">
+              <input class="form-control" id="vCal" list="dlCal" autocomplete="off" placeholder="GALV., F.N., INOX...">
+              <button class="btn btn-outline-secondary" type="button" id="vCalX" aria-label="Quitar calidad"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <datalist id="dlCal"></datalist>
+          </div>
+        </div>
         <div class="input-group input-group-lg">
           <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-          <input class="form-control" id="vBuscar" autocomplete="off" placeholder="Código o medida: 2h 1 1/4 galv" aria-label="Buscar producto">
+          <input class="form-control" id="vBuscar" autocomplete="off" placeholder="Código o medida: 1 1/4-8" aria-label="Buscar producto">
         </div>
-        <div class="form-text">Busca en Anclajes y en Import Bolts a la vez. Escribe palabras sueltas, en cualquier orden.</div>
-        <div id="vRes" class="vres list-group mt-2"></div>
-        <button type="button" class="btn btn-outline-danger btn-sm mt-2" id="vBtnNinguno"><i class="bi bi-question-octagon me-1"></i> No está en el sistema</button>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-1 mb-2">
+          <div class="form-text m-0" id="vResInfo">Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.</div>
+          <button type="button" class="btn btn-outline-danger btn-sm ms-auto" id="vBtnNinguno"><i class="bi bi-question-octagon me-1"></i> No está en el sistema</button>
+        </div>
+        <div id="vRes" class="vres list-group"></div>
       </div>
 
-      <div id="vElegido" class="d-none">
-        <div class="d-flex align-items-start gap-2 p-2 rounded border bg-light">
+      <div id="vElegido" class="d-none mt-3">
+        <div class="small fw-semibold text-success mb-1"><i class="bi bi-check-circle-fill me-1"></i>Producto elegido</div>
+        <div class="d-flex align-items-start gap-2 p-2 rounded border border-success bg-light">
           <span class="badge" id="vElEmp"></span>
           <div class="flex-grow-1"><div class="fw-bold" id="vElSku"></div><div id="vElNom"></div></div>
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="vCambiar">Cambiar</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="vCambiar">Quitar</button>
         </div>
         <div id="vFicha" class="mt-2"></div>
       </div>
 
-      <div id="vNinguno" class="d-none">
+      <div id="vNinguno" class="d-none mt-3">
         <div class="d-flex align-items-center gap-2 mb-2"><span class="badge emp-NINGUNO">No registrado</span>
-          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="vNingunoCancel">Buscar de nuevo</button></div>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="vNingunoCancel">Quitar</button></div>
         <label class="form-label fw-semibold mb-1" for="vDescLibre">Describe el material</label>
         <textarea class="form-control" id="vDescLibre" name="descripcion_libre" rows="2" maxlength="500" placeholder="TUERCA HEX A563 DH 1 1/8&quot;-7 NEGRA">{{ b.descripcion if b and b.empresa == 'NINGUNO' else '' }}</textarea>
         <div class="form-text">Queda en la lista de "no registrados" para que Gerencia decida en qué inventario entra.</div>
@@ -173,41 +217,122 @@
   }
   $('tPaleta').addEventListener('change', tipoCambio); $('tSuelto').addEventListener('change', tipoCambio); tipoCambio();
 
-  // ---- 2. buscar ----
-  var tBuscar = null, ultimo = '';
-  $('vBuscar').addEventListener('input', function () {
-    clearTimeout(tBuscar);
-    var q = this.value.trim();
-    tBuscar = setTimeout(function () { buscar(q); }, 300);
+  // ---- 1b. packing list ----
+  var URL_SUBIR_DOC = {{ url_for('verif_doc_subir', cid=c.id)|tojson }};
+  function pkAbrir() {
+    var o = $('vPkDoc').options[$('vPkDoc').selectedIndex], a = $('vPkAbrir');
+    if (o && o.value) { a.href = o.dataset.url; a.classList.remove('disabled'); } else { a.href = '#'; a.classList.add('disabled'); }
+  }
+  $('vPkDoc').addEventListener('change', pkAbrir); pkAbrir();
+  $('vPkSubirBtn').addEventListener('click', function () {
+    var t = $('vPkTitulo').value.trim(), f = $('vPkArchivo').files[0], btn = this;
+    if (t.length < 3) { Swal.fire({icon: 'warning', text: 'Ponle un nombre para reconocerlo (por ejemplo "PL Hebei julio · OC 2026-00037").'}); return; }
+    if (!f) { Swal.fire({icon: 'warning', text: 'Elige el archivo del packing list.'}); return; }
+    var fd = new FormData(); fd.append('titulo', t); fd.append('doc', f);
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Subiendo…';
+    fetch(URL_SUBIR_DOC, {method: 'POST', body: fd, headers: {'Accept': 'application/json'}}).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false; btn.innerHTML = '<i class="bi bi-upload me-1"></i> Subir y elegir';
+      if (!d.ok) { Swal.fire({icon: 'error', text: d.msg || 'No se pudo subir.'}); return; }
+      var o = el('option', {value: d.id, 'data-url': d.url, text: d.titulo}); $('vPkDoc').appendChild(o); $('vPkDoc').value = String(d.id); pkAbrir();
+      $('vPkTitulo').value = ''; $('vPkArchivo').value = '';
+      bootstrap.Collapse.getOrCreateInstance($('vPkSubir')).hide();
+      Swal.fire({icon: 'success', text: 'Packing list «' + d.titulo + '» subido y elegido.', timer: 1800, showConfirmButton: false});
+    }).catch(function () { btn.disabled = false; btn.innerHTML = '<i class="bi bi-upload me-1"></i> Subir y elegir'; Swal.fire({icon: 'error', text: 'No se pudo subir. Revisa la conexión.'}); });
   });
-  function buscar(q) {
-    ultimo = q;
+
+  // ---- 2. familia, calidad y búsqueda (la lista queda siempre a la vista) ----
+  var FAMILIAS = {{ familias|tojson }};
+  var FAM_KEYS = Object.keys(FAMILIAS);
+  var TODAS_CAL = Array.from(new Set([].concat.apply([], FAM_KEYS.map(function (k) { return FAMILIAS[k]; })))).sort();
+  function famValida() { var v = $('vFam').value.trim().toUpperCase(); if (!v) return ''; for (var i = 0; i < FAM_KEYS.length; i++) if (FAM_KEYS[i].toUpperCase() === v) return FAM_KEYS[i]; return null; }
+  function calLista() { var f = famValida(); return f ? FAMILIAS[f] : TODAS_CAL; }
+  function calValida() { var v = $('vCal').value.trim().toUpperCase(); if (!v) return ''; var l = calLista(); for (var i = 0; i < l.length; i++) if (l[i].toUpperCase() === v) return l[i]; return null; }
+  function llenarCalidades() {
+    var dl = $('dlCal'); dl.innerHTML = '';
+    calLista().forEach(function (c) { dl.appendChild(el('option', {value: c})); });
+  }
+  llenarCalidades();
+  var tBuscar = null, ultimo = '', selKey = '';
+  function pedirBusqueda(ya) { clearTimeout(tBuscar); tBuscar = setTimeout(buscar, ya ? 0 : 300); }
+  $('vBuscar').addEventListener('input', function () { pedirBusqueda(); });
+  $('vFam').addEventListener('input', function () {
+    llenarCalidades();
+    var f = famValida();
+    $('vFam').classList.toggle('is-invalid', f === null && $('vFam').value.trim().length > 2 && !FAM_KEYS.some(function (k) { return k.toUpperCase().indexOf($('vFam').value.trim().toUpperCase()) >= 0; }));
+    if (f !== null) { if (calValida() === null) $('vCal').value = ''; pedirBusqueda(true); }
+  });
+  $('vCal').addEventListener('input', function () { if (calValida() !== null) pedirBusqueda(true); });
+  $('vFamX').addEventListener('click', function () { $('vFam').value = ''; $('vCal').value = ''; $('vFam').classList.remove('is-invalid'); llenarCalidades(); pedirBusqueda(true); });
+  $('vCalX').addEventListener('click', function () { $('vCal').value = ''; pedirBusqueda(true); });
+
+  function nombreMarcado(nombre, marcar) {
+    // resalta las palabras que distinguen a este producto de sus parecidos
+    var cont = el('div', {});
+    var norm = function (t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/^[()\[\],;]+|[()\[\],;]+$/g, ''); };
+    nombre.split(/(\s+)/).forEach(function (pal) {
+      if (pal.trim() && marcar[norm(pal)]) cont.appendChild(el('mark', {text: pal})); else cont.appendChild(document.createTextNode(pal));
+    });
+    return cont;
+  }
+  function textoDif(par) {
+    var t = [];
+    if (par.propio.length) t.push('este dice «' + par.propio.join(' ') + '»');
+    if (par.otro.length) t.push('ese dice «' + par.otro.join(' ') + '»');
+    if (!t.length) t.push('misma descripción, otro código');
+    if (par.estado) t.push('estado: ' + par.estado);
+    return t.join(' · ');
+  }
+  function difElegido(r) {
+    // r.otro = lo que dice ese producto y no el elegido; r.propio = lo que dice el elegido y no ese
+    var t = [];
+    if (r.otro.length) t.push('dice «' + r.otro.join(' ') + '»');
+    if (r.propio.length) t.push('el elegido dice «' + r.propio.join(' ') + '»');
+    if (!t.length) t.push('misma descripción, otro código');
+    if (r.estado) t.push('estado: ' + r.estado);
+    return t.join(' · ');
+  }
+  function buscar() {
+    var q = $('vBuscar').value.trim(), fam = famValida() || '', cal = calValida() || '';
+    var clave = q + '|' + fam + '|' + cal; ultimo = clave;
     var res = $('vRes');
-    if (q.length < 2) { res.innerHTML = ''; return; }
-    res.innerHTML = '<div class="list-group-item text-muted small">Buscando…</div>';
-    fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q), {headers: {'Accept': 'application/json'}})
+    if (q.length < 2 && !fam && !cal) { res.innerHTML = ''; $('vResInfo').textContent = 'Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.'; return; }
+    $('vResInfo').textContent = 'Buscando…';
+    fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q) + '&familia=' + encodeURIComponent(fam) + '&calidad=' + encodeURIComponent(cal), {headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); }).then(function (d) {
-        if (q !== ultimo) return;
+        if (clave !== ultimo) return;
         res.innerHTML = '';
-        if (!d.ok) { res.appendChild(el('div', {cls: 'list-group-item text-danger small', text: d.msg || 'Error al buscar'})); return; }
-        if (!d.resultados.length) { res.appendChild(el('div', {cls: 'list-group-item text-muted small', text: 'Nada encontrado. Prueba con menos palabras, o marca "No está en el sistema".'})); return; }
+        if (!d.ok) { $('vResInfo').textContent = d.msg || 'Error al buscar'; return; }
+        var nA = d.resultados.filter(function (x) { return x.empresa === 'ANCLAJES'; }).length;
+        var nPar = d.resultados.filter(function (x) { return x.parecidos && x.parecidos.length; }).length;
+        $('vResInfo').textContent = d.resultados.length ? (d.total + ' resultado(s): ' + nA + ' en Anclajes, ' + (d.resultados.length - nA) + ' en Import Bolts' +
+          (nPar ? ' · ' + nPar + ' con nombre parecido a otro, revisa' : '') + (d.mas ? ' · se muestran 150, afina la búsqueda' : '')) :
+          'Nada encontrado. Prueba con menos palabras, cambia la familia o marca "No está en el sistema".';
         d.resultados.forEach(function (p) {
-          var info = el('div', {cls: 'small text-muted'}, ['Stock ' + fmt(p.stock) + (p.ubicacion ? ' · ' + p.ubicacion : '') + (p.estado ? ' · ' + p.estado : '')]);
-          var ya = p.ya_bultos ? el('div', {cls: 'small text-success fw-semibold'}, ['Ya verificado aquí: ' + p.ya_bultos + ' bulto(s), ' + fmt(p.ya_total) + ' pzas']) : null;
-          var btn = el('button', {type: 'button', cls: 'list-group-item list-group-item-action'}, [
-            el('div', {cls: 'd-flex gap-2 align-items-center'}, [badge(p.empresa), el('b', {text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]),
-            el('div', {text: p.nombre}), info, ya]);
+          var marcar = {};
+          (p.parecidos || []).forEach(function (x) { x.propio.forEach(function (t) { marcar[t] = 1; }); });
+          var cab = el('div', {cls: 'd-flex flex-wrap gap-1 align-items-center'}, [badge(p.empresa), el('b', {text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]);
+          if (p.estado) cab.appendChild(el('span', {cls: 'badge vest', text: p.estado}));
+          var hijos = [cab, nombreMarcado(p.nombre, marcar),
+            el('div', {cls: 'small text-muted'}, ['Stock ' + fmt(p.stock) + (p.ubicacion ? ' · ' + p.ubicacion : '') + (p.familia ? ' · ' + p.familia : '')])];
+          if (p.ya_bultos) hijos.push(el('div', {cls: 'small text-success fw-semibold'}, ['Ya verificado aquí: ' + p.ya_bultos + ' bulto(s), ' + fmt(p.ya_total) + ' pzas']));
+          (p.parecidos || []).slice(0, 2).forEach(function (x) {
+            hijos.push(el('div', {cls: 'vpar'}, [el('i', {cls: 'bi bi-exclamation-triangle me-1'}), 'Parecido a ' + x.sku + ' (' + (x.empresas || [x.empresa]).map(function (e) { return EMP_TXT[e] || e; }).join(' y ') + '): ' + textoDif(x)]));
+          });
+          var btn = el('button', {type: 'button', cls: 'list-group-item list-group-item-action' + (selKey === p.empresa + ':' + p.id ? ' vsel' : ''), 'data-k': p.empresa + ':' + p.id}, hijos);
           btn.addEventListener('click', function () { elegir(p.empresa, p.id); });
           res.appendChild(btn);
         });
-        if (d.mas) res.appendChild(el('div', {cls: 'list-group-item small text-muted', text: 'Hay más resultados: escribe algo más específico.'}));
-      }).catch(function () { res.innerHTML = '<div class="list-group-item text-danger small">No se pudo buscar. Revisa la conexión.</div>'; });
+      }).catch(function () { $('vResInfo').textContent = 'No se pudo buscar. Revisa la conexión.'; });
   }
 
+  function marcarSel() {
+    document.querySelectorAll('#vRes button').forEach(function (b) { b.classList.toggle('vsel', b.dataset.k === selKey); });
+  }
   function elegir(emp, id) {
-    $('vEmpresa').value = emp; $('vProdId').value = id;
+    $('vEmpresa').value = emp; $('vProdId').value = id; selKey = emp + ':' + id; marcarSel();
     $('vFicha').innerHTML = '<div class="text-muted small">Cargando lo que dice el sistema…</div>';
     mostrar('elegido');
+    $('vElegido').scrollIntoView({behavior: 'smooth', block: 'start'});
     fetch(URL_FICHA + '?cid=' + CID + '&emp=' + emp + '&id=' + id + (BID ? '&excluir=' + BID : ''), {headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (!d.ok) { $('vFicha').innerHTML = ''; Swal.fire({icon: 'error', text: d.msg || 'No se encontró el producto.'}); return; }
@@ -218,8 +343,9 @@
   function fila(th, a, b) { return el('tr', {}, [el('th', {text: th}), el('td', {}, [a]), el('td', {}, [b])]); }
   function pintarFicha(d) {
     var p = d.prod, o = d.otra;
+    selKey = p.empresa + ':' + p.id; marcarSel();
     $('vElEmp').className = 'badge emp-' + p.empresa; $('vElEmp').textContent = p.empresa_txt;
-    $('vElSku').textContent = p.sku + (p.calidad ? ' · ' + p.calidad : '');
+    $('vElSku').textContent = p.sku + (p.calidad ? ' · ' + p.calidad : '') + (p.estado ? ' · ' + p.estado : '');
     $('vElNom').textContent = p.nombre;
     var f = $('vFicha'); f.innerHTML = '';
     var colA = p.empresa === 'ANCLAJES' ? p : o, colI = p.empresa === 'IMPORTBOLTS' ? p : o;
@@ -239,30 +365,45 @@
       f.appendChild(el('div', {cls: 'alert alert-success small py-2'}, [el('b', {text: 'Ya verificado en esta verificación (' + fmt(d.ya_total) + ' pzas):'}), lista,
         el('div', {cls: 'mt-1'}, ['Si es OTRO bulto del mismo producto, sigue: se suman en el resumen.'])]));
     }
-    if (d.relacionados && d.relacionados.length) {
+    var muy = (d.relacionados || []).filter(function (r) { return r.muy_parecido; });
+    if (muy.length) {
+      var av = el('div', {cls: 'alert alert-warning small py-2'}, [el('b', {}, [el('i', {cls: 'bi bi-exclamation-triangle me-1'}), 'Ojo: hay ' + muy.length + ' producto(s) casi iguales. Confirma que elegiste el correcto:'])]);
+      var ul = el('ul', {cls: 'mb-0 ps-3'});
+      muy.forEach(function (r) {
+        var li = el('li', {}, [badge(r.empresa), ' ', el('b', {text: r.sku}), ' — ' + difElegido(r) + ' · stock ' + fmt(r.stock) + ' ']);
+        var bt = el('button', {type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'elegir este'});
+        bt.addEventListener('click', function () { elegir(r.empresa, r.id); });
+        li.appendChild(bt); ul.appendChild(li);
+      });
+      av.appendChild(ul); f.appendChild(av);
+    }
+    var otros = (d.relacionados || []).filter(function (r) { return !r.muy_parecido; });
+    if (otros.length) {
       var cont = el('div', {cls: 'd-flex flex-wrap gap-1'});
-      d.relacionados.forEach(function (r) {
-        var bt = el('button', {type: 'button', cls: 'btn btn-sm btn-outline-secondary text-start', title: r.nombre}, [badge(r.empresa), ' ' + r.sku + ' · stock ' + fmt(r.stock)]);
+      otros.forEach(function (r) {
+        var bt = el('button', {type: 'button', cls: 'btn btn-sm btn-outline-secondary text-start', title: r.nombre}, [badge(r.empresa), ' ' + r.sku + (r.otro.length ? ' · «' + r.otro.join(' ') + '»' : '') + ' · stock ' + fmt(r.stock)]);
         bt.addEventListener('click', function () { elegir(r.empresa, r.id); });
         cont.appendChild(bt);
       });
-      f.appendChild(el('div', {cls: 'small fw-semibold mb-1', text: '¿Es otro? Productos parecidos:'}));
+      f.appendChild(el('div', {cls: 'small fw-semibold mb-1', text: '¿Es otro? Productos de la misma familia:'}));
       f.appendChild(cont);
     }
   }
 
   function mostrar(que) {
-    $('vBuscarBox').classList.toggle('d-none', que !== 'buscar');
     $('vElegido').classList.toggle('d-none', que !== 'elegido');
     $('vNinguno').classList.toggle('d-none', que !== 'ninguno');
   }
-  $('vCambiar').addEventListener('click', function () { $('vEmpresa').value = ''; $('vProdId').value = ''; mostrar('buscar'); $('vBuscar').focus(); });
-  $('vBtnNinguno').addEventListener('click', function () { $('vEmpresa').value = 'NINGUNO'; $('vProdId').value = ''; mostrar('ninguno'); $('vDescLibre').focus(); });
-  $('vNingunoCancel').addEventListener('click', function () { $('vEmpresa').value = ''; mostrar('buscar'); });
+  $('vCambiar').addEventListener('click', function () { $('vEmpresa').value = ''; $('vProdId').value = ''; selKey = ''; marcarSel(); mostrar(''); $('vBuscar').focus(); });
+  $('vBtnNinguno').addEventListener('click', function () { $('vEmpresa').value = 'NINGUNO'; $('vProdId').value = ''; selKey = ''; marcarSel(); mostrar('ninguno'); $('vDescLibre').focus(); });
+  $('vNingunoCancel').addEventListener('click', function () { $('vEmpresa').value = ''; mostrar(''); });
 
-  if (FICHA_INICIAL) { mostrar('elegido'); pintarFicha(FICHA_INICIAL); }
-  else if ($('vEmpresa').value === 'NINGUNO') { mostrar('ninguno'); }
-  else { mostrar('buscar'); }
+  if (FICHA_INICIAL) {
+    mostrar('elegido'); pintarFicha(FICHA_INICIAL);
+    // al editar: la búsqueda arranca con la familia y la calidad del producto, para ver sus parecidos
+    $('vFam').value = FICHA_INICIAL.prod.familia || ''; llenarCalidades(); $('vCal').value = FICHA_INICIAL.prod.calidad || ''; pedirBusqueda(true);
+  } else if ($('vEmpresa').value === 'NINGUNO') { mostrar('ninguno'); }
+  else { mostrar(''); }
 
   // ---- 3. cantidad ----
   function num(id) { var v = parseInt($(id).value, 10); return isNaN(v) || v < 0 ? 0 : v; }

@@ -18,11 +18,12 @@
   {% if request.args.get('nuevo') or request.args.get('editado') %}
   <div class="card mt-2 mb-3" style="background:#ecfdf3;"><div class="card-body">
     <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
+    {% if b.reimprimir %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat me-1"></i>La etiqueta pegada tiene los datos de antes: <b>reimprímela</b> (sale con el mismo número {{ b.numero }}) y pégala encima de la vieja.</div>{% endif %}
     <div class="d-grid gap-2 d-sm-flex">
       <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
       {% if c.abierta and puede_verificar %}
       {% if b.tipo == 'PALETA' %}
-      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo=b.tipo, ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', packing=b.packing_ref or '') }}"><i class="bi bi-plus-lg me-1"></i> Otro producto en esta paleta</a>
+      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo=b.tipo, ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', packing=b.packing_ref or '', doc=b.packing_doc_id or '') }}"><i class="bi bi-plus-lg me-1"></i> Otro producto en esta paleta</a>
       {% endif %}
       <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> Siguiente bulto</a>
       {% endif %}
@@ -37,7 +38,8 @@
     <div class="ms-auto d-flex gap-2">
       {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
       {% if puede_editar %}
-      <a class="btn btn-outline-primary" href="{{ url_for('verif_bulto_editar', bid=b.id) }}"><i class="bi bi-pencil me-1"></i> Editar</a>
+      <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalCantidad"><i class="bi bi-123 me-1"></i> Corregir cantidad</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('verif_bulto_editar', bid=b.id) }}"><i class="bi bi-pencil me-1"></i> Editar todo</a>
       <button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#modalAnular"><i class="bi bi-x-circle me-1"></i> Anular</button>
       {% endif %}
     </div>
@@ -59,7 +61,11 @@
         <dl class="row mb-0">
           <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7">{{ b.ref_bulto or '—' }}</dd>
           <dt class="col-5">Ubicación</dt><dd class="col-7">{{ b.ubicacion or '—' }}</dd>
-          <dt class="col-5">Packing list</dt><dd class="col-7">{{ b.packing_ref or '—' }}{% if b.cantidad_packing is not none %}<div>{{ vm.packing(b) }}</div>{% endif %}</dd>
+          <dt class="col-5">Packing list</dt><dd class="col-7">
+            {% if b.packing_doc %}<a href="{{ url_for('verif_doc', did=b.packing_doc.id) }}" target="_blank"><i class="bi bi-file-earmark-pdf me-1"></i>{{ b.packing_doc.titulo or b.packing_doc.nombre }}</a>{% endif %}
+            {% if b.packing_ref %}<div>{{ b.packing_ref }}</div>{% endif %}
+            {% if not b.packing_doc and not b.packing_ref %}—{% endif %}
+            {% if b.cantidad_packing is not none %}<div>{{ vm.packing(b) }}</div>{% endif %}</dd>
           {% if b.estado_fisico %}<dt class="col-5">Estado físico</dt><dd class="col-7">{{ b.estado_fisico }}</dd>{% endif %}
           {% if b.observaciones %}<dt class="col-5">Observaciones</dt><dd class="col-7">{{ b.observaciones }}</dd>{% endif %}
           <dt class="col-5">Verificó</dt><dd class="col-7">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }} · {{ b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha }}</dd>
@@ -96,7 +102,7 @@
               <div class="small">{{ b.detalle_conteo }}</div>
             </div>
           </div>
-          <div class="small fw-bold px-2">{{ 'PALETA' if b.tipo == 'PALETA' else 'SUELTO' }} {{ b.ref_bulto or '' }}{% if b.packing_ref %} · PL: {{ b.packing_ref }}{% endif %}</div>
+          <div class="small fw-bold px-2">{{ 'PALETA' if b.tipo == 'PALETA' else 'SUELTO' }} {{ b.ref_bulto or '' }}{% if b.packing_txt %} · PL: {{ b.packing_txt }}{% endif %}</div>
           <div class="d-flex justify-content-between px-2 py-1 mt-1 border-top" style="font-size:.72rem"><b>{{ b.ubicacion or '' }}</b><span>{{ b.fecha.strftime('%d/%m/%Y') if b.fecha }} · {{ b.verificado_por.nombre_completo if b.verificado_por else '' }}</span></div>
         </div>
         <div class="small text-muted mt-2">El QR abre esta página. Si la etiqueta se cae, busca {{ b.numero }} en la verificación.</div>
@@ -145,6 +151,38 @@
 </div>
 
 {% if puede_editar %}
+<div class="modal fade" id="modalCantidad" tabindex="-1" aria-labelledby="tCant" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('verif_bulto_cantidad', bid=b.id) }}" id="fCant">
+    <div class="modal-header"><h5 class="modal-title" id="tCant">Corregir cantidad de {{ b.numero }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body">
+      <p class="small mb-2">Ahora: <b>{{ '{:,}'.format(b.cantidad_total) }} pzas</b>{% if b.detalle_conteo %} ({{ b.detalle_conteo }}){% endif %}. Escribe cómo quedó. Se guarda el número {{ b.numero }}, el cambio queda en el historial y luego reimprimes la etiqueta.</p>
+      <div class="row g-2">
+        <div class="col-4"><label class="form-label small mb-1" for="cCajas">Cajas</label><input class="form-control text-center" id="cCajas" name="num_cajas" type="number" min="0" inputmode="numeric" value="{{ b.num_cajas or '' }}"></div>
+        <div class="col-4"><label class="form-label small mb-1" for="cPzas">× pzas/caja</label><input class="form-control text-center" id="cPzas" name="pzas_por_caja" type="number" min="0" inputmode="numeric" value="{{ b.pzas_por_caja or '' }}"></div>
+        <div class="col-4"><label class="form-label small mb-1" for="cSuel">+ sueltas</label><input class="form-control text-center" id="cSuel" name="sueltas" type="number" min="0" inputmode="numeric" value="{{ b.sueltas or '' }}"></div>
+        <div class="col-6"><label class="form-label small mb-1" for="cTot">o el total</label><input class="form-control text-center" id="cTot" name="cantidad_total" type="number" min="0" inputmode="numeric" value="{{ b.cantidad_total if not (b.num_cajas and b.pzas_por_caja) else '' }}"></div>
+        <div class="col-6 d-flex align-items-end"><div><div class="small text-muted">Quedará</div><div class="fs-4 fw-bold" id="cRes"></div></div></div>
+        <div class="col-12"><label class="form-label small mb-1" for="cMot">Motivo</label>
+          <input class="form-control" id="cMot" name="motivo" required minlength="5" placeholder="Se recontó, salieron 2 cajas a despacho, se juntó con la paleta 7#..."></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar cantidad</button></div>
+  </form></div>
+</div>
+<script>
+(function () {
+  var g = function (id) { var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) || v < 0 ? 0 : v; };
+  function calc() {
+    var c = g('cCajas'), p = g('cPzas'), s = g('cSuel'), auto = c && p;
+    document.getElementById('cTot').disabled = !!auto;
+    var t = auto ? c * p + s : (g('cTot') || s);
+    document.getElementById('cRes').textContent = t.toLocaleString('en-US') + ' pzas';
+  }
+  ['cCajas', 'cPzas', 'cSuel', 'cTot'].forEach(function (id) { document.getElementById(id).addEventListener('input', calc); });
+  calc();
+})();
+</script>
+
 <div class="modal fade" id="modalAnular" tabindex="-1" aria-labelledby="tAnular" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('verif_bulto_anular', bid=b.id) }}">
     <div class="modal-header"><h5 class="modal-title" id="tAnular">Anular {{ b.numero }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
