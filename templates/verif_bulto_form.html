@@ -18,6 +18,11 @@
   .vres mark { background: #ffe08a; padding: 0 2px; border-radius: 3px; }
   .vpar { font-size: .8rem; color: #8a5a00; background: #fff7e0; border-radius: 6px; padding: 2px 6px; margin-top: 3px; }
   .vest { background: #ffe8cc; color: #8a3b00; }
+  .vf .select2-container .select2-selection--single { height: 44px; border-color: #dee2e6; border-radius: .375rem; }
+  .vf .select2-container .select2-selection--single .select2-selection__rendered { line-height: 42px; font-size: 1.05rem; padding-left: .75rem; }
+  .vf .select2-container .select2-selection--single .select2-selection__arrow { height: 42px; }
+  .select2-dropdown .select2-search__field { font-size: 1rem; padding: .45rem; }
+  .select2-results__option { padding: .5rem .75rem; }
   .vtotal { font-size: 2rem; font-weight: 800; line-height: 1; }
   .vbarra { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #dee2e6; padding: .6rem 1rem;
             z-index: 1030; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
@@ -99,19 +104,14 @@
         <div class="row g-2 mb-2">
           <div class="col-12 col-sm-7">
             <label class="form-label small mb-1" for="vFam">Familia</label>
-            <div class="input-group">
-              <input class="form-control" id="vFam" list="dlFam" autocomplete="off" placeholder="Escribe o elige: TUERCA HEX 2H...">
-              <button class="btn btn-outline-secondary" type="button" id="vFamX" aria-label="Quitar familia"><i class="bi bi-x-lg"></i></button>
-            </div>
-            <datalist id="dlFam">{% for f in familias %}<option value="{{ f }}">{% endfor %}</datalist>
+            <select class="form-select" id="vFam">
+              <option value="">Todas las familias</option>
+              {% for f in familias %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+            </select>
           </div>
           <div class="col-12 col-sm-5">
             <label class="form-label small mb-1" for="vCal">Calidad</label>
-            <div class="input-group">
-              <input class="form-control" id="vCal" list="dlCal" autocomplete="off" placeholder="GALV., F.N., INOX...">
-              <button class="btn btn-outline-secondary" type="button" id="vCalX" aria-label="Quitar calidad"><i class="bi bi-x-lg"></i></button>
-            </div>
-            <datalist id="dlCal"></datalist>
+            <select class="form-select" id="vCal"><option value="">Todas las calidades</option></select>
           </div>
         </div>
         <div class="input-group input-group-lg">
@@ -244,26 +244,35 @@
   var FAMILIAS = {{ familias|tojson }};
   var FAM_KEYS = Object.keys(FAMILIAS);
   var TODAS_CAL = Array.from(new Set([].concat.apply([], FAM_KEYS.map(function (k) { return FAMILIAS[k]; })))).sort();
-  function famValida() { var v = $('vFam').value.trim().toUpperCase(); if (!v) return ''; for (var i = 0; i < FAM_KEYS.length; i++) if (FAM_KEYS[i].toUpperCase() === v) return FAM_KEYS[i]; return null; }
-  function calLista() { var f = famValida(); return f ? FAMILIAS[f] : TODAS_CAL; }
-  function calValida() { var v = $('vCal').value.trim().toUpperCase(); if (!v) return ''; var l = calLista(); for (var i = 0; i < l.length; i++) if (l[i].toUpperCase() === v) return l[i]; return null; }
-  function llenarCalidades() {
-    var dl = $('dlCal'); dl.innerHTML = '';
-    calLista().forEach(function (c) { dl.appendChild(el('option', {value: c})); });
+  function famValida() { return $('vFam').value || ''; }
+  function calValida() { return $('vCal').value || ''; }
+  function llenarCalidades(elegida) {
+    // las calidades de la familia elegida (o todas); conserva la elegida si sigue existiendo
+    var sel = $('vCal'), f = famValida(), lista = f ? FAMILIAS[f] || [] : TODAS_CAL, previa = elegida !== undefined ? elegida : sel.value;
+    sel.innerHTML = '';
+    sel.appendChild(el('option', {value: '', text: f ? 'Todas las calidades de esta familia' : 'Todas las calidades'}));
+    lista.forEach(function (c) { sel.appendChild(el('option', {value: c, text: c})); });
+    sel.value = lista.indexOf(previa) >= 0 ? previa : '';
+    if (window.jQuery && jQuery.fn.select2) jQuery(sel).trigger('change.select2');
   }
-  llenarCalidades();
   var tBuscar = null, ultimo = '', selKey = '';
   function pedirBusqueda(ya) { clearTimeout(tBuscar); tBuscar = setTimeout(buscar, ya ? 0 : 300); }
   $('vBuscar').addEventListener('input', function () { pedirBusqueda(); });
-  $('vFam').addEventListener('input', function () {
-    llenarCalidades();
-    var f = famValida();
-    $('vFam').classList.toggle('is-invalid', f === null && $('vFam').value.trim().length > 2 && !FAM_KEYS.some(function (k) { return k.toUpperCase().indexOf($('vFam').value.trim().toUpperCase()) >= 0; }));
-    if (f !== null) { if (calValida() === null) $('vCal').value = ''; pedirBusqueda(true); }
-  });
-  $('vCal').addEventListener('input', function () { if (calValida() !== null) pedirBusqueda(true); });
-  $('vFamX').addEventListener('click', function () { $('vFam').value = ''; $('vCal').value = ''; $('vFam').classList.remove('is-invalid'); llenarCalidades(); pedirBusqueda(true); });
-  $('vCalX').addEventListener('click', function () { $('vCal').value = ''; pedirBusqueda(true); });
+  function alCambiarFamilia() { llenarCalidades(); pedirBusqueda(true); }
+  function alCambiarCalidad() { pedirBusqueda(true); }
+  if (window.jQuery && jQuery.fn.select2) {
+    // Select2 (el mismo de Auditoría): se abre con TODA la lista y tiene un buscador para escribir y filtrar
+    var opts = function (ph) { return {width: '100%', placeholder: ph, allowClear: true,
+      language: {noResults: function () { return 'No hay coincidencias'; }, searching: function () { return 'Buscando…'; }}}; };
+    jQuery('#vFam').select2(opts('Todas las familias')).on('change', alCambiarFamilia)
+      .on('select2:open', function () { var b = document.querySelector('.select2-container--open .select2-search__field'); if (b) { b.placeholder = 'Escribe para filtrar familias…'; b.focus(); } });
+    jQuery('#vCal').select2(opts('Todas las calidades')).on('change', alCambiarCalidad)
+      .on('select2:open', function () { var b = document.querySelector('.select2-container--open .select2-search__field'); if (b) { b.placeholder = 'Escribe para filtrar calidades…'; b.focus(); } });
+  } else {
+    $('vFam').addEventListener('change', alCambiarFamilia);
+    $('vCal').addEventListener('change', alCambiarCalidad);
+  }
+  llenarCalidades();
 
   function nombreMarcado(nombre, marcar) {
     // resalta las palabras que distinguen a este producto de sus parecidos
@@ -401,7 +410,11 @@
   if (FICHA_INICIAL) {
     mostrar('elegido'); pintarFicha(FICHA_INICIAL);
     // al editar: la búsqueda arranca con la familia y la calidad del producto, para ver sus parecidos
-    $('vFam').value = FICHA_INICIAL.prod.familia || ''; llenarCalidades(); $('vCal').value = FICHA_INICIAL.prod.calidad || ''; pedirBusqueda(true);
+    var famIni = FICHA_INICIAL.prod.familia || '';
+    if (famIni && !FAMILIAS[famIni]) famIni = '';
+    $('vFam').value = famIni;
+    if (window.jQuery && jQuery.fn.select2) jQuery('#vFam').trigger('change.select2');
+    llenarCalidades(FICHA_INICIAL.prod.calidad || ''); pedirBusqueda(true);
   } else if ($('vEmpresa').value === 'NINGUNO') { mostrar('ninguno'); }
   else { mostrar(''); }
 
