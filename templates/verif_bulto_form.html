@@ -11,10 +11,13 @@
               align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; margin-right: .4rem; }
   .vf .form-control, .vf .form-select { font-size: 1.05rem; }
   .vf .num { font-size: 1.25rem; text-align: center; font-weight: 600; }
-  .vres { max-height: 420px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 10px; }
-  .vres:empty { display: none; }
-  .vres button { text-align: left; border-left: 0; border-right: 0; }
-  .vres button.vsel { background: #e8f0fe; box-shadow: inset 4px 0 0 #0d6efd; }
+  .vres-head { background: #f1f3f5; border: 1px solid #dee2e6; border-bottom: 0; border-radius: 10px 10px 0 0; padding: .5rem .75rem; }
+  .vres { max-height: 460px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 0 0 10px 10px; }
+  .vres .list-group-item { border-left: 0; border-right: 0; }
+  .vres .list-group-item.vsel { background: #eef9f1; box-shadow: inset 4px 0 0 #198754; }
+  .vemp { text-align: left; line-height: 1.25; min-width: 150px; }
+  .vemp.btn-success .text-muted, .vemp.btn-success .small { color: #fff !important; }
+  .vemp-no { font-size: .8rem; color: #6c757d; border: 1px dashed #ced4da; border-radius: .375rem; padding: .35rem .6rem; }
   .vres mark { background: #ffe08a; padding: 0 2px; border-radius: 3px; }
   .vpar { font-size: .8rem; color: #8a5a00; background: #fff7e0; border-radius: 6px; padding: 2px 6px; margin-top: 3px; }
   .vest { background: #ffe8cc; color: #8a3b00; }
@@ -122,7 +125,13 @@
           <div class="form-text m-0" id="vResInfo">Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.</div>
           <button type="button" class="btn btn-outline-danger btn-sm ms-auto" id="vBtnNinguno"><i class="bi bi-question-octagon me-1"></i> No está en el sistema</button>
         </div>
-        <div id="vRes" class="vres list-group"></div>
+        <div id="vResCaja" class="d-none">
+          <div class="vres-head">
+            <div class="d-flex flex-wrap align-items-baseline gap-2"><i class="bi bi-list-ul"></i><b id="vResTitulo">Resultados</b><span class="badge text-bg-dark" id="vResCuenta"></span></div>
+            <div class="small text-muted" id="vResSub"></div>
+          </div>
+          <div id="vRes" class="vres list-group"></div>
+        </div>
       </div>
 
       <div id="vElegido" class="d-none mt-3">
@@ -304,38 +313,58 @@
     var q = $('vBuscar').value.trim(), fam = famValida() || '', cal = calValida() || '';
     var clave = q + '|' + fam + '|' + cal; ultimo = clave;
     var res = $('vRes');
-    if (q.length < 2 && !fam && !cal) { res.innerHTML = ''; $('vResInfo').textContent = 'Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.'; return; }
+    if (q.length < 2 && !fam && !cal) { res.innerHTML = ''; $('vResCaja').classList.add('d-none'); $('vResInfo').textContent = 'Busca en Anclajes y en Import Bolts a la vez. Elige una familia para ver todos sus productos.'; return; }
     $('vResInfo').textContent = 'Buscando…';
     fetch(URL_BUSCAR + '?cid=' + CID + '&q=' + encodeURIComponent(q) + '&familia=' + encodeURIComponent(fam) + '&calidad=' + encodeURIComponent(cal), {headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); }).then(function (d) {
         if (clave !== ultimo) return;
         res.innerHTML = '';
         if (!d.ok) { $('vResInfo').textContent = d.msg || 'Error al buscar'; return; }
-        var nA = d.resultados.filter(function (x) { return x.empresa === 'ANCLAJES'; }).length;
         var nPar = d.resultados.filter(function (x) { return x.parecidos && x.parecidos.length; }).length;
-        $('vResInfo').textContent = d.resultados.length ? (d.total + ' resultado(s): ' + nA + ' en Anclajes, ' + (d.resultados.length - nA) + ' en Import Bolts' +
-          (nPar ? ' · ' + nPar + ' con nombre parecido a otro, revisa' : '') + (d.mas ? ' · se muestran 150, afina la búsqueda' : '')) :
-          'Nada encontrado. Prueba con menos palabras, cambia la familia o marca "No está en el sistema".';
+        $('vResCaja').classList.remove('d-none');
+        $('vResTitulo').textContent = (fam || cal) ? 'Productos de ' + [fam, cal].filter(Boolean).join(' · ') + (q ? ' con «' + q + '»' : '') : 'Resultados de «' + q + '»';
+        $('vResCuenta').textContent = d.total + ' código(s)';
+        $('vResSub').textContent = d.resultados.length ? ('Cada código sale una vez: ' + d.en_anclajes + ' están en Anclajes y ' + d.en_importbolts +
+          ' en Import Bolts. Toca la EMPRESA donde está registrado este bulto.' + (d.mas ? ' Se muestran 150: afina la búsqueda.' : '')) : '';
+        $('vResInfo').textContent = !d.resultados.length ? 'Nada encontrado. Prueba con menos palabras, cambia la familia o marca "No está en el sistema".' :
+          (nPar ? nPar + ' código(s) tienen un nombre casi igual a otro: mira lo resaltado antes de elegir.' : 'Elige el producto en la lista de abajo.');
+        if (!d.resultados.length) res.appendChild(el('div', {cls: 'list-group-item text-muted small', text: 'Sin productos con este filtro.'}));
         d.resultados.forEach(function (p) {
           var marcar = {};
           (p.parecidos || []).forEach(function (x) { x.propio.forEach(function (t) { marcar[t] = 1; }); });
-          var cab = el('div', {cls: 'd-flex flex-wrap gap-1 align-items-center'}, [badge(p.empresa), el('b', {text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]);
+          var cab = el('div', {cls: 'd-flex flex-wrap gap-1 align-items-center'}, [el('b', {cls: 'fs-6', text: p.sku}), el('span', {cls: 'small text-muted', text: p.calidad})]);
           if (p.estado) cab.appendChild(el('span', {cls: 'badge vest', text: p.estado}));
-          var hijos = [cab, nombreMarcado(p.nombre, marcar),
-            el('div', {cls: 'small text-muted'}, ['Stock ' + fmt(p.stock) + (p.ubicacion ? ' · ' + p.ubicacion : '') + (p.familia ? ' · ' + p.familia : '')])];
-          if (p.ya_bultos) hijos.push(el('div', {cls: 'small text-success fw-semibold'}, ['Ya verificado aquí: ' + p.ya_bultos + ' bulto(s), ' + fmt(p.ya_total) + ' pzas']));
-          (p.parecidos || []).slice(0, 2).forEach(function (x) {
-            hijos.push(el('div', {cls: 'vpar'}, [el('i', {cls: 'bi bi-exclamation-triangle me-1'}), 'Parecido a ' + x.sku + ' (' + (x.empresas || [x.empresa]).map(function (e) { return EMP_TXT[e] || e; }).join(' y ') + '): ' + textoDif(x)]));
+          var botones = el('div', {cls: 'd-flex flex-wrap gap-2 mt-2'});
+          ['ANCLAJES', 'IMPORTBOLTS'].forEach(function (emp) {
+            var e = p.empresas[emp];
+            if (!e) { botones.appendChild(el('div', {cls: 'vemp-no', text: 'No está en ' + EMP_TXT[emp]})); return; }
+            var k = emp + ':' + e.id;
+            var hijosB = [el('div', {}, [badge(emp), el('b', {cls: 'ms-1', text: 'Stock ' + fmt(e.stock)})]),
+                          el('div', {cls: 'small text-muted', text: (e.ubicacion || 'sin ubicación') + (e.estado ? ' · ' + e.estado : '')})];
+            if (e.ya_bultos) hijosB.push(el('div', {cls: 'small text-success fw-semibold', text: 'Ya verificado: ' + e.ya_bultos + ' bulto(s), ' + fmt(e.ya_total)}));
+            var b = el('button', {type: 'button', cls: 'btn btn-sm vemp ' + (selKey === k ? 'btn-success' : 'btn-outline-secondary'), 'data-k': k,
+                                  'aria-label': 'Elegir ' + p.sku + ' en ' + EMP_TXT[emp]}, hijosB);
+            b.addEventListener('click', function () { elegir(emp, e.id); });
+            botones.appendChild(b);
           });
-          var btn = el('button', {type: 'button', cls: 'list-group-item list-group-item-action' + (selKey === p.empresa + ':' + p.id ? ' vsel' : ''), 'data-k': p.empresa + ':' + p.id}, hijos);
-          btn.addEventListener('click', function () { elegir(p.empresa, p.id); });
-          res.appendChild(btn);
+          var hijos = [cab, nombreMarcado(p.nombre, marcar)];
+          (p.parecidos || []).slice(0, 2).forEach(function (x) {
+            hijos.push(el('div', {cls: 'vpar'}, [el('i', {cls: 'bi bi-exclamation-triangle me-1'}), 'Parecido a ' + x.sku + ': ' + textoDif(x)]));
+          });
+          hijos.push(botones);
+          var keys = Object.keys(p.empresas).map(function (emp) { return emp + ':' + p.empresas[emp].id; });
+          var fila = el('div', {cls: 'list-group-item' + (keys.indexOf(selKey) >= 0 ? ' vsel' : ''), 'data-ks': keys.join(' ')}, hijos);
+          res.appendChild(fila);
         });
       }).catch(function () { $('vResInfo').textContent = 'No se pudo buscar. Revisa la conexión.'; });
   }
 
   function marcarSel() {
-    document.querySelectorAll('#vRes button').forEach(function (b) { b.classList.toggle('vsel', b.dataset.k === selKey); });
+    document.querySelectorAll('#vRes .vemp').forEach(function (b) {
+      var on = b.dataset.k === selKey;
+      b.classList.toggle('btn-success', on); b.classList.toggle('btn-outline-secondary', !on);
+    });
+    document.querySelectorAll('#vRes [data-ks]').forEach(function (f) { f.classList.toggle('vsel', !!selKey && f.dataset.ks.split(' ').indexOf(selKey) >= 0); });
   }
   function elegir(emp, id) {
     $('vEmpresa').value = emp; $('vProdId').value = id; selKey = emp + ':' + id; marcarSel();
@@ -379,10 +408,13 @@
       var av = el('div', {cls: 'alert alert-warning small py-2'}, [el('b', {}, [el('i', {cls: 'bi bi-exclamation-triangle me-1'}), 'Ojo: hay ' + muy.length + ' producto(s) casi iguales. Confirma que elegiste el correcto:'])]);
       var ul = el('ul', {cls: 'mb-0 ps-3'});
       muy.forEach(function (r) {
-        var li = el('li', {}, [badge(r.empresa), ' ', el('b', {text: r.sku}), ' — ' + difElegido(r) + ' · stock ' + fmt(r.stock) + ' ']);
-        var bt = el('button', {type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'elegir este'});
-        bt.addEventListener('click', function () { elegir(r.empresa, r.id); });
-        li.appendChild(bt); ul.appendChild(li);
+        var li = el('li', {}, [el('b', {text: r.sku}), ' — ' + difElegido(r) + ' ']);
+        (r.empresas || [{empresa: r.empresa, id: r.id, stock: r.stock}]).forEach(function (e) {
+          var bt = el('button', {type: 'button', cls: 'btn btn-link btn-sm p-0 me-2 align-baseline'}, ['elegir en ', badge(e.empresa), ' (stock ' + fmt(e.stock) + ')']);
+          bt.addEventListener('click', function () { elegir(e.empresa, e.id); });
+          li.appendChild(bt);
+        });
+        ul.appendChild(li);
       });
       av.appendChild(ul); f.appendChild(av);
     }
@@ -390,8 +422,11 @@
     if (otros.length) {
       var cont = el('div', {cls: 'd-flex flex-wrap gap-1'});
       otros.forEach(function (r) {
-        var bt = el('button', {type: 'button', cls: 'btn btn-sm btn-outline-secondary text-start', title: r.nombre}, [badge(r.empresa), ' ' + r.sku + (r.otro.length ? ' · «' + r.otro.join(' ') + '»' : '') + ' · stock ' + fmt(r.stock)]);
-        bt.addEventListener('click', function () { elegir(r.empresa, r.id); });
+        var emps = r.empresas || [{empresa: r.empresa, id: r.id, stock: r.stock}];
+        var dest = emps.filter(function (e) { return e.empresa === p.empresa; })[0] || emps[0];
+        var bt = el('button', {type: 'button', cls: 'btn btn-sm btn-outline-secondary text-start', title: r.nombre},
+          [r.sku + (r.otro.length ? ' · «' + r.otro.join(' ') + '»' : '') + ' · ', badge(dest.empresa), ' stock ' + fmt(dest.stock)]);
+        bt.addEventListener('click', function () { elegir(dest.empresa, dest.id); });
         cont.appendChild(bt);
       });
       f.appendChild(el('div', {cls: 'small fw-semibold mb-1', text: '¿Es otro? Productos de la misma familia:'}));

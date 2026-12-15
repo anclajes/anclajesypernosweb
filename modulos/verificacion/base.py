@@ -236,13 +236,16 @@ def _verif_relacionados(p, empresa, limite=8):
         if clave in vistos:
             continue
         vistos.add(clave)
+        ya_esta = next((s_ for s_ in salida if s_['sku'].upper() == (x.sku or '').upper()), None)
+        if ya_esta:                       # mismo código en la otra empresa: va en la misma tarjeta
+            ya_esta['empresas'].append({'empresa': emp, 'id': x.id, 'stock': x.stock_actual or 0})
+            continue
         d = _verif_prod_dict(x, emp)
         d['propio'], d['otro'] = _verif_diferencia(p.nombre, x.nombre)   # propio = lo que tiene el ELEGIDO y este no
         d['muy_parecido'] = r >= VERIF_UMBRAL_PARECIDO
+        d['empresas'] = [{'empresa': emp, 'id': x.id, 'stock': x.stock_actual or 0}]
         salida.append(d)
-        if len(salida) >= limite:
-            break
-    return salida
+    return salida[:limite]
 
 
 def _verif_ya_verificado(campana_id, empresa, pid, excluir_id=None):
@@ -469,13 +472,53 @@ def verif_api_buscar():
             for r in resultados:
                 if r['empresa'] == emp and r['id'] in ya:
                     r['ya_bultos'], r['ya_total'] = ya[r['id']][0], int(ya[r['id']][1] or 0)
+    codigos = _verif_agrupar_codigos(resultados, cid)
     t = texto.upper()
     # código exacto primero; luego por familia y descripción, así los parecidos quedan juntos
-    resultados.sort(key=lambda r: (0 if t and r['sku'].upper() == t else 1 if t and r['sku'].upper().startswith(t) else 2,
-                                   r['familia'].upper(), ' '.join(_verif_tokens(r['nombre'])), r['empresa']))
-    total = len(resultados)
-    resultados = _verif_marcar_parecidos(resultados[:150])
-    return {'ok': True, 'resultados': resultados, 'total': total, 'mas': total > 150}
+    codigos.sort(key=lambda r: (0 if t and r['sku'].upper() == t else 1 if t and r['sku'].upper().startswith(t) else 2,
+                                r['familia'].upper(), ' '.join(_verif_tokens(r['nombre']))))
+    total = len(codigos)
+    codigos = _verif_marcar_parecidos(codigos[:150])
+    return {'ok': True, 'resultados': codigos, 'total': total, 'mas': total > 150,
+            'en_anclajes': sum(1 for r in codigos if 'ANCLAJES' in r['empresas']),
+            'en_importbolts': sum(1 for r in codigos if 'IMPORTBOLTS' in r['empresas'])}
+
+
+def _verif_agrupar_codigos(filas, cid=None):
+    """UNA fila por código (el código es el mismo en las dos empresas: viene del Maestro), con lo de cada empresa adentro:
+    {sku, nombre, familia, calidad, estado, empresa (la preferida), id, empresas: {ANCLAJES: {...}, IMPORTBOLTS: {...}}}.
+    Si un código salió solo en una empresa (p. ej. por el filtro), se trae igual lo de la otra."""
+    codigos = {}
+    for r in filas:
+        g_ = codigos.setdefault(r['sku'].upper(), {'sku': r['sku'], 'nombre': r['nombre'], 'familia': r['familia'],
+                                                   'calidad': r['calidad'], 'empresas': {}})
+        g_['empresas'][r['empresa']] = {k: r.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre', 'ya_bultos', 'ya_total')}
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        faltan = [k for k, g_ in codigos.items() if emp not in g_['empresas']]
+        if not faltan:
+            continue
+        M = _verif_modelo(emp)
+        for i in range(0, len(faltan), 500):
+            for p in _verif_q_productos(emp).filter(func.upper(M.sku).in_(faltan[i:i + 500])).all():
+                g_ = codigos.get((p.sku or '').upper())
+                if g_ is not None:
+                    d = _verif_prod_dict(p, emp)
+                    g_['empresas'][emp] = {k: d.get(k) for k in ('id', 'stock', 'ubicacion', 'estado', 'nombre')}
+                    if cid:
+                        campo = VerifBulto.product_importbolts_id if emp == 'IMPORTBOLTS' else VerifBulto.product_id
+                        n, tot = (db.session.query(func.count(VerifBulto.id), func.sum(VerifBulto.cantidad_total))
+                                  .filter(VerifBulto.campana_id == cid, VerifBulto.empresa == emp,
+                                          VerifBulto.anulado.is_(False), campo == p.id).one())
+                        if n:
+                            g_['empresas'][emp].update(ya_bultos=n, ya_total=int(tot or 0))
+    salida = []
+    for g_ in codigos.values():
+        pref = 'ANCLAJES' if 'ANCLAJES' in g_['empresas'] else 'IMPORTBOLTS'
+        g_['empresa'], g_['id'] = pref, g_['empresas'][pref]['id']
+        estados = sorted({e['estado'] for e in g_['empresas'].values() if e.get('estado')})
+        g_['estado'] = ' / '.join(estados)
+        salida.append(g_)
+    return salida
 
 
 @app.route('/verificacion/api/ficha')

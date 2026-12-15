@@ -896,6 +896,11 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   · Estado por producto (`_verif_estado_envio`): Sin enviar / En revisión #id / Aplicado #id / Rechazado / "Cambió
     después de enviar" (se editó, agregó o anuló un bulto: reenviar). NO REGISTRADO: crear el código en el Maestro y
     pasar el bulto a ese producto con "Editar todo".
+- v43.3/43.4 · Paso 2: Familia y Calidad son SELECT2 (se abren con toda la lista y tienen buscador). Los resultados salen
+  en una caja con título ("Productos de <familia> · <calidad>", N códigos) y UNA FILA POR CÓDIGO (`_verif_agrupar_codigos`:
+  el código es el mismo en las dos empresas, viene del Maestro): dentro, un botón por empresa con su stock, ubicación,
+  estado y lo ya verificado ("No está en Import Bolts" si no existe). Se toca la EMPRESA donde está registrado el bulto.
+  Los parecidos de la ficha también van agrupados por código.
 
 ## Pruebas (en el entorno de Claude)
 
