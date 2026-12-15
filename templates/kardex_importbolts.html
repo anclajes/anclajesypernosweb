@@ -73,7 +73,7 @@
                         <input type="search" name="busqueda" class="form-control form-control-sm" enterkeyhint="search"
                                placeholder="Código, descripción, motivo, OC/Factura, RUC u observación..."
                                value="{{ request.args.get('busqueda', '') }}" aria-label="Buscar en el Kardex">
-                        <button type="submit" class="btn btn-sm text-white fw-bold px-3" style="background-color: var(--theme-primary);" aria-label="Buscar">
+                        <button type="submit" class="btn btn-sm text-white fw-bold px-3" style="background-color: var(--theme-primary, #1b6e3a);" aria-label="Buscar">
                             <i class="bi bi-search"></i> Buscar
                         </button>
                     </div>
@@ -223,7 +223,7 @@
             <!-- ACCIONES -->
             <div class="col-12 col-lg-2 d-flex align-items-end kardex-filtros-acciones">
                 <div class="d-flex gap-2 w-100">
-                    <button type="submit" class="btn btn-sm fw-bold flex-fill text-white" style="background-color: var(--theme-primary);">
+                    <button type="submit" class="btn btn-sm fw-bold flex-fill text-white" style="background-color: var(--theme-primary, #1b6e3a);">
                         <i class="bi bi-funnel-fill"></i> Filtrar
                     </button>
                     <a href="{{ url_for(request.endpoint) }}" class="btn btn-sm btn-outline-secondary flex-fill">
@@ -482,7 +482,7 @@
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 shadow">
             <form method="POST" id="formAdjuntarDoc" enctype="multipart/form-data" onsubmit="return validarAdjuntarDoc()">
-                <div class="modal-header py-2 text-white" style="background-color: var(--theme-primary);">
+                <div class="modal-header py-2 text-white" style="background-color: var(--theme-primary, #1b6e3a);">
                     <h6 class="modal-title fw-bold"><i class="bi bi-paperclip"></i> Adjuntar documento</h6>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
@@ -500,7 +500,7 @@
                     <div class="form-text small" style="font-size:.68rem;">PDF o foto (JPG, PNG, WEBP) · máx. 5MB.</div>
                 </div>
                 <div class="modal-footer p-2">
-                    <button type="submit" id="btnAdjuntarDoc" class="btn btn-sm w-100 text-white fw-bold" style="background-color: var(--theme-primary);">Subir documento</button>
+                    <button type="submit" id="btnAdjuntarDoc" class="btn btn-sm w-100 text-white fw-bold" style="background-color: var(--theme-primary, #1b6e3a);">Subir documento</button>
                 </div>
             </form>
         </div>
