@@ -292,27 +292,18 @@
                         {% if p.estado %}
                             <span class="badge bg-danger ms-1" style="font-size:.65rem;"><i class="bi bi-exclamation-triangle-fill"></i> {{ p.estado }}</span>
                         {% endif %}
-                        {% if es_importacion is defined and es_importacion(p.origen, p.id) %}
-                            <span class="badge ms-1 text-white" style="font-size:.65rem;background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto"><i class="bi bi-box-seam"></i> IMPORTACIÓN</span>
-                        {% endif %}
+                        {%- set _imp = es_importacion is defined and es_importacion(p.origen, p.id) %}
                         {%- set _vh = verif_historial_url(p.origen, p.id) if verif_historial_url is defined else None %}
-                        {% if _vh %}
-                            <a href="{{ _vh }}" onclick="event.stopPropagation()" class="badge ms-1 text-white text-decoration-none" style="font-size:.65rem;background:#0f766e;" title="Ver lo verificado por bulto y los cambios que tuvo en el inventario"><i class="bi bi-clipboard-check"></i> VERIFICADO</a>
-                        {% endif %}
                         {%- set _vi = verif_importacion_info(p.origen, p.id) if verif_importacion_info is defined else None %}
-                        {% if _vi %}
-                                                        <div class="mt-1 d-block px-2 py-1 rounded" onclick="event.stopPropagation()" style="font-size:.74rem;line-height:1.3;background:#f5f3ff;border-left:3px solid #6f42c1;color:#3b0764;max-width:100%;" title="{{ _vi.titulo }}">
-                                <div class="d-flex flex-wrap align-items-center gap-1">
-                                    <i class="bi bi-globe2"></i>
-                                    {% if _vi.numero %}<b class="text-nowrap">Imp. Nº {{ _vi.numero }}</b>{% endif %}
-                                    {% if _vi.fecha %}<span class="text-nowrap">{{ '· ' if _vi.numero }}llegó {{ _vi.fecha }}</span>{% endif %}
-                                    {% if not (_vi.numero or _vi.fecha) %}<span>{{ _vi.titulo if not _vi.proveedor else 'Packing list' }}</span>{% endif %}
-                                    <a href="{{ _vi.descargar }}" class="btn btn-sm btn-outline-danger py-0 px-1 ms-1" style="font-size:.72rem;" title="Descargar «{{ _vi.titulo }}»" aria-label="Descargar el packing list {{ _vi.titulo }}"><i class="bi bi-file-earmark-arrow-down"></i> {{ _vi.ext }}</a>
-                                    <a href="{{ _vi.ver }}" target="_blank" class="btn btn-sm btn-link py-0 px-1" style="font-size:.72rem;color:#6f42c1;" title="Abrir el packing list" aria-label="Abrir el packing list {{ _vi.titulo }}"><i class="bi bi-eye"></i></a>
-                                    {% if _vi.otros %}<span class="text-muted">+{{ _vi.otros }} más</span>{% endif %}
-                                </div>
-                                {% if _vi.proveedor %}<div class="fw-semibold">{{ _vi.proveedor }}</div>{% endif %}
-                            </div>
+                        {% if _imp or _vh or _vi %}
+                            <span class="d-inline-flex flex-wrap align-items-center gap-1 ms-1" onclick="event.stopPropagation()">
+                                {% if _imp or (_vi and _vi.numero) %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;" title="{{ 'Marcado como importación desde la Verificación por bulto' if _imp else 'Importación' }}{{ (' · ' ~ _vi.titulo) if _vi }}"><i class="bi bi-box-seam"></i> IMPORTACIÓN{{ (' Nº ' ~ _vi.numero) if _vi and _vi.numero }}</span>{% endif %}
+                                {% if _vh %}<a href="{{ _vh }}" class="badge text-white text-decoration-none" style="font-size:.68rem;background:#0f766e;" title="Ver lo verificado por bulto y los cambios que tuvo en el inventario"><i class="bi bi-clipboard-check"></i> VERIFICADO</a>{% endif %}
+                                {% if _vi %}<a href="{{ _vi.descargar }}" class="badge bg-white text-danger border border-danger text-decoration-none" style="font-size:.68rem;" title="Descargar «{{ _vi.titulo }}»" aria-label="Descargar el packing list {{ _vi.titulo }}"><i class="bi bi-file-earmark-arrow-down"></i> {{ _vi.ext }}</a>{% endif %}
+                            </span>
+                            {% if _vi and (_vi.proveedor or _vi.fecha) %}
+                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="d-inline-block text-truncate align-middle text-decoration-none ms-1" style="font-size:.72rem;color:#5b21b6;max-width:min(330px,100%);" title="{{ ('Llegó ' ~ _vi.fecha ~ ' · ') if _vi.fecha }}{{ _vi.proveedor or '' }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ ('llegó ' ~ _vi.fecha) if _vi.fecha }}{{ ' · ' if _vi.proveedor and _vi.fecha }}{{ _vi.proveedor or '' }}{{ (' · +' ~ _vi.otros) if _vi.otros }}</a>
+                            {% endif %}
                         {% endif %}
                         {% if p.ultimo_ajuste_fecha or p.edicion_manual_fecha %}
                         <span class="ms-1 align-middle">

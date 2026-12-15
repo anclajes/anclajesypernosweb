@@ -954,8 +954,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Al crearse las columnas se llenan los packing lists que ya existían. Se corrigen en la verificación (lápiz del packing
   list → "Guardar datos", ruta `verif_doc_renombrar`; datalist con proveedores usados + Proveedor INTERNACIONAL).
   · Template global `verif_importacion_info(origen, id)` (una consulta por página, en `g`; solo roles VERIF_ROLES_VER): el
-    packing list más reciente de los bultos del producto. En los 3 inventarios, debajo de IMPORTACIÓN/VERIFICADO, una caja
-    morada "Imp. Nº 20 · llegó 20/03/2026 [PDF] [ver]" + proveedor (+N más si tiene otros).
+    packing list más reciente de los bultos del producto. En los 3 inventarios, COMPACTO (2 líneas bajo la descripción):
+    insignias en una fila [IMPORTACIÓN Nº 20] [VERIFICADO] [PDF ⬇] y una línea "llegó 20/03/2026 · PROVEEDOR" (corta con …,
+    completa al pasar el mouse; al tocarla abre el PDF). Las tres insignias salen de `_imp`, `_vh`, `_vi` en el template.
   · Descarga con el nombre que le pusieron (`VerifDoc.nombre_descarga`), `?download=1`.
 
 ## Pruebas (en el entorno de Claude)
