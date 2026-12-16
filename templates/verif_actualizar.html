@@ -30,6 +30,7 @@
   .va .thumb { width: 74px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid #e4e7ec; }
   .va .fsel { position: relative; display: inline-block; margin: 0 .35rem .35rem 0; }
   .va .fsel input { position: absolute; top: 4px; left: 4px; width: 1.15rem; height: 1.15rem; }
+  .va .fsel { vertical-align: top; }
   .va .paso { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #475467; }
   .va .paso b { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #0B3D91; color: #fff; font-size: .8rem; }
   .va .resumen-li { font-size: .92rem; }
@@ -128,7 +129,7 @@
             </td>
             <td class="nuevo" data-t="Según la verificación">
               {% if comp.fotos_bultos %}
-                <div>{% for f in comp.fotos_bultos %}<label class="fsel" title="{{ f.bulto.numero }}"><input class="form-check-input vfoto" type="checkbox" name="foto" value="{{ f.id }}" {{ 'checked' if loop.index <= comp.libres }} aria-label="Pasar la foto {{ loop.index }}"><img class="thumb" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"></label>{% endfor %}</div>
+                <div>{% for f in comp.fotos_bultos %}<label class="fsel" title="{{ f.bulto.numero }} · {{ f.bulto.lugar_txt }}"><input class="form-check-input vfoto" type="checkbox" name="foto" value="{{ f.id }}" {{ 'checked' if loop.index <= comp.libres }} aria-label="Pasar la foto {{ loop.index }}"><img class="thumb" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"><span class="d-block text-center small text-muted" style="font-size:.7rem;max-width:74px;">{{ ('#' ~ f.bulto.paletas|join('+#')) if f.bulto.paletas else 'suelto' }}</span></label>{% endfor %}</div>
                 <div class="small text-muted">Marca las que quieres pasar a la galería del producto (caben {{ comp.libres }} más).</div>
               {% else %}<span class="text-muted small">Los bultos no tienen fotos.</span>{% endif %}
             </td>

@@ -997,6 +997,12 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   `otros` (misma N° en otros packing: "es OTRA paleta, no se juntan"). Helper/global `verif_doc_corto(d)`.
   Form: ayuda del lote ("solo si NO se pudo contar cada paleta por separado; si cada una tiene su cantidad, un bulto por paleta").
 
+- v43.14 · Bulto: tarjeta "Paleta #N de <picking> · N medidas" con botón "Agregar otra medida a esta paleta" (también
+  después, p. ej. la paleta mixta que se revisa luego; la hoja avisa "reimprimir"). Ubicación propuesta agrupada
+  (`_verif_ubicacion_propuesta`: "ALMACEN 2 · PALETAS #1, #3, #6, #7, #8"). Comparar: cada foto dice de qué paleta es.
+  Hoja: "sin Nº todavía" si el packing no tiene Nº; "SEGÚN PACKING (todo el producto)" compara con la suma de los bultos
+  del producto en ese packing ("3,168 · en 5 bultos se contó 1,856 · faltan 1,312").
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

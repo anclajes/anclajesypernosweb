@@ -207,13 +207,32 @@ def _hoja_1(cv, pal, m):
     alto = 21 * mm
     cv.roundRect(M, y - alto, W - 2 * M, alto, 2.5 * mm, stroke=1, fill=0)
     col = (W - 2 * M) / 2
-    imp = (('Nº ' + d.numero_importacion) if d and d.numero_importacion else '—') + ((' · ' + d.proveedor) if d and d.proveedor else '')
+    if d:
+        imp = (('Nº ' + d.numero_importacion) if d.numero_importacion else 'sin Nº todavía') + ((' · ' + d.proveedor) if d.proveedor else '')
+    else:
+        imp = '—'
     pk = '—'
     if b.cantidad_packing is not None:
-        dif = b.dif_packing
-        pk = f"{b.cantidad_packing:,}" + (' · cuadra' if not dif else f" · {'sobran' if dif > 0 else 'faltan'} {abs(dif):,}")
+        # v43.14: el packing es del PRODUCTO en todo el embarque → se compara con la suma de sus paletas de ese packing
+        q = VerifBulto.query.filter(VerifBulto.campana_id == b.campana_id, VerifBulto.anulado.is_(False),
+                                    VerifBulto.empresa == b.empresa)
+        q = q.filter(VerifBulto.packing_doc_id == b.packing_doc_id) if b.packing_doc_id else q.filter(VerifBulto.packing_doc_id.is_(None))
+        if b.empresa == 'IMPORTBOLTS':
+            q = q.filter(VerifBulto.product_importbolts_id == b.product_importbolts_id)
+        elif b.empresa == 'ANCLAJES':
+            q = q.filter(VerifBulto.product_id == b.product_id)
+        else:
+            q = q.filter(VerifBulto.descripcion == b.descripcion)
+        hermanos = q.all() if b.empresa != 'NINGUNO' or b.descripcion else [b]
+        total = sum(x.cantidad_total or 0 for x in hermanos)
+        dif = total - b.cantidad_packing
+        estado = 'cuadra' if not dif else f"{'sobran' if dif > 0 else 'faltan'} {abs(dif):,}"
+        if len(hermanos) > 1:
+            pk = f"{b.cantidad_packing:,} · en {len(hermanos)} bultos se contó {total:,} · {estado}"
+        else:
+            pk = f"{b.cantidad_packing:,} · {estado}"
     pares = [[('IMPORTACIÓN', imp), ('PACKING LIST', (d.titulo or d.nombre) if d else (b.packing_ref or '—'))],
-             [('LLEGÓ', d.fecha_llegada.strftime('%d/%m/%Y') if d and d.fecha_llegada else '—'), ('SEGÚN PACKING', pk)]]
+             [('LLEGÓ', d.fecha_llegada.strftime('%d/%m/%Y') if d and d.fecha_llegada else '—'), ('SEGÚN PACKING (todo el producto)', pk)]]
     for i, fila in enumerate(pares):
         for j, (et, val) in enumerate(fila):
             x = M + 4 * mm + j * col

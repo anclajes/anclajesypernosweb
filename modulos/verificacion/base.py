@@ -1504,13 +1504,30 @@ def _verif_bultos_producto(cid, emp, pid):
 
 
 def _verif_ubicacion_propuesta(bultos):
-    """'ALMACEN 2 · PALETA #1 + ALMACEN 2 - FILA B · PALETA #7' (sin repetir), para la ubicación del producto."""
+    """Ubicación del producto armada con sus bultos, agrupada por ubicación (v43.14):
+    'ALMACEN 2 · PALETAS #1, #3, #6, #7, #8' · 'ALMACEN 2 · PALETA #4 + SUELTO' · 'ALMACEN 1 · PALETA #2 + ALMACEN 2 · PALETA #9'."""
+    grupos = {}
+    for b in sorted(bultos, key=lambda x: x.id):
+        u = ' '.join((b.ubicacion or '').split()).upper()
+        gr = grupos.setdefault(u, {'pal': [], 'suelto': False})
+        if b.tipo == 'PALETA' and b.paletas:
+            for p in b.paletas:
+                if p not in gr['pal']:
+                    gr['pal'].append(p)
+        else:
+            gr['suelto'] = True
+
+    def orden(p):
+        return (0, int(p)) if p.isdigit() else (1, p)
     partes = []
-    for b in bultos:
-        lugar = ('PALETA ' + b.paleta_txt).strip() if b.tipo == 'PALETA' else 'SUELTO'
-        txt = ' · '.join(x for x in [(b.ubicacion or '').strip(), lugar] if x).upper()
-        if txt and txt not in partes:
-            partes.append(txt)
+    for u, gr in grupos.items():
+        pal = sorted(gr['pal'], key=orden)
+        trozos = []
+        if pal:
+            trozos.append(('PALETAS ' if len(pal) > 1 else 'PALETA ') + ', '.join('#' + p for p in pal))
+        if gr['suelto']:
+            trozos.append('SUELTO')
+        partes.append(' · '.join(x for x in [u, ' + '.join(trozos)] if x))
     return ' + '.join(partes)[:200]
 
 
