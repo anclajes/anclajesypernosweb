@@ -29,10 +29,15 @@ def _verif_hoja_firma(bultos):
     return _verif_hashlib.sha1('\n'.join(partes).encode('utf-8')).hexdigest()[:40]
 
 
-def verif_hoja_estado(cid, num):
+def _verif_hoja_clave(num, doc_id):
+    """Clave de la paleta física para VerifHoja: N° + packing list ('3@12'; '3@0' = sin packing)."""
+    return f"{_verif_num_paleta(num)}@{doc_id or 0}"[:20]
+
+
+def verif_hoja_estado(cid, num, doc_id=None):
     """{'estado': 'NUNCA' | 'OK' | 'DESACTUALIZADA', 'impresa_en', 'veces', 'medidas'} de la hoja A4 de la paleta."""
-    bultos = _verif_bultos_paleta(cid, num)
-    h = VerifHoja.query.filter_by(campana_id=cid, paleta=_verif_num_paleta(num)).first()
+    bultos = _verif_bultos_paleta(cid, num, doc_id)
+    h = VerifHoja.query.filter_by(campana_id=cid, paleta=_verif_hoja_clave(num, doc_id)).first()
     if not h:
         return {'estado': 'NUNCA', 'impresa_en': None, 'veces': 0, 'medidas': len(bultos)}
     return {'estado': 'OK' if h.firma == _verif_hoja_firma(bultos) else 'DESACTUALIZADA', 'impresa_en': h.impresa_en,
@@ -53,9 +58,12 @@ def _verif_tambien_en(b, num, campana):
         q = q.filter(VerifBulto.empresa == 'NINGUNO', VerifBulto.descripcion == b.descripcion)
     res, vistos = [], set()
     for x in q.order_by(VerifBulto.id).all():
-        if x.tipo == 'PALETA' and num in x.paletas and x.campana_id == b.campana_id:
-            continue
+        if (x.tipo == 'PALETA' and num in x.paletas and x.campana_id == b.campana_id
+                and (x.packing_doc_id or None) == (b.packing_doc_id or None)):
+            continue                                                       # es esta misma paleta (mismo N° y packing)
         donde = ('Paleta ' + x.paleta_txt) if x.tipo == 'PALETA' else 'Suelto'
+        if (x.packing_doc_id or None) != (b.packing_doc_id or None):
+            donde += f" de {_verif_doc_corto(x.packing_doc)}"
         if x.campana_id != campana.id and x.campana:
             donde = f"{x.campana.almacen}: {donde}"
         txt = f"{donde} ({x.numero})"
@@ -305,10 +313,11 @@ def _verif_armar_paletas(campana, bultos_elegidos):
     for b in sorted(bultos_elegidos, key=lambda x: x.id):
         if b.tipo == 'PALETA' and b.paletas:
             for num in b.paletas:
-                if num in vistas:
+                clave = _verif_hoja_clave(num, b.packing_doc_id)          # v43.13: N° + packing list
+                if clave in vistas:
                     continue
-                vistas.add(num)
-                bs = _verif_bultos_paleta(campana.id, num)
+                vistas.add(clave)
+                bs = _verif_bultos_paleta(campana.id, num, b.packing_doc_id)
                 if not bs:
                     continue
                 estados = sorted({x.estado_paleta_txt for x in bs if x.estado_paleta_txt})
@@ -320,14 +329,16 @@ def _verif_armar_paletas(campana, bultos_elegidos):
                     if t and t not in imps:
                         imps.append(t)
                 lote = any(x.es_lote for x in bs)
-                paletas.append({'tipo': 'PALETA', 'num': num, 'titulo': f"PALETA #{num}",
-                                'linea': ' · '.join([ubic] + ([', '.join(estados).upper()] if estados else []) +
+                paletas.append({'tipo': 'PALETA', 'num': num, 'clave': clave, 'titulo': f"PALETA #{num}",
+                                'picking': _verif_doc_corto(b.packing_doc),
+                                'linea': ' · '.join([ubic] + ([] if b.packing_doc else ['SIN PACKING LIST']) +
+                                                    ([', '.join(estados).upper()] if estados else []) +
                                                     (['LOTE'] if lote else []) + notas[:1]),
                                 'imp': ' | '.join(imps[:2]) + (' ...' if len(imps) > 2 else ''),
                                 'campana': campana.nombre, 'bultos': bs,
                                 'medidas': [_verif_medida(x, num, campana) for x in bs]})
         elif b.tipo != 'PALETA' or not b.paletas:
-            paletas.append({'tipo': 'SUELTO' if b.tipo != 'PALETA' else 'PALETA', 'num': None,
+            paletas.append({'tipo': 'SUELTO' if b.tipo != 'PALETA' else 'PALETA', 'num': None, 'clave': None,
                             'titulo': ('SUELTO' if b.tipo != 'PALETA' else 'PALETA') + f" · {b.numero}",
                             'linea': ' · '.join(x for x in [b.ubicacion or campana.almacen, (b.ref_bulto or '').strip()] if x), 'imp': _verif_imp_txt(b), 'campana': campana.nombre,
                             'bultos': [b], 'medidas': [_verif_medida(b, None, campana)]})
@@ -347,10 +358,10 @@ def _verif_responder_hojas(campana, bultos):
         return f"<h3>No se pudo generar el PDF de las hojas</h3><p>{html.escape(str(e))}</p>", 500
     ahora = hora_peru()
     for pal in paletas:
-        if pal['num']:
-            h = VerifHoja.query.filter_by(campana_id=campana.id, paleta=pal['num']).first()
+        if pal['clave']:
+            h = VerifHoja.query.filter_by(campana_id=campana.id, paleta=pal['clave']).first()
             if not h:
-                h = VerifHoja(campana_id=campana.id, paleta=pal['num'], veces=0)
+                h = VerifHoja(campana_id=campana.id, paleta=pal['clave'], veces=0)
                 db.session.add(h)
             h.firma = _verif_hoja_firma(pal['bultos'])
             h.veces = (h.veces or 0) + 1
@@ -392,7 +403,7 @@ def verif_hoja(cid):
         if b.campana_id != c.id or b.anulado:
             return "<h3>El bulto no es de esta verificación o está anulado.</h3>", 400
         return _verif_responder_hojas(c, [b])
-    bs = _verif_bultos_paleta(c.id, request.args.get('paleta'))
+    bs = _verif_bultos_paleta(c.id, request.args.get('paleta'), _verif_int(request.args.get('doc')) or None)
     if not bs:
         return "<h3>No hay bultos en esa paleta.</h3>", 404
     return _verif_responder_hojas(c, bs[:1])

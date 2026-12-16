@@ -990,6 +990,13 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
     ya hay N medida(s)…" (`verif_api_paleta`). Aviso de guardado: "Otra medida en esta misma paleta #N" (trae N°, ubicación,
     estado), "Siguiente paleta", "Terminé la paleta #N: hoja A4". Bulto: botón "Hoja A4" + Kardex desde el conteo.
 
+- v43.13 · LA PALETA ES N° + PACKING LIST (picking/embarque): el N° se repite entre embarques (la #3 de HEBEI no es la #3 de la
+  Importación Nº 20). `_verif_bultos_paleta(cid, num, doc_id)` filtra por packing_doc_id (None = sin packing). VerifHoja.paleta
+  guarda la clave "N@doc" (`_verif_hoja_clave`; "3@0" = sin packing). `verif_hoja_estado(cid, num, doc_id)`. "También en"
+  agrega "de <picking>" cuando la otra paleta es de otro packing. `verif_api_paleta` recibe `doc` y devuelve `picking` y
+  `otros` (misma N° en otros packing: "es OTRA paleta, no se juntan"). Helper/global `verif_doc_corto(d)`.
+  Form: ayuda del lote ("solo si NO se pudo contar cada paleta por separado; si cada una tiene su cantidad, un bulto por paleta").
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

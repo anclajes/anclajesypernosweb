@@ -88,6 +88,7 @@
           <div class="col-12 col-sm-5">
             <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="vLoteChk" {{ 'checked' if b and b.lote_con }}>
               <label class="form-check-label small" for="vLoteChk">La conté <b>junto con otra paleta</b> (lote)</label></div>
+            <div class="form-text mt-0 mb-1 {{ '' if b and b.lote_con else 'd-none' }}" id="vLoteAyuda">Solo si NO se pudo contar cada paleta por separado: la cantidad será el <b>total de todas</b>. Si cada paleta tiene su cantidad, no marques esto: registra un bulto por paleta (el sistema las relaciona solo en "También en").</div>
             <input class="form-control form-control-sm {{ '' if b and b.lote_con else 'd-none' }}" id="vLote" name="lote_con" maxlength="60" value="{{ b.lote_con if b and b.lote_con else '' }}" placeholder="N° de la otra paleta: 8 (o 8, 9)" aria-label="N° de las otras paletas del lote">
           </div>
           <div class="col-12 col-sm-7">
@@ -99,7 +100,7 @@
       </div>
       {% set doc_sel = b.packing_doc_id if b else previo.doc %}
       <details class="mt-3" {{ 'open' if (b and (b.packing_doc_id or b.packing_ref or b.cantidad_packing is not none)) or previo.packing or previo.doc }}>
-        <summary class="text-primary small fw-semibold" style="cursor:pointer"><i class="bi bi-file-earmark-text me-1"></i>Packing list (opcional)</summary>
+        <summary class="text-primary small fw-semibold" style="cursor:pointer"><i class="bi bi-file-earmark-text me-1"></i>Packing list / picking: ¿de qué embarque es? <span class="text-muted fw-normal">(la paleta #N es de su embarque)</span></summary>
         <div class="row g-2 mt-1">
           <div class="col-12">
             <label class="form-label small mb-1" for="vPkDoc">¿De qué packing list es?</label>
@@ -287,23 +288,24 @@
   $('tPaleta').addEventListener('change', tipoCambio); $('tSuelto').addEventListener('change', tipoCambio); tipoCambio();
   // v43.12: lote y qué hay ya en esa paleta
   $('vLoteChk').addEventListener('change', function () {
-    $('vLote').classList.toggle('d-none', !this.checked);
+    $('vLote').classList.toggle('d-none', !this.checked); $('vLoteAyuda').classList.toggle('d-none', !this.checked);
     if (this.checked) $('vLote').focus(); else $('vLote').value = '';
   });
   var URL_PALETA = {{ url_for('verif_api_paleta', cid=c.id)|tojson }}, BULTO_ID = {{ (b.id if b else 0)|tojson }}, tPal = null;
   function mismaPaleta() {
     var box = $('vMismaPal'), n = $('vRef').value.trim();
     if (!$('tPaleta').checked || !n) { box.innerHTML = ''; return; }
-    fetch(URL_PALETA + '?n=' + encodeURIComponent(n) + '&excluir=' + BULTO_ID, {headers: {'Accept': 'application/json'}})
+    var docSel = document.getElementById('vPkDoc');
+    fetch(URL_PALETA + '?n=' + encodeURIComponent(n) + '&excluir=' + BULTO_ID + '&doc=' + encodeURIComponent(docSel ? docSel.value : ''), {headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); })
       .then(function (d) {
         box.innerHTML = '';
         if (!d.ok) return;
         var div = el('div', {cls: 'alert py-2 px-2 mb-0 ' + (d.medidas.length >= 4 ? 'alert-warning' : 'alert-secondary')});
         if (!d.medidas.length) {
-          div.appendChild(el('span', {text: 'Paleta #' + d.paleta + ': es la primera medida que registras en esta paleta.'}));
+          div.appendChild(el('span', {text: 'Paleta #' + d.paleta + ' de ' + d.picking + ': es la primera medida que registras en esta paleta.'}));
         } else {
-          div.appendChild(el('b', {text: 'En la paleta #' + d.paleta + ' ya hay ' + d.medidas.length + ' medida(s): '}));
+          div.appendChild(el('b', {text: 'En la paleta #' + d.paleta + ' de ' + d.picking + ' ya hay ' + d.medidas.length + ' medida(s): '}));
           d.medidas.forEach(function (m, i) {
             div.appendChild(el('div', {text: 'ABCDEFGH'[i] + ' · ' + m.sku + ' · ' + m.cantidad.toLocaleString('en-US') + ' pzas (' + m.numero + ')' + (m.lote ? ' · lote ' + m.lote : '')}));
           });
@@ -311,11 +313,16 @@
             ? 'Esta sería la medida ' + (d.medidas.length + 1) + ': la hoja A4 de la paleta saldrá en 2 hojas.'
             : 'Esta será la medida ' + 'ABCD'[d.medidas.length] + ' de la paleta (todas salen en la misma hoja A4).'}));
         }
+        if (d.otros && d.otros.length) {
+          div.appendChild(el('div', {cls: 'mt-1 text-muted', text: 'Ojo: también hay una paleta #' + d.paleta + ' en ' + d.otros.join(', ') +
+            '. Es OTRA paleta (otro packing list): no se juntan. Si esta medida es de ese embarque, elige su packing list abajo.'}));
+        }
         box.appendChild(div);
       }).catch(function () {});
   }
   $('vRef').addEventListener('input', function () { clearTimeout(tPal); tPal = setTimeout(mismaPaleta, 350); });
   $('tPaleta').addEventListener('change', mismaPaleta); $('tSuelto').addEventListener('change', mismaPaleta);
+  if (document.getElementById('vPkDoc')) document.getElementById('vPkDoc').addEventListener('change', mismaPaleta);
   mismaPaleta();
 
   // ---- 1b. packing list ----

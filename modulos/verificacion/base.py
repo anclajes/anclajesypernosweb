@@ -148,14 +148,30 @@ def _verif_en_paleta(b, num):
     return num in b.paletas
 
 
-def _verif_bultos_paleta(cid, num, excluir=None):
-    """Bultos vigentes de la verificación que están en la paleta N° num (incluye los lotes que la cubren)."""
+def _verif_bultos_paleta(cid, num, doc_id, excluir=None):
+    """Bultos vigentes de la verificación que están en la paleta N° num DEL MISMO PACKING LIST / PICKING (doc_id; None =
+    sin packing). v43.13: el N° se repite entre embarques (la #3 de HEBEI no es la #3 de la Importación Nº 20), así que la
+    paleta física es N° + packing list. Incluye los lotes que la cubren."""
     num = _verif_num_paleta(num)
     if not num:
         return []
-    return [x for x in VerifBulto.query.filter(VerifBulto.campana_id == cid, VerifBulto.anulado.is_(False),
-                                               VerifBulto.tipo == 'PALETA').order_by(VerifBulto.id).all()
-            if num in x.paletas and x.id != excluir]
+    q = VerifBulto.query.filter(VerifBulto.campana_id == cid, VerifBulto.anulado.is_(False), VerifBulto.tipo == 'PALETA')
+    q = q.filter(VerifBulto.packing_doc_id.is_(None) if not doc_id else VerifBulto.packing_doc_id == doc_id)
+    return [x for x in q.order_by(VerifBulto.id).all() if num in x.paletas and x.id != excluir]
+
+
+def verif_doc_corto(d):
+    return _verif_doc_corto(d)
+
+
+def _verif_doc_corto(d):
+    """'Imp. Nº 20 · NINGBO GANGTONG ZHELI' / 'HEBEI CHENGYI · llegó 16/12/2026' / 'sin packing list'."""
+    if not d:
+        return 'sin packing list'
+    partes = [('Imp. Nº ' + d.numero_importacion) if d.numero_importacion else None, d.proveedor,
+              None if d.numero_importacion else (('llegó ' + d.fecha_llegada.strftime('%d/%m/%Y')) if d.fecha_llegada else None)]
+    partes = [p for p in partes if p]
+    return ' · '.join(partes) if partes else (d.titulo or d.nombre or f'packing #{d.id}')
 
 
 def _asegurar_verif():
@@ -969,7 +985,7 @@ def verif_bulto(bid):
                 db.session.rollback()
     misma_paleta = []
     for num in b.paletas:                                                 # v43.12: también los lotes que cubren la paleta
-        for x in _verif_bultos_paleta(b.campana_id, num, excluir=b.id):
+        for x in _verif_bultos_paleta(b.campana_id, num, b.packing_doc_id, excluir=b.id):
             if x not in misma_paleta:
                 misma_paleta.append(x)
     return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
@@ -1966,7 +1982,21 @@ def verif_api_paleta(cid):
     num = _verif_num_paleta(_verif_separar_paleta(request.args.get('n'))[0] or request.args.get('n'))
     if not num:
         return {'ok': False}
-    bultos = _verif_bultos_paleta(cid, num, excluir=_verif_int(request.args.get('excluir')) or None)
-    return {'ok': True, 'paleta': num,
+    doc_id = _verif_int(request.args.get('doc')) or None
+    excluir = _verif_int(request.args.get('excluir')) or None
+    bultos = _verif_bultos_paleta(cid, num, doc_id, excluir=excluir)
+    # la misma N° en OTROS packing lists = otras paletas (no se juntan); se avisa para que no confundan
+    otros = {}
+    for x in VerifBulto.query.filter(VerifBulto.campana_id == cid, VerifBulto.anulado.is_(False), VerifBulto.tipo == 'PALETA',
+                                     VerifBulto.id != (excluir or 0)).all():
+        if num in x.paletas and (x.packing_doc_id or None) != doc_id:
+            k = _verif_doc_corto(x.packing_doc)
+            otros[k] = otros.get(k, 0) + 1
+    d = db.session.get(VerifDoc, doc_id) if doc_id else None
+    return {'ok': True, 'paleta': num, 'picking': _verif_doc_corto(d),
+            'otros': [f"{k} ({n} medida{'s' if n != 1 else ''})" for k, n in otros.items()],
             'medidas': [{'numero': x.numero, 'sku': x.sku or (x.descripcion or '')[:40], 'cantidad': x.cantidad_total or 0,
                          'lote': x.paleta_txt if x.es_lote else ''} for x in bultos]}
+
+
+app.add_template_global(verif_doc_corto, 'verif_doc_corto')

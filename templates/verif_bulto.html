@@ -20,7 +20,7 @@
   <div class="card mt-2 mb-3" style="background:#ecfdf3;"><div class="card-body">
     <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
     {% if b.reimprimir %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat me-1"></i>La etiqueta pegada tiene los datos de antes: <b>reimprímela</b> (sale con el mismo número {{ b.numero }}) y pégala encima de la vieja.</div>{% endif %}
-    {% if b.paletas %}{% set _hj0 = verif_hoja_estado(c.id, b.paletas[0]) %}{% if _hj0.estado == 'DESACTUALIZADA' %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-file-earmark-text me-1"></i>La hoja A4 de la paleta {{ b.paleta_txt }} ya no tiene los datos de hoy (se agregó o cambió una medida): <b>reimprímela</b> y cámbiala en la mica, pasando las salidas que ya anotaron.</div>{% endif %}{% endif %}
+    {% if b.paletas %}{% set _hj0 = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}{% if _hj0.estado == 'DESACTUALIZADA' %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-file-earmark-text me-1"></i>La hoja A4 de la paleta {{ b.paleta_txt }} ya no tiene los datos de hoy (se agregó o cambió una medida): <b>reimprímela</b> y cámbiala en la mica, pasando las salidas que ya anotaron.</div>{% endif %}{% endif %}
     <div class="d-grid gap-2 d-sm-flex">
       <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
       {% if c.abierta and puede_verificar %}
@@ -29,7 +29,7 @@
       {% endif %}
       <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> {{ 'Siguiente paleta' if b.tipo == 'PALETA' else 'Siguiente bulto' }}</a>
       {% endif %}
-      {% if b.paletas %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0]) %}
+      {% if b.paletas %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}
       <a class="btn btn-outline-dark btn-lg" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank"><i class="bi bi-file-earmark-text me-1"></i> Terminé la paleta {{ b.paleta_txt }}: hoja A4 ({{ _hj.medidas }} medida{{ 's' if _hj.medidas != 1 }})</a>
       {% endif %}
       {% if puede_act %}<a class="btn btn-success btn-lg" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar inventario</a>{% endif %}
@@ -44,7 +44,7 @@
     {% if b.anulado %}<span class="badge text-bg-secondary">ANULADO</span>{% else %}{{ vm.impreso(b) }}{% endif %}
     <div class="ms-auto d-flex flex-wrap gap-2">
       {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
-      {% if not b.anulado %}{% set _hj1 = verif_hoja_estado(c.id, b.paletas[0]) if b.paletas else None %}<a class="btn {{ 'btn-warning' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else 'btn-outline-dark' }}" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank" title="{{ 'Hoja desactualizada: reimprimir' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else ('Impresa ' ~ _hj1.impresa_en.strftime('%d/%m %H:%M')) if _hj1 and _hj1.impresa_en else 'Tarjeta de existencia A4' }}"><i class="bi bi-file-earmark-text me-1"></i> Hoja A4{{ ' (reimprimir)' if _hj1 and _hj1.estado == 'DESACTUALIZADA' }}</a>{% endif %}
+      {% if not b.anulado %}{% set _hj1 = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) if b.paletas else None %}<a class="btn {{ 'btn-warning' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else 'btn-outline-dark' }}" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank" title="{{ 'Hoja desactualizada: reimprimir' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else ('Impresa ' ~ _hj1.impresa_en.strftime('%d/%m %H:%M')) if _hj1 and _hj1.impresa_en else 'Tarjeta de existencia A4' }}"><i class="bi bi-file-earmark-text me-1"></i> Hoja A4{{ ' (reimprimir)' if _hj1 and _hj1.estado == 'DESACTUALIZADA' }}</a>{% endif %}
       {% if puede_act %}<a class="btn btn-success" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar</a>{% endif %}
       {% if puede_editar %}
       <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalCantidad"><i class="bi bi-123 me-1"></i> Corregir cantidad</button>
@@ -152,7 +152,7 @@
 
   {% if misma_paleta %}
   <div class="card mt-3"><div class="card-body">
-    <div class="fw-semibold mb-2">En la misma paleta ({{ b.paleta_txt }}): las medidas salen juntas en su hoja A4</div>
+    <div class="fw-semibold mb-2">En la misma paleta ({{ b.paleta_txt }} de {{ verif_doc_corto(b.packing_doc) }}): las medidas salen juntas en su hoja A4</div>
     <ul class="list-unstyled mb-0">{% for x in misma_paleta %}
       <li class="py-1 border-bottom"><a href="{{ url_for('verif_bulto', bid=x.id) }}" class="fw-semibold">{{ x.numero }}</a> {{ vm.emp(x.empresa) }} {{ x.sku or '' }} {{ x.descripcion }} · <b>{{ '{:,}'.format(x.cantidad_total) }}</b> pzas</li>{% endfor %}</ul>
   </div></div>
