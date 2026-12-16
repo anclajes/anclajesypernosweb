@@ -122,7 +122,7 @@ def _verif_dibujar_etiqueta(cv, x, y, w, h, b, url_qr, borde):
                                  ('ESTADO: ' + estado_prod) if estado_prod else '', 'IMPORTACIÓN' if b.es_importacion else ''] if s)
     cant = f"{b.cantidad_total:,} pzas"
     det = b.detalle_conteo
-    lugar = _verif_texto_pdf((('PALETA ' if b.tipo == 'PALETA' else 'SUELTO ') + (b.ref_bulto or '')).strip())
+    lugar = _verif_texto_pdf(b.lugar_txt)                                  # v43.12: "PALETA #7", "PALETA #7 + #8 (LOTE)"
     pl = _verif_texto_pdf(('PL: ' + b.packing_txt) if b.packing_txt else '')
 
     def _medir(texto, fuente, tam_max, tam_min, ancho, max_lineas):

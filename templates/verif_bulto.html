@@ -20,13 +20,17 @@
   <div class="card mt-2 mb-3" style="background:#ecfdf3;"><div class="card-body">
     <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
     {% if b.reimprimir %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat me-1"></i>La etiqueta pegada tiene los datos de antes: <b>reimprímela</b> (sale con el mismo número {{ b.numero }}) y pégala encima de la vieja.</div>{% endif %}
+    {% if b.paletas %}{% set _hj0 = verif_hoja_estado(c.id, b.paletas[0]) %}{% if _hj0.estado == 'DESACTUALIZADA' %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-file-earmark-text me-1"></i>La hoja A4 de la paleta {{ b.paleta_txt }} ya no tiene los datos de hoy (se agregó o cambió una medida): <b>reimprímela</b> y cámbiala en la mica, pasando las salidas que ya anotaron.</div>{% endif %}{% endif %}
     <div class="d-grid gap-2 d-sm-flex">
-      <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
+      <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
       {% if c.abierta and puede_verificar %}
       {% if b.tipo == 'PALETA' %}
-      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo=b.tipo, ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', packing=b.packing_ref or '', doc=b.packing_doc_id or '') }}"><i class="bi bi-plus-lg me-1"></i> Otro producto en esta paleta</a>
+      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo=b.tipo, ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', estado=b.estado_paleta or '', packing=b.packing_ref or '', doc=b.packing_doc_id or '') }}"><i class="bi bi-plus-lg me-1"></i> Otra medida en esta misma paleta #{{ b.ref_bulto }}</a>
       {% endif %}
-      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> Siguiente bulto</a>
+      <a class="btn btn-outline-primary btn-lg" href="{{ url_for('verif_bulto_nuevo', cid=c.id, ubicacion=b.ubicacion or '') }}"><i class="bi bi-arrow-right me-1"></i> {{ 'Siguiente paleta' if b.tipo == 'PALETA' else 'Siguiente bulto' }}</a>
+      {% endif %}
+      {% if b.paletas %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0]) %}
+      <a class="btn btn-outline-dark btn-lg" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank"><i class="bi bi-file-earmark-text me-1"></i> Terminé la paleta {{ b.paleta_txt }}: hoja A4 ({{ _hj.medidas }} medida{{ 's' if _hj.medidas != 1 }})</a>
       {% endif %}
       {% if puede_act %}<a class="btn btn-success btn-lg" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar inventario</a>{% endif %}
     </div>
@@ -39,7 +43,8 @@
     {% if b.es_importacion %}<span class="badge" style="background:#6f42c1"><i class="bi bi-box-seam"></i> Importación</span>{% endif %}
     {% if b.anulado %}<span class="badge text-bg-secondary">ANULADO</span>{% else %}{{ vm.impreso(b) }}{% endif %}
     <div class="ms-auto d-flex flex-wrap gap-2">
-      {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}])"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
+      {% if not b.anulado %}<button class="btn btn-outline-dark" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> Etiqueta</button>{% endif %}
+      {% if not b.anulado %}{% set _hj1 = verif_hoja_estado(c.id, b.paletas[0]) if b.paletas else None %}<a class="btn {{ 'btn-warning' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else 'btn-outline-dark' }}" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank" title="{{ 'Hoja desactualizada: reimprimir' if _hj1 and _hj1.estado == 'DESACTUALIZADA' else ('Impresa ' ~ _hj1.impresa_en.strftime('%d/%m %H:%M')) if _hj1 and _hj1.impresa_en else 'Tarjeta de existencia A4' }}"><i class="bi bi-file-earmark-text me-1"></i> Hoja A4{{ ' (reimprimir)' if _hj1 and _hj1.estado == 'DESACTUALIZADA' }}</a>{% endif %}
       {% if puede_act %}<a class="btn btn-success" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar</a>{% endif %}
       {% if puede_editar %}
       <button class="btn btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalCantidad"><i class="bi bi-123 me-1"></i> Corregir cantidad</button>
@@ -63,7 +68,8 @@
           {% if b.detalle_conteo %}<div class="text-muted pb-1">{{ b.detalle_conteo }}</div>{% endif %}
         </div>
         <dl class="row mb-0">
-          <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7">{{ b.ref_bulto or '—' }}</dd>
+          <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7"><b>{{ b.paleta_txt or '—' }}</b>{% if b.es_lote %} <span class="badge text-bg-warning">lote contado junto</span>{% endif %}
+            {% if b.estado_paleta_txt %}<span class="badge text-bg-light border">{{ b.estado_paleta_txt }}</span>{% endif %}{% if b.nota_paleta %}<div class="small text-muted">{{ b.nota_paleta }}</div>{% endif %}</dd>
           <dt class="col-5">Ubicación</dt><dd class="col-7">{{ b.ubicacion or '—' }}</dd>
           <dt class="col-5">Packing list</dt><dd class="col-7">
             {% if b.packing_doc %}<a href="{{ url_for('verif_doc', did=b.packing_doc.id) }}" target="_blank"><i class="bi bi-file-earmark-pdf me-1"></i>{{ b.packing_doc.titulo or b.packing_doc.nombre }}</a>{% endif %}
@@ -106,7 +112,7 @@
               <div class="small">{{ b.detalle_conteo }}</div>
             </div>
           </div>
-          <div class="small fw-bold px-2">{{ 'PALETA' if b.tipo == 'PALETA' else 'SUELTO' }} {{ b.ref_bulto or '' }}{% if b.packing_txt %} · PL: {{ b.packing_txt }}{% endif %}</div>
+          <div class="small fw-bold px-2">{{ b.lugar_txt }}{% if b.packing_txt %} · PL: {{ b.packing_txt }}{% endif %}</div>
           <div class="d-flex justify-content-between px-2 py-1 mt-1 border-top" style="font-size:.72rem"><b>{{ b.ubicacion or '' }}</b><span>{{ b.fecha.strftime('%d/%m/%Y') if b.fecha }} · {{ b.verificado_por.nombre_completo if b.verificado_por else '' }}</span></div>
         </div>
         <div class="small text-muted mt-2">El QR abre esta página. Si la etiqueta se cae, busca {{ b.numero }} en la verificación.</div>
@@ -132,6 +138,11 @@
         </tbody>
       </table>
     </div>
+    {% if ficha.mov_desde is defined and ficha.mov_desde %}{% set md = ficha.mov_desde %}
+    <div class="small mb-2 p-2 rounded" style="background:#f8f9fa"><i class="bi bi-arrow-left-right me-1"></i><b>Kardex de {{ vm.emp(b.empresa) }} desde este conteo ({{ b.fecha.strftime('%d/%m %H:%M') }}):</b>
+      {% if md.n %}{% if md.entradas %}<span class="text-success fw-semibold">+{{ '{:,}'.format(md.entradas) }}</span> {% endif %}{% if md.salidas %}<span class="text-danger fw-semibold">−{{ '{:,}'.format(md.salidas) }}</span> {% endif %}<span class="text-muted">({{ md.n }} movimiento{{ 's' if md.n != 1 }}, de todo el producto, no solo de esta paleta)</span>
+      {% else %}<span class="text-muted">sin movimientos</span>{% endif %}</div>
+    {% endif %}
     {% if ficha.ya_verificado %}
     <div class="small"><b>Otros bultos de este producto en esta verificación</b> (total con este: {{ '{:,}'.format(ficha.ya_total + (b.cantidad_total if not b.anulado else 0)) }} pzas):
       <ul class="mb-0">{% for x in ficha.ya_verificado %}<li><a href="{{ x.url }}">{{ x.numero }}</a> · {{ 'paleta' if x.tipo == 'PALETA' else 'suelto' }} {{ x.ref }} · {{ '{:,}'.format(x.cantidad) }} pzas · {{ x.por }}</li>{% endfor %}</ul></div>
@@ -141,7 +152,7 @@
 
   {% if misma_paleta %}
   <div class="card mt-3"><div class="card-body">
-    <div class="fw-semibold mb-2">En la misma paleta ({{ b.ref_bulto }})</div>
+    <div class="fw-semibold mb-2">En la misma paleta ({{ b.paleta_txt }}): las medidas salen juntas en su hoja A4</div>
     <ul class="list-unstyled mb-0">{% for x in misma_paleta %}
       <li class="py-1 border-bottom"><a href="{{ url_for('verif_bulto', bid=x.id) }}" class="fw-semibold">{{ x.numero }}</a> {{ vm.emp(x.empresa) }} {{ x.sku or '' }} {{ x.descripcion }} · <b>{{ '{:,}'.format(x.cantidad_total) }}</b> pzas</li>{% endfor %}</ul>
   </div></div>

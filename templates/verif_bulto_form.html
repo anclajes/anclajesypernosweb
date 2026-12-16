@@ -64,13 +64,38 @@
       </div>
       <div class="row g-2">
         <div class="col-12 col-sm-5">
-          <label class="form-label fw-semibold mb-1" for="vRef" id="vRefLbl">N° o referencia de la paleta</label>
-          <input class="form-control" id="vRef" name="ref_bulto" maxlength="100" value="{{ b.ref_bulto if b and b.ref_bulto else previo.ref or '' }}" placeholder="6#, paleta azul del portón...">
+          <label class="form-label fw-semibold mb-1" for="vRef" id="vRefLbl">N° de paleta</label>
+          <input class="form-control fw-bold fs-5" id="vRef" name="ref_bulto" maxlength="100" value="{{ b.ref_bulto if b and b.ref_bulto else previo.ref or '' }}" placeholder="7" autocomplete="off">
+          <div class="form-text" id="vRefAyuda">Solo el número (7). Así se juntan las medidas de la paleta en su hoja A4.</div>
         </div>
         <div class="col-12 col-sm-7">
           <label class="form-label fw-semibold mb-1" for="vUbic">Ubicación</label>
           <input class="form-control" id="vUbic" name="ubicacion" maxlength="200" value="{{ b.ubicacion if b else (previo.ubicacion or c.almacen) }}" placeholder="{{ c.almacen }} - fila B, junto a la puerta...">
         </div>
+      </div>
+      {# v43.12: lote, estado y nota de la paleta (antes iban dentro del N°: "#2 #3(sellado)") #}
+      {% set v_est = b.estado_paleta if b else (previo.estado or '') %}
+      <div id="vPalExtra" class="mt-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span class="small fw-semibold me-1">Estado:</span>
+          {% for k, t in estados_paleta.items() %}
+          <input type="radio" class="btn-check" name="estado_paleta" id="ePal{{ k }}" value="{{ k }}" {{ 'checked' if v_est == k }}>
+          <label class="btn btn-sm btn-outline-secondary" for="ePal{{ k }}">{{ t }}</label>
+          {% endfor %}
+          <button type="button" class="btn btn-sm btn-link text-muted p-0 ms-1" onclick="document.querySelectorAll('[name=estado_paleta]').forEach(function(x){x.checked=false})">sin estado</button>
+        </div>
+        <div class="row g-2">
+          <div class="col-12 col-sm-5">
+            <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="vLoteChk" {{ 'checked' if b and b.lote_con }}>
+              <label class="form-check-label small" for="vLoteChk">La conté <b>junto con otra paleta</b> (lote)</label></div>
+            <input class="form-control form-control-sm {{ '' if b and b.lote_con else 'd-none' }}" id="vLote" name="lote_con" maxlength="60" value="{{ b.lote_con if b and b.lote_con else '' }}" placeholder="N° de la otra paleta: 8 (o 8, 9)" aria-label="N° de las otras paletas del lote">
+          </div>
+          <div class="col-12 col-sm-7">
+            <label class="form-label small mb-1" for="vNotaPal">Nota de la paleta (opcional)</label>
+            <input class="form-control form-control-sm" id="vNotaPal" name="nota_paleta" maxlength="200" value="{{ b.nota_paleta if b and b.nota_paleta else '' }}" placeholder="ambas salieron de la fila B, film roto...">
+          </div>
+        </div>
+        <div id="vMismaPal" class="small mt-2"></div>
       </div>
       {% set doc_sel = b.packing_doc_id if b else previo.doc %}
       <details class="mt-3" {{ 'open' if (b and (b.packing_doc_id or b.packing_ref or b.cantidad_packing is not none)) or previo.packing or previo.doc }}>
@@ -253,10 +278,45 @@
   // ---- 1. tipo ----
   function tipoCambio() {
     var paleta = $('tPaleta').checked;
-    $('vRefLbl').textContent = paleta ? 'N° o referencia de la paleta' : 'Referencia del bulto (opcional)';
-    $('vRef').placeholder = paleta ? '6#, paleta azul del portón...' : 'caja junto a la balanza...';
+    $('vRefLbl').textContent = paleta ? 'N° de paleta' : 'Referencia del bulto (opcional)';
+    $('vRef').placeholder = paleta ? '7' : 'caja junto a la balanza...';
+    $('vRef').classList.toggle('fw-bold', paleta); $('vRef').classList.toggle('fs-5', paleta);
+    $('vRefAyuda').classList.toggle('d-none', !paleta);
+    $('vPalExtra').classList.toggle('d-none', !paleta);
   }
   $('tPaleta').addEventListener('change', tipoCambio); $('tSuelto').addEventListener('change', tipoCambio); tipoCambio();
+  // v43.12: lote y qué hay ya en esa paleta
+  $('vLoteChk').addEventListener('change', function () {
+    $('vLote').classList.toggle('d-none', !this.checked);
+    if (this.checked) $('vLote').focus(); else $('vLote').value = '';
+  });
+  var URL_PALETA = {{ url_for('verif_api_paleta', cid=c.id)|tojson }}, BULTO_ID = {{ (b.id if b else 0)|tojson }}, tPal = null;
+  function mismaPaleta() {
+    var box = $('vMismaPal'), n = $('vRef').value.trim();
+    if (!$('tPaleta').checked || !n) { box.innerHTML = ''; return; }
+    fetch(URL_PALETA + '?n=' + encodeURIComponent(n) + '&excluir=' + BULTO_ID, {headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        box.innerHTML = '';
+        if (!d.ok) return;
+        var div = el('div', {cls: 'alert py-2 px-2 mb-0 ' + (d.medidas.length >= 4 ? 'alert-warning' : 'alert-secondary')});
+        if (!d.medidas.length) {
+          div.appendChild(el('span', {text: 'Paleta #' + d.paleta + ': es la primera medida que registras en esta paleta.'}));
+        } else {
+          div.appendChild(el('b', {text: 'En la paleta #' + d.paleta + ' ya hay ' + d.medidas.length + ' medida(s): '}));
+          d.medidas.forEach(function (m, i) {
+            div.appendChild(el('div', {text: 'ABCDEFGH'[i] + ' · ' + m.sku + ' · ' + m.cantidad.toLocaleString('en-US') + ' pzas (' + m.numero + ')' + (m.lote ? ' · lote ' + m.lote : '')}));
+          });
+          div.appendChild(el('div', {cls: 'mt-1', text: d.medidas.length >= 4
+            ? 'Esta sería la medida ' + (d.medidas.length + 1) + ': la hoja A4 de la paleta saldrá en 2 hojas.'
+            : 'Esta será la medida ' + 'ABCD'[d.medidas.length] + ' de la paleta (todas salen en la misma hoja A4).'}));
+        }
+        box.appendChild(div);
+      }).catch(function () {});
+  }
+  $('vRef').addEventListener('input', function () { clearTimeout(tPal); tPal = setTimeout(mismaPaleta, 350); });
+  $('tPaleta').addEventListener('change', mismaPaleta); $('tSuelto').addEventListener('change', mismaPaleta);
+  mismaPaleta();
 
   // ---- 1b. packing list ----
   var URL_SUBIR_DOC = {{ url_for('verif_doc_subir', cid=c.id)|tojson }};

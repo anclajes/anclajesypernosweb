@@ -9,7 +9,7 @@ corrige Gerencia con las herramientas de siempre. Nada se borra: un bulto mal re
 import json
 from models import db, hora_peru
 
-__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion', 'VerifCambio']
+__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion', 'VerifCambio', 'VerifHoja']
 
 
 class VerifCampana(db.Model):
@@ -44,7 +44,11 @@ class VerifBulto(db.Model):
 
     # --- dónde está ---
     tipo = db.Column(db.String(10), nullable=False, default='PALETA')     # PALETA / SUELTO
-    ref_bulto = db.Column(db.String(100))                                 # texto libre: "6#", "paleta azul junto al portón"
+    ref_bulto = db.Column(db.String(100))                                 # PALETA: solo el N° ("7"); SUELTO: texto libre
+    # v43.12: la paleta separada en datos (antes todo iba en ref_bulto: "#2 #3(sellado)")
+    lote_con = db.Column(db.String(60))          # otras paletas contadas JUNTO con esta (lote): "8" o "8,9"
+    estado_paleta = db.Column(db.String(12))     # SELLADA / ABIERTA / FONDO
+    nota_paleta = db.Column(db.String(200))      # "ambos salieron de la fila B"
     ubicacion = db.Column(db.String(200))                                 # texto libre: "ALMACEN 2 - fila B"
 
     # --- packing list (opcional) ---
@@ -100,6 +104,43 @@ class VerifBulto(db.Model):
     product_importbolts = db.relationship('ProductImportBolts')
     packing_doc = db.relationship('VerifDoc', foreign_keys=[packing_doc_id])
     registro_auditoria = db.relationship('RegistroAuditoria')
+
+    # ---------------- v43.12 · paleta ----------------
+    @property
+    def paletas(self):
+        """N° de las paletas físicas de este bulto: ['7'] o, si es un lote contado junto, ['7', '8']."""
+        if self.tipo != 'PALETA' or not (self.ref_bulto or '').strip():
+            return []
+        res = [self.ref_bulto.strip().upper()]
+        for x in (self.lote_con or '').split(','):
+            x = x.strip().upper()
+            if x and x not in res:
+                res.append(x)
+        return res
+
+    @property
+    def es_lote(self):
+        return len(self.paletas) > 1
+
+    @property
+    def paleta_txt(self):
+        """'#7', '#7 + #8' (lote) o la referencia del suelto."""
+        if self.tipo != 'PALETA':
+            return (self.ref_bulto or '').strip()
+        if not self.paletas:
+            return (self.ref_bulto or '').strip()
+        return ' + '.join('#' + p for p in self.paletas)
+
+    @property
+    def lugar_txt(self):
+        """'PALETA #7', 'PALETA #7 + #8 (LOTE)', 'SUELTO junto a la puerta'."""
+        if self.tipo == 'PALETA':
+            return ('PALETA ' + self.paleta_txt + (' (LOTE)' if self.es_lote else '')).strip()
+        return ('SUELTO ' + (self.ref_bulto or '')).strip()
+
+    @property
+    def estado_paleta_txt(self):
+        return {'SELLADA': 'sellada', 'ABIERTA': 'abierta', 'FONDO': 'fondo / restos'}.get(self.estado_paleta or '', '')
 
     @property
     def numero(self):
@@ -243,3 +284,17 @@ class VerifCambio(db.Model):
     fecha = db.Column(db.DateTime, default=hora_peru, index=True)
 
     campana = db.relationship('VerifCampana')
+
+
+class VerifHoja(db.Model):
+    """v43.12 · Hoja A4 (tarjeta de existencia) impresa por paleta. 'firma' resume lo que llevaba la hoja: si los bultos
+    de la paleta cambian (otra medida, otra cantidad, lote...), la firma ya no coincide y se avisa "reimprimir"."""
+    __tablename__ = 'verif_hoja'
+    id = db.Column(db.Integer, primary_key=True)
+    campana_id = db.Column(db.Integer, db.ForeignKey('verif_campana.id'), nullable=False, index=True)
+    paleta = db.Column(db.String(20), nullable=False)
+    firma = db.Column(db.String(64))
+    veces = db.Column(db.Integer, default=0)
+    impresa_en = db.Column(db.DateTime)
+    impresa_por = db.Column(db.String(150))
+    __table_args__ = (db.UniqueConstraint('campana_id', 'paleta', name='uq_verif_hoja_paleta'),)

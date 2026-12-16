@@ -10,7 +10,7 @@
 # =====================================================================================
 import difflib
 import unicodedata
-from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, Proveedor
+from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja, Proveedor
 
 VERIF_ROLES = ('admin', 'almacen', 'auditor_stock')            # verifican
 VERIF_ROLES_GESTION = ('admin', 'almacen')                      # crean / cierran verificaciones, anulan cualquier bulto
@@ -104,13 +104,67 @@ def _verif_proveedores_imp():
     return sorted(n for n in nombres if n)
 
 
+VERIF_ESTADOS_PALETA = {'SELLADA': 'Sellada', 'ABIERTA': 'Abierta', 'FONDO': 'Fondo / restos'}
+
+
+def _verif_num_paleta(txt):
+    """'#7', 'paleta 7', ' 7# ' → '7'. Admite letras ('7A')."""
+    t = re.sub(r'(?i)\bpaleta\b|N[º°o]\.?', ' ', str(txt or '')).replace('#', ' ')
+    t = ' '.join(t.split()).upper()
+    return t[:20]
+
+
+def _verif_separar_paleta(texto):
+    """Separa lo que antes se escribía todo junto: '#4 #5 (ambos salieron)' → ('4', ['5'], None, 'ambos salieron');
+    '#2 #3(sellado)' → ('2', ['3'], 'SELLADA', None); '#8 (abierto)' → ('8', [], 'ABIERTA', None).
+    Si no hay ningún número, devuelve (None, ...) y no se toca."""
+    t = ' '.join(str(texto or '').split())
+    notas = re.findall(r'\(([^)]*)\)', t)
+    fuera = re.sub(r'\([^)]*\)', ' ', t)
+    nums = []
+    for n in re.findall(r'\d+[A-Z]?\b', fuera.upper()):
+        if n not in nums:
+            nums.append(n)
+    if not nums:
+        return None, [], None, None
+    estado = None
+    resto = []
+    for x in notas + [re.sub(r'#?\s*\d+[A-Za-z]?\b|#|\bpaletas?\b', ' ', fuera, flags=re.I)]:
+        x = ' '.join(x.split()).strip(' ,;-')
+        if not x:
+            continue
+        if re.fullmatch(r'(?i)sellad[ao]s?', x):
+            estado = 'SELLADA'
+        elif re.fullmatch(r'(?i)abiert[ao]s?', x):
+            estado = 'ABIERTA'
+        elif re.fullmatch(r'(?i)(fondo|restos?)', x):
+            estado = 'FONDO'
+        else:
+            resto.append(x)
+    return nums[0], nums[1:], estado, ('; '.join(resto)[:200] or None)
+
+
+def _verif_en_paleta(b, num):
+    return num in b.paletas
+
+
+def _verif_bultos_paleta(cid, num, excluir=None):
+    """Bultos vigentes de la verificación que están en la paleta N° num (incluye los lotes que la cubren)."""
+    num = _verif_num_paleta(num)
+    if not num:
+        return []
+    return [x for x in VerifBulto.query.filter(VerifBulto.campana_id == cid, VerifBulto.anulado.is_(False),
+                                               VerifBulto.tipo == 'PALETA').order_by(VerifBulto.id).all()
+            if num in x.paletas and x.id != excluir]
+
+
 def _asegurar_verif():
     """Crea las tablas del módulo si faltan (una sola vez). No toca ninguna tabla existente."""
     global _verif_listo
     if _verif_listo:
         return True
     try:
-        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio):
+        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
         # v43.1: packing list con nombre y relacionado a cada bulto
         _agregar_columnas_si_faltan('verif_doc', [('titulo', 'VARCHAR(150)')])
@@ -119,6 +173,20 @@ def _asegurar_verif():
         _agregar_columnas_si_faltan('verif_campana', [('periodo_id', 'INTEGER')])
         _agregar_columnas_si_faltan('verif_bulto', [('registro_auditoria_id', 'INTEGER')])
         _agregar_columnas_si_faltan('verif_bulto', [('es_importacion', 'BOOLEAN')])     # v43.6
+        # v43.12: la paleta en datos separados; al crearse se separa lo ya escrito ("#2 #3(sellado)" → 2, lote 3, sellada)
+        from sqlalchemy import inspect as _sa_insp2
+        paleta_nueva = 'estado_paleta' not in {c['name'] for c in _sa_insp2(db.engine).get_columns('verif_bulto')}
+        _agregar_columnas_si_faltan('verif_bulto', [('lote_con', 'VARCHAR(60)'), ('estado_paleta', 'VARCHAR(12)'),
+                                                    ('nota_paleta', 'VARCHAR(200)')])
+        if paleta_nueva:
+            for b in VerifBulto.query.filter(VerifBulto.tipo == 'PALETA').all():
+                antes = b.ref_bulto or ''
+                num, lote, estado, nota = _verif_separar_paleta(antes)
+                if num and (num != antes.strip() or lote or estado or nota):
+                    b.ref_bulto, b.lote_con, b.estado_paleta, b.nota_paleta = num, ','.join(lote) or None, estado, nota
+                    b.anotar('Sistema', 'PALETA SEPARADA', f"«{antes}» → paleta {b.paleta_txt}"
+                                                           f"{(' · ' + b.estado_paleta_txt) if estado else ''}{(' · ' + nota) if nota else ''}")
+            db.session.commit()
         # v43.10: proveedor, fecha de llegada y Nº de importación del packing list (al crearse se llenan leyendo el nombre)
         from sqlalchemy import inspect as _sa_inspect
         nuevas = 'numero_importacion' not in {c['name'] for c in _sa_inspect(db.engine).get_columns('verif_doc')}
@@ -403,7 +471,7 @@ def _verif_ya_verificado(campana_id, empresa, pid, excluir_id=None):
 
 
 def _verif_bulto_mini(b):
-    return {'id': b.id, 'numero': b.numero, 'tipo': b.tipo, 'ref': b.ref_bulto or '', 'cantidad': b.cantidad_total,
+    return {'id': b.id, 'numero': b.numero, 'tipo': b.tipo, 'ref': b.paleta_txt or '', 'cantidad': b.cantidad_total,
             'detalle': b.detalle_conteo, 'ubicacion': b.ubicacion or '', 'fecha': b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha else '',
             'por': _verif_usuario_nombre(b.verificado_por), 'url': url_for('verif_bulto', bid=b.id)}
 
@@ -549,7 +617,7 @@ def verif_campana(cid):
         return _verif_denegado()
     c = _verif_campana_o_404(cid)
     vigentes = VerifBulto.query.filter_by(campana_id=c.id, anulado=False).all()
-    refs_paleta = {_verif_norm(b.ref_bulto) for b in vigentes if b.tipo == 'PALETA' and (b.ref_bulto or '').strip()}
+    refs_paleta = {p for b in vigentes if b.tipo == 'PALETA' for p in b.paletas}     # v43.12: cuenta las paletas físicas (lotes incluidos)
     kpi = {
         'bultos': len(vigentes),
         'paletas': len(refs_paleta),
@@ -698,10 +766,11 @@ def _verif_form_ctx(c, b=None):
     previo = {}
     if not b:
         # "Otro producto en esta misma paleta": vuelve con el mismo tipo, referencia, ubicación y packing
-        previo = {k: (request.args.get(k) or '').strip() for k in ('tipo', 'ref', 'ubicacion', 'packing')}
+        previo = {k: (request.args.get(k) or '').strip() for k in ('tipo', 'ref', 'ubicacion', 'packing', 'estado')}
         previo['doc'] = _verif_int(request.args.get('doc')) or None
     docs = [d for d in c.docs if d.activo]
     return dict(c=c, b=b, ficha=ficha, previo=previo, estados=_verif_estados_fisicos(), max_fotos=VERIF_MAX_FOTOS,
+                estados_paleta=VERIF_ESTADOS_PALETA,
                 docs=docs, familias=_verif_familias(),
                 estados_prod=sorted(set(_verif_estados_productos()) | {e for e in map(_verif_estado, _verif_estados_fisicos()) if e}))
 
@@ -761,6 +830,19 @@ def verif_bulto_guardar(cid):
 
     tipo = f.get('tipo') if f.get('tipo') in ('PALETA', 'SUELTO') else 'PALETA'
     ref = ' '.join((f.get('ref_bulto') or '').split())[:100]
+    lote, estado_pal, nota_pal = [], None, None
+    if tipo == 'PALETA':                                                  # v43.12: N° de paleta + lote + estado + nota
+        n_, lote_, est_, nota_ = _verif_separar_paleta(ref)      # si escribieron "#4 #5 (sellado)" en el N°, se separa
+        ref = n_ or _verif_num_paleta(ref)
+        for x in lote_ + re.split(r'[,;/+ ]+|\by\b', (f.get('lote_con') or '').replace('#', ' ')):
+            x = _verif_num_paleta(x)
+            if x and x != ref and x not in lote:
+                lote.append(x)
+        estado_pal = f.get('estado_paleta') if f.get('estado_paleta') in VERIF_ESTADOS_PALETA else est_
+        nota_pal = ' '.join((f.get('nota_paleta') or '').split())[:200] or nota_
+        if not ref:
+            return {'ok': False, 'msg': 'Escribe el N° de la paleta (solo el número, por ejemplo 7). '
+                                        'Así el sistema junta las medidas de una misma paleta en su hoja A4.'}
     ubic = ' '.join((f.get('ubicacion') or '').split())[:200] or c.almacen
     packing_ref = ' '.join((f.get('packing_ref') or '').split())[:150] or None
     packing_doc = None
@@ -816,10 +898,11 @@ def verif_bulto_guardar(cid):
         db.session.add(b)
     else:
         antes = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
-                 'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
+                 'ref': b.lugar_txt, 'ubicacion': b.ubicacion or '',
                  'packing': f"{b.packing_txt} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
 
     b.tipo, b.ref_bulto, b.ubicacion = tipo, ref or None, ubic
+    b.lote_con, b.estado_paleta, b.nota_paleta = (','.join(lote) or None), estado_pal, nota_pal
     b.packing_ref, b.cantidad_packing = packing_ref, cant_packing
     b.packing_doc_id = packing_doc.id if packing_doc else None
     b.packing_doc = packing_doc
@@ -843,10 +926,10 @@ def verif_bulto_guardar(cid):
     db.session.flush()
 
     if nuevo:
-        b.anotar(usuario, 'VERIFICADO', f"{b.cantidad_total:,} pzas · {b.tipo} {b.ref_bulto or ''}".strip())
+        b.anotar(usuario, 'VERIFICADO', f"{b.cantidad_total:,} pzas · {b.lugar_txt}".strip())
     else:
         despues = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
-                   'ref': f"{b.tipo} {b.ref_bulto or ''}".strip(), 'ubicacion': b.ubicacion or '',
+                   'ref': b.lugar_txt, 'ubicacion': b.ubicacion or '',
                    'packing': f"{b.packing_txt} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
         cambios = [f"{k}: {antes[k]} → {despues[k]}" for k in antes if str(antes[k]) != str(despues[k])]
         b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
@@ -879,12 +962,16 @@ def verif_bulto(bid):
     if b.empresa in ('ANCLAJES', 'IMPORTBOLTS'):
         pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
         ficha = _verif_ficha(b.empresa, pid, b.campana_id, b.id)
+        if ficha is not None and b.fecha:                                  # v43.12: lo que se movió desde el conteo
+            try:
+                ficha['mov_desde'] = _verif_mov_desde(b.empresa, pid, b.fecha)
+            except Exception:
+                db.session.rollback()
     misma_paleta = []
-    if b.tipo == 'PALETA' and (b.ref_bulto or '').strip():
-        ref = _verif_norm(b.ref_bulto)
-        misma_paleta = [x for x in VerifBulto.query.filter(VerifBulto.campana_id == b.campana_id, VerifBulto.id != b.id,
-                                                            VerifBulto.anulado.is_(False), VerifBulto.tipo == 'PALETA').all()
-                        if _verif_norm(x.ref_bulto) == ref]
+    for num in b.paletas:                                                 # v43.12: también los lotes que cubren la paleta
+        for x in _verif_bultos_paleta(b.campana_id, num, excluir=b.id):
+            if x not in misma_paleta:
+                misma_paleta.append(x)
     return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
                            puede_editar=_verif_puede_editar(b), puede_verificar=_verif_puede(),
                            gestion=_verif_rol() in VERIF_ROLES_GESTION, formatos=VERIF_FORMATOS_ETIQUETA,
@@ -1122,7 +1209,7 @@ def _verif_resumen(c):
         else:
             g_.update(stock=None, ubicacion='', dif=None, stock_otra=None, mov=None, sugerido=None, dif_sugerido=None)
         g_['envio'] = _verif_estado_envio(g_['bultos'], g_['total'])
-        g_['refs'] = ', '.join(sorted({(f"{x.ref_bulto}" if x.ref_bulto else ('suelto' if x.tipo == 'SUELTO' else 'paleta s/ref'))
+        g_['refs'] = ', '.join(sorted({(x.paleta_txt if x.ref_bulto else ('suelto' if x.tipo == 'SUELTO' else 'paleta s/ref'))
                                        for x in g_['bultos']}, key=lambda s: _verif_norm(s)))
         filas.append(g_)
     orden_emp = {'ANCLAJES': 0, 'IMPORTBOLTS': 1, 'NINGUNO': 2}
@@ -1346,7 +1433,8 @@ def verif_excel(cid):
           'Dif. packing', 'Stock sistema al verificar', 'Stock otra empresa', 'Ubicación en sistema', 'Estado físico',
           'Observaciones', 'Etiquetas impresas', 'Estado'],
          [[b.numero, b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha else '', _verif_usuario_nombre(b.verificado_por), b.tipo,
-           b.ref_bulto or '', b.ubicacion or '', VERIF_EMPRESAS.get(b.empresa, b.empresa), b.sku or '', b.descripcion or '',
+           (b.paleta_txt + (f" ({b.estado_paleta_txt})" if b.estado_paleta_txt else '') + (f" · {b.nota_paleta}" if b.nota_paleta else '')).strip(),
+           b.ubicacion or '', VERIF_EMPRESAS.get(b.empresa, b.empresa), b.sku or '', b.descripcion or '',
            b.familia or '', b.calidad or '', b.num_cajas or None, b.pzas_por_caja or None, b.sueltas or None, b.cantidad_total,
            b.packing_txt, b.cantidad_packing, b.dif_packing, b.stock_sistema, b.stock_otra, b.ubicacion_sistema or '',
            b.estado_fisico or '', b.observaciones or '', b.impresiones or 0,
@@ -1403,7 +1491,7 @@ def _verif_ubicacion_propuesta(bultos):
     """'ALMACEN 2 · PALETA #1 + ALMACEN 2 - FILA B · PALETA #7' (sin repetir), para la ubicación del producto."""
     partes = []
     for b in bultos:
-        lugar = ('PALETA ' + (b.ref_bulto or '').strip()).strip() if b.tipo == 'PALETA' else 'SUELTO'
+        lugar = ('PALETA ' + b.paleta_txt).strip() if b.tipo == 'PALETA' else 'SUELTO'
         txt = ' · '.join(x for x in [(b.ubicacion or '').strip(), lugar] if x).upper()
         if txt and txt not in partes:
             partes.append(txt)
@@ -1427,7 +1515,7 @@ def _verif_registro_para(c, emp, prod, bultos, per):
         conteo_por[b.verificado_por_id] = conteo_por.get(b.verificado_por_id, 0) + 1
     trabajador_id = max(conteo_por, key=conteo_por.get) or session['user_id']
     obs = (f"VERIFICACIÓN POR BULTO «{c.nombre}» ({c.almacen}). " +
-           '; '.join(f"{b.numero} {'paleta ' + (b.ref_bulto or 's/ref') if b.tipo == 'PALETA' else 'suelto'}"
+           '; '.join(f"{b.numero} {'paleta ' + (b.paleta_txt or 's/ref') if b.tipo == 'PALETA' else 'suelto'}"
                      f"{(' ' + b.ubicacion) if b.ubicacion else ''}: {b.cantidad_total:,}"
                      f"{(' (' + b.detalle_conteo + ')') if b.detalle_conteo else ''} — {_verif_usuario_nombre(b.verificado_por)}"
                      for b in bultos))
@@ -1866,3 +1954,19 @@ def _dict_sin_importacion(d):
 
 
 app.add_template_filter(_dict_sin_importacion, 'dict_sin_importacion')
+
+
+
+# ------------------------------------------------ v43.12 · ¿qué hay ya en esta paleta? (aviso del formulario) ------------------------------------------------
+@app.route('/verificacion/<int:cid>/api/paleta')
+def verif_api_paleta(cid):
+    if not _verif_puede(VERIF_ROLES_VER):
+        return {'ok': False}, 403
+    _asegurar_verif()
+    num = _verif_num_paleta(_verif_separar_paleta(request.args.get('n'))[0] or request.args.get('n'))
+    if not num:
+        return {'ok': False}
+    bultos = _verif_bultos_paleta(cid, num, excluir=_verif_int(request.args.get('excluir')) or None)
+    return {'ok': True, 'paleta': num,
+            'medidas': [{'numero': x.numero, 'sku': x.sku or (x.descripcion or '')[:40], 'cantidad': x.cantidad_total or 0,
+                         'lote': x.paleta_txt if x.es_lote else ''} for x in bultos]}

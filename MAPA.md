@@ -972,6 +972,24 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   · La insignia IMPORTACIÓN Nº del producto es un enlace que filtra por esa importación (ícono de embudo).
   · En la verificación, cada packing list tiene "Ver en inventario" (→ inventario general filtrado).
 
+- v43.12 · HOJA A4 POR PALETA ("tarjeta de existencia", blanco y negro) · modulos/verificacion/hojas.py (exec después de
+  etiquetas.py). Rutas: `verif_hojas` POST /verificacion/hojas (ids desde "Imprimir" → opción "Hoja A4 por paleta" en
+  _verif_imprimir.html) y `verif_hoja` GET /verificacion/<cid>/hoja?bulto=ID | ?paleta=N.
+  · PALETA EN DATOS SEPARADOS (VerifBulto): `ref_bulto` = solo el N° ("7"; SUELTO sigue texto libre), `lote_con` ("8" o
+    "8,9": paletas contadas JUNTO), `estado_paleta` SELLADA/ABIERTA/FONDO, `nota_paleta`. Propiedades `paletas`, `es_lote`,
+    `paleta_txt` ("#7 + #8"), `lugar_txt`, `estado_paleta_txt`. Al crearse las columnas se separó lo ya escrito
+    (`_verif_separar_paleta`: "#2 #3(sellado)" → 2, lote 3, SELLADA; queda anotado "PALETA SEPARADA" en el historial). El
+    form también separa si escriben "#4 #5 (sellado)" en el N°. El N° es obligatorio en PALETA.
+  · Una hoja por PALETA FÍSICA = bultos vigentes de la verificación con ese N° o que lo cubren por lote
+    (`_verif_bultos_paleta`). 1 medida: hoja completa · 2: apiladas · 3: cuadrícula 2×2 con 4.° cuadro NOTAS / RECUENTO ·
+    4: 2×2 · 5+: varias hojas de 4 (letras siguen E, F...). Cada medida: letra, código, contado (no es stock), lote, "TAMBIÉN EN"
+    (`_verif_tambien_en`: mismo producto en otras paletas/sueltos de cualquier verificación) y QR a su bulto.
+  · `VerifHoja` (campana, paleta, firma, veces, impresa_en/por): firma = hash de lo impreso; `verif_hoja_estado(cid, n)` →
+    NUNCA / OK / DESACTUALIZADA (se avisa en el bulto, en el aviso de guardado y en la lista de la verificación).
+  · Formulario: N° de paleta grande, Estado, "La conté junto con otra paleta (lote)", Nota, y aviso en vivo "En la paleta #12
+    ya hay N medida(s)…" (`verif_api_paleta`). Aviso de guardado: "Otra medida en esta misma paleta #N" (trae N°, ubicación,
+    estado), "Siguiente paleta", "Terminé la paleta #N: hoja A4". Bulto: botón "Hoja A4" + Kardex desde el conteo.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

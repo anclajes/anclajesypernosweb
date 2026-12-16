@@ -114,7 +114,7 @@
             <td class="nuevo" data-t="Según la verificación">
               <label class="small text-muted d-block" for="vUbic">Almacén y paleta (puedes corregirla)</label>
               <input type="text" class="form-control text-uppercase" name="ubicacion" id="vUbic" maxlength="200" value="{{ comp.ubic_prop }}">
-              <div class="small text-muted mt-1">Sale de los bultos: {% for b in bultos %}{{ b.numero }} = {{ (b.ubicacion or '—') }}{{ (' · PALETA ' ~ b.ref_bulto) if b.tipo == 'PALETA' and b.ref_bulto else '' }}{{ ', ' if not loop.last }}{% endfor %}</div>
+              <div class="small text-muted mt-1">Sale de los bultos: {% for b in bultos %}{{ b.numero }} = {{ (b.ubicacion or '—') }}{{ (' · PALETA ' ~ b.paleta_txt) if b.tipo == 'PALETA' and b.ref_bulto else '' }}{{ ', ' if not loop.last }}{% endfor %}</div>
             </td>
             <td class="text-center" data-t="Actualizar"><div class="form-check form-switch d-inline-block"><input class="form-check-input ap" type="checkbox" role="switch" name="ap_ubicacion" value="1" id="apUbic" {{ 'checked' if ubic_dist }} style="transform:scale(1.3)" aria-label="Actualizar la ubicación"></div></td>
           </tr>
@@ -185,7 +185,7 @@
       <thead class="small table-light"><tr><th>Bulto</th><th>Lugar</th><th class="text-end">Cantidad</th><th>Packing list</th><th>Verificó</th></tr></thead>
       <tbody>{% for b in bultos %}<tr>
         <td data-t="Bulto"><a href="{{ url_for('verif_bulto', bid=b.id) }}">{{ b.numero }}</a>{% if b.es_importacion %} <span class="badge" style="background:#6f42c1">IMP</span>{% endif %}</td>
-        <td data-t="Lugar" class="small">{{ b.ubicacion or '' }}{{ (' · PALETA ' ~ b.ref_bulto) if b.tipo == 'PALETA' else ' · suelto' }}</td>
+        <td data-t="Lugar" class="small">{{ b.ubicacion or '' }}{{ (' · PALETA ' ~ b.paleta_txt) if b.tipo == 'PALETA' else ' · suelto' }}</td>
         <td data-t="Cantidad" class="text-end fw-semibold">{{ '{:,}'.format(b.cantidad_total) }}<div class="small text-muted">{{ b.detalle_conteo or '' }}</div></td>
         <td data-t="Packing list" class="small">{{ b.packing_txt or '—' }}{% if b.cantidad_packing is not none %} · {{ vm.packing(b) }}{% endif %}</td>
         <td data-t="Verificó" class="small">{{ b.verificado_por.nombre_completo if b.verificado_por else '' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m %H:%M') if b.fecha }}</div></td>

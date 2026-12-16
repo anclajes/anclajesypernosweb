@@ -3,11 +3,28 @@
   <div class="modal-dialog modal-dialog-centered">
     <form class="modal-content" method="post" action="{{ url_for('verif_etiquetas') }}" target="_blank" id="formVerifImprimir">
       <div class="modal-header">
-        <h5 class="modal-title" id="tituloVerifImprimir"><i class="bi bi-printer me-1"></i> Imprimir etiquetas</h5>
+        <h5 class="modal-title" id="tituloVerifImprimir"><i class="bi bi-printer me-1"></i> Imprimir</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" name="ids" id="vimpIds">
+        {# v43.12: etiquetas adhesivas o la hoja A4 por paleta #}
+        <div class="btn-group w-100 mb-3" role="group" aria-label="Qué imprimir">
+          <input type="radio" class="btn-check" name="que" id="vimpQueEtq" value="etiquetas" checked>
+          <label class="btn btn-outline-dark" for="vimpQueEtq"><i class="bi bi-sticky me-1"></i> Etiquetas adhesivas</label>
+          <input type="radio" class="btn-check" name="que" id="vimpQueHoja" value="hojas">
+          <label class="btn btn-outline-dark" for="vimpQueHoja"><i class="bi bi-file-earmark-text me-1"></i> Hoja A4 por paleta</label>
+        </div>
+        <div id="vimpHoja" class="d-none">
+          <p class="mb-2">Sale <b>una hoja por paleta</b> con <b>todas sus medidas</b> (aunque marques una sola), en papel bond A4 y en blanco y negro.</p>
+          <ul class="small text-muted mb-2 ps-3">
+            <li>1 medida: hoja completa · 2: una arriba y otra abajo · 3 o 4: en cuadros (con 3, el 4.° cuadro es para notas).</li>
+            <li>Cada medida con su QR, lo contado, "también en" (otras paletas del mismo código) y su tabla de salidas.</li>
+            <li>Un lote contado junto (#2 + #3) sale en la hoja de cada paleta. Los bultos sueltos salen con su propia hoja.</li>
+          </ul>
+          <div class="small">Para la mica de la paleta. Imprime al 100 %.</div>
+        </div>
+        <div id="vimpEtq">
         <p class="mb-3"><b id="vimpCuantas">0</b> etiqueta(s) en papel adhesivo A4.</p>
         <div class="mb-3">
           <label class="form-label fw-semibold" for="vimpFormato">Formato de la hoja</label>
@@ -38,6 +55,7 @@
           </div>
         </details>
         <div class="alert alert-warning small mb-0 py-2"><i class="bi bi-exclamation-triangle me-1"></i>Al imprimir elige escala <b>100 % / Tamaño real</b> (no "Ajustar a la página") o las etiquetas no calzarán.</div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -78,10 +96,22 @@
     document.getElementById('vimpSeguirBtn').onclick = function () { ini.value = sig; pintar(); };
   }
   sel.addEventListener('change', function () { ini.value = 1; s('formato', sel.value); pintar(); });
+  var form = document.getElementById('formVerifImprimir');
+  var URL_ETQ = {{ url_for('verif_etiquetas')|tojson }}, URL_HOJAS = {{ url_for('verif_hojas')|tojson }};
+  function que(v) {
+    var hoja = v === 'hojas';
+    document.getElementById(hoja ? 'vimpQueHoja' : 'vimpQueEtq').checked = true;
+    document.getElementById('vimpHoja').classList.toggle('d-none', !hoja);
+    document.getElementById('vimpEtq').classList.toggle('d-none', hoja);
+    form.action = hoja ? URL_HOJAS : URL_ETQ;
+  }
+  document.getElementById('vimpQueEtq').addEventListener('change', function () { que('etiquetas'); });
+  document.getElementById('vimpQueHoja').addEventListener('change', function () { que('hojas'); });
   ini.addEventListener('input', pintar);
-  window.verifImprimir = function (ids) {
+  window.verifImprimir = function (ids, modo) {
     ids = (ids || []).filter(Boolean);
-    if (!ids.length) { Swal.fire({ icon: 'info', text: 'Marca al menos un bulto para imprimir su etiqueta.' }); return; }
+    if (!ids.length) { Swal.fire({ icon: 'info', text: 'Marca al menos un bulto para imprimir.' }); return; }
+    que(modo || g('que', 'etiquetas'));
     cuantas = ids.length;
     document.getElementById('vimpIds').value = ids.join(',');
     document.getElementById('vimpCuantas').textContent = ids.length;
@@ -94,6 +124,11 @@
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVerifImprimir')).show();
   };
   document.getElementById('formVerifImprimir').addEventListener('submit', function () {
+    s('que', document.getElementById('vimpQueHoja').checked ? 'hojas' : 'etiquetas');
+    if (document.getElementById('vimpQueHoja').checked) {
+      setTimeout(function () { bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVerifImprimir')).hide(); location.reload(); }, 1200);
+      return;
+    }
     var n = porHoja(), i0 = parseInt(ini.value, 10) || 1;
     s('inicio_' + sel.value, ((i0 - 1 + cuantas) % n) + 1);
     s('formato', sel.value);
