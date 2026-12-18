@@ -20,3 +20,32 @@
 {%- elif b.impresiones -%}<span class="badge text-bg-light border" title="Última: {{ b.ultima_impresion.strftime('%d/%m/%Y %H:%M') if b.ultima_impresion }}"><i class="bi bi-printer"></i> {{ b.impresiones }}</span>
 {%- else -%}<span class="badge text-bg-danger-subtle text-danger-emphasis border border-danger-subtle">sin etiqueta</span>{%- endif -%}
 {%- endmacro %}
+
+
+{# v43.15 · ¿se pasó al inventario? y qué cambió. i = _verif_inv_por_bulto(...)[b.id] #}
+{% macro inv_estado(i, b, c, gestion, campos_txt, detalle=False) -%}
+{%- set iconos = {'STOCK': 'bi-123', 'UBICACION': 'bi-geo-alt', 'FOTOS': 'bi-images', 'IMPORTACION': 'bi-box-seam', 'PACKING': 'bi-file-earmark-pdf'} -%}
+{% if not i or i.estado == 'NO_APLICA' %}<span class="small text-muted" title="No está en el sistema: no hay inventario que actualizar">—</span>
+{% elif i.estado == 'ACTUALIZADO' %}
+  <a href="{{ url_for('verif_producto', emp=b.empresa, pid=b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) }}" class="badge text-bg-success text-decoration-none" title="Ver el historial del producto"><i class="bi bi-check-circle-fill"></i> Actualizado{{ (' ' ~ i.fecha.strftime('%d/%m')) if i.fecha }}</a>
+  <div class="small lh-sm mt-1">
+  {%- set ult = {} %}{% for x in i.cambios %}{% set _ = ult.update({x.campo: x}) %}{% endfor %}
+  {%- for campo in ['STOCK', 'UBICACION', 'FOTOS', 'IMPORTACION', 'PACKING'] if campo in ult %}{% set x = ult[campo] %}
+    <div class="text-nowrap" title="{{ x.fecha.strftime('%d/%m/%Y %H:%M') if x.fecha }} · {{ x.usuario or '' }}{{ (' · ' ~ x.detalle) if x.detalle }}"><i class="bi {{ iconos.get(x.campo, 'bi-dot') }} text-success"></i>
+      {%- if x.campo == 'STOCK' %} Stock {{ x.antes }} → <b>{{ x.despues }}</b>
+      {%- elif x.campo == 'UBICACION' %} Ubicación{% if detalle %}: {{ x.antes }} → <b>{{ x.despues }}</b>{% else %} <span class="text-muted d-inline-block text-truncate align-bottom" style="max-width:150px">→ {{ x.despues }}</span>{% endif %}
+      {%- elif x.campo == 'FOTOS' %} Fotos: {{ x.detalle or x.despues }}
+      {%- elif x.campo == 'IMPORTACION' %} Importación: {{ x.despues }}
+      {%- elif x.campo == 'PACKING' %} Packing list{% if detalle %}: {{ x.despues }}{% endif %}
+      {%- else %} {{ campos_txt.get(x.campo, x.campo) }}{% endif %}</div>
+  {%- endfor %}
+  {%- if i.stock_por_revision %}<div class="text-nowrap"><i class="bi bi-123 text-success"></i> Stock aplicado en <a href="{{ url_for('admin_auditorias_detalle', reg_id=i.reg_id) }}">Revisión #{{ i.reg_id }}</a></div>{% endif %}
+  </div>
+{% elif i.estado == 'REVISION' %}
+  <a href="{{ url_for('admin_auditorias_detalle', reg_id=i.reg_id) }}" class="badge text-bg-primary text-decoration-none"><i class="bi bi-hourglass-split"></i> En revisión #{{ i.reg_id }}</a>
+  <div class="small text-muted">falta aplicar</div>
+{% else %}
+  <span class="badge text-bg-light border text-muted"><i class="bi bi-dash-circle"></i> Sin actualizar</span>
+  {% if gestion %}<div><a class="small" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) }}"><i class="bi bi-arrow-left-right"></i> Comparar</a></div>{% endif %}
+{% endif %}
+{%- endmacro %}

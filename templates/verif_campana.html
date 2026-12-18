@@ -68,6 +68,12 @@
         <div><div class="n {{ 'text-warning' if kpi.reimprimir else 'text-muted' }}">{{ kpi.reimprimir }}</div><div class="l">reimprimir</div></div>
         <a href="{{ url_for('verif_campana', cid=c.id, dif=1) }}" class="text-decoration-none"><div class="n {{ 'text-danger' if kpi.dif_packing else 'text-muted' }}">{{ kpi.dif_packing }}</div><div class="l">no cuadran con packing</div></a>
       </div></div></div>
+    <div class="col-12 col-md-6 col-xl-3"><div class="vk">
+      <div class="d-flex gap-3 flex-wrap">
+        <a href="{{ url_for('verif_campana', cid=c.id, inv='ACTUALIZADO') }}" class="text-decoration-none"><div class="n {{ 'text-success' if kpi.inv_actualizado else 'text-muted' }}">{{ kpi.inv_actualizado }}</div><div class="l">actualizados en inventario</div></a>
+        <a href="{{ url_for('verif_campana', cid=c.id, inv='REVISION') }}" class="text-decoration-none"><div class="n {{ 'text-primary' if kpi.inv_revision else 'text-muted' }}">{{ kpi.inv_revision }}</div><div class="l">en revisión</div></a>
+        <a href="{{ url_for('verif_campana', cid=c.id, inv='PENDIENTE') }}" class="text-decoration-none"><div class="n {{ 'text-warning' if kpi.inv_pendiente else 'text-muted' }}">{{ kpi.inv_pendiente }}</div><div class="l">sin actualizar</div></a>
+      </div></div></div>
   </div>
 
   {% if ids_sin_imprimir %}
@@ -105,6 +111,13 @@
           <option value="sin" {{ 'selected' if args.get('imp') == 'sin' }}>Sin imprimir</option>
           <option value="si" {{ 'selected' if args.get('imp') == 'si' }}>Impresas</option></select>
       </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-0" for="finv">Inventario</label>
+        <select class="form-select" id="finv" name="inv"><option value="">Todos</option>
+          <option value="ACTUALIZADO" {{ 'selected' if args.get('inv') == 'ACTUALIZADO' }}>Actualizados</option>
+          <option value="REVISION" {{ 'selected' if args.get('inv') == 'REVISION' }}>En revisión</option>
+          <option value="PENDIENTE" {{ 'selected' if args.get('inv') == 'PENDIENTE' }}>Sin actualizar</option></select>
+      </div>
       {% if docs %}
       <div class="col-12 col-md-4">
         <label class="form-label small mb-0" for="fdoc">Packing list</label>
@@ -132,7 +145,7 @@
           <tr>
             <th style="width:32px"><input class="form-check-input" type="checkbox" id="vTodos" aria-label="Marcar todos"></th>
             <th>N°</th><th>Paleta / bulto</th><th>Producto</th><th class="text-end">Contado</th>
-            <th class="col-movil-no">Packing</th><th class="col-movil-no">Ubicación</th><th class="col-movil-no">Verificó</th><th>Etiqueta</th>
+            <th class="col-movil-no">Packing</th><th class="col-movil-no">Ubicación</th><th class="col-movil-no">Verificó</th><th>Etiqueta</th><th>Inventario</th>
           </tr>
         </thead>
         <tbody>
@@ -152,10 +165,11 @@
             <td class="col-movil-no small">{{ b.ubicacion or '' }}</td>
             <td class="col-movil-no small text-nowrap">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m %H:%M') if b.fecha }}</div></td>
             <td class="text-nowrap">{% if b.anulado %}<span class="badge text-bg-secondary">anulado</span>{% else %}{{ vm.impreso(b) }}{% endif %}</td>
+            <td>{% if not b.anulado %}{{ vm.inv_estado(inv.get(b.id), b, c, gestion, campos_txt) }}{% endif %}</td>
           </tr>
         {% else %}
-          <tr><td colspan="9" class="text-center text-muted py-5">
-            {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') or args.get('doc') %}Ningún bulto con esos filtros.
+          <tr><td colspan="10" class="text-center text-muted py-5">
+            {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') or args.get('doc') or args.get('inv') %}Ningún bulto con esos filtros.
             {% else %}Aún no se verificó ningún bulto.{% if c.abierta %} <a href="{{ url_for('verif_bulto_nuevo', cid=c.id) }}">Verificar el primero</a>{% endif %}{% endif %}
           </td></tr>
         {% endfor %}

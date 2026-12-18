@@ -81,6 +81,7 @@
           <dt class="col-5">Verificó</dt><dd class="col-7">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }} · {{ b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha }}</dd>
           {% if b.fecha_edicion %}<dt class="col-5">Última edición</dt><dd class="col-7">{{ b.editado_por.nombre_completo if b.editado_por else '-' }} · {{ b.fecha_edicion.strftime('%d/%m/%Y %H:%M') }}</dd>{% endif %}
           {% if b.empresa != 'NINGUNO' %}<dt class="col-5">Al verificar el sistema decía</dt><dd class="col-7">stock {{ '{:,}'.format(b.stock_sistema or 0) }}{% if b.ubicacion_sistema %} · {{ b.ubicacion_sistema }}{% endif %}</dd>{% endif %}
+          {% if not b.anulado %}<dt class="col-5">Inventario</dt><dd class="col-7">{{ vm.inv_estado(inv_b, b, c, session.get('role') in ['admin', 'almacen'], campos_txt, detalle=True) }}</dd>{% endif %}
         </dl>
         {% if b.fotos %}
         <div class="d-flex gap-2 flex-wrap mt-2">

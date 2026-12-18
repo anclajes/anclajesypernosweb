@@ -1003,6 +1003,13 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Hoja: "sin Nº todavía" si el packing no tiene Nº; "SEGÚN PACKING (todo el producto)" compara con la suma de los bultos
   del producto en ese packing ("3,168 · en 5 bultos se contó 1,856 · faltan 1,312").
 
+- v43.15 · ¿SE PASÓ AL INVENTARIO? En la verificación, columna "Inventario" + KPIs (actualizados / en revisión / sin
+  actualizar) + filtro `?inv=ACTUALIZADO|REVISION|PENDIENTE`; también en el detalle del bulto (fila "Inventario").
+  `_verif_inv_por_bulto(c, bultos)`: ACTUALIZADO si algún VerifCambio de la campaña lista el N° del bulto (campo `bultos`)
+  o su conteo quedó APLICADO en Revisión de Conteos; REVISION si su conteo está PENDIENTE/APROBADO; si no, PENDIENTE
+  (un bulto agregado después de actualizar queda pendiente). NINGUNO → "—". Macro `vm.inv_estado` (_verif_macros.html):
+  último cambio por dato en orden Stock (antes → después), Ubicación, Fotos, Importación, Packing; enlace al historial.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

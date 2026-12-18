@@ -651,9 +651,16 @@ def verif_campana(cid):
     ids_ver = {b.verificado_por_id for b in vigentes if b.verificado_por_id}
     verificadores = User.query.filter(User.id.in_(ids_ver)).all() if ids_ver else []
     bultos = _verif_filtrar(c, request.args).order_by(VerifBulto.id.desc()).limit(2000).all()
+    # v43.15: ¿ya se pasó al inventario? y qué cambió
+    inv = _verif_inv_por_bulto(c, vigentes + [b for b in bultos if b.anulado])
+    for k in ('ACTUALIZADO', 'REVISION', 'PENDIENTE'):
+        kpi['inv_' + k.lower()] = sum(1 for b in vigentes if inv.get(b.id, {}).get('estado') == k)
+    if request.args.get('inv') in ('ACTUALIZADO', 'REVISION', 'PENDIENTE'):
+        bultos = [b for b in bultos if inv.get(b.id, {}).get('estado') == request.args.get('inv')]
     ids_sin_imprimir = [b.id for b in vigentes if not b.impresiones or b.reimprimir]
     return render_template('verif_campana.html', c=c, kpi=kpi, bultos=bultos, verificadores=verificadores,
-                           ids_sin_imprimir=ids_sin_imprimir, gestion=_verif_rol() in VERIF_ROLES_GESTION,
+                           ids_sin_imprimir=ids_sin_imprimir, gestion=_verif_rol() in VERIF_ROLES_GESTION, inv=inv,
+                           campos_txt=VERIF_CAMPOS_TXT,
                            args=request.args, empresas=VERIF_EMPRESAS, docs=[d for d in c.docs if d.activo],
                            proveedores_imp=_verif_proveedores_imp(),
                            bultos_por_doc=dict(db.session.query(VerifBulto.packing_doc_id, func.count(VerifBulto.id))
@@ -990,6 +997,7 @@ def verif_bulto(bid):
                 misma_paleta.append(x)
     return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
                            puede_editar=_verif_puede_editar(b), puede_verificar=_verif_puede(),
+                           inv_b=_verif_inv_por_bulto(b.campana, [b]).get(b.id), campos_txt=VERIF_CAMPOS_TXT,
                            gestion=_verif_rol() in VERIF_ROLES_GESTION, formatos=VERIF_FORMATOS_ETIQUETA,
                            empresas=VERIF_EMPRESAS)
 
@@ -2017,3 +2025,41 @@ def verif_api_paleta(cid):
 
 
 app.add_template_global(verif_doc_corto, 'verif_doc_corto')
+
+
+
+# ------------------------------------------------ v43.15 · ¿el bulto ya se pasó al inventario? ¿qué cambió? ------------------------------------------------
+def _verif_inv_por_bulto(c, bultos):
+    """{bulto_id: {'estado': 'ACTUALIZADO' | 'REVISION' | 'PENDIENTE' | 'NO_APLICA', 'cambios': [VerifCambio...],
+    'fecha', 'reg_id', 'stock_por_revision'}}.
+    ACTUALIZADO = algún cambio de "Comparar y actualizar" incluyó a este bulto, o su conteo se aplicó en Revisión de Conteos.
+    Un bulto agregado DESPUÉS de actualizar queda PENDIENTE (no entró en esa actualización)."""
+    res = {}
+    if not bultos:
+        return res
+    por_num = {}
+    for x in VerifCambio.query.filter_by(campana_id=c.id).order_by(VerifCambio.id).all():
+        for n in (x.bultos or '').split(','):
+            n = n.strip()
+            if n:
+                por_num.setdefault(n, []).append(x)
+    regs = {}
+    ids_reg = {b.registro_auditoria_id for b in bultos if b.registro_auditoria_id}
+    if ids_reg:
+        regs = {r.id: r for r in RegistroAuditoria.query.filter(RegistroAuditoria.id.in_(ids_reg)).all()}
+    for b in bultos:
+        if b.empresa == 'NINGUNO' or not (b.product_id or b.product_importbolts_id):
+            res[b.id] = {'estado': 'NO_APLICA', 'cambios': []}
+            continue
+        cambios = por_num.get(b.numero, [])
+        reg = regs.get(b.registro_auditoria_id)
+        stock_rev = bool(reg and reg.estado_registro == 'APLICADO' and not any(x.campo == 'STOCK' for x in cambios))
+        if cambios or stock_rev:
+            fechas = [x.fecha for x in cambios if x.fecha]
+            res[b.id] = {'estado': 'ACTUALIZADO', 'cambios': cambios, 'fecha': max(fechas) if fechas else None,
+                         'reg_id': reg.id if reg else None, 'stock_por_revision': stock_rev}
+        elif reg and reg.estado_registro in ('PENDIENTE', 'APROBADO'):
+            res[b.id] = {'estado': 'REVISION', 'cambios': [], 'reg_id': reg.id}
+        else:
+            res[b.id] = {'estado': 'PENDIENTE', 'cambios': []}
+    return res
