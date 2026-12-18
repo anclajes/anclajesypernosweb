@@ -1010,6 +1010,20 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   (un bulto agregado después de actualizar queda pendiente). NINGUNO → "—". Macro `vm.inv_estado` (_verif_macros.html):
   último cambio por dato en orden Stock (antes → después), Ubicación, Fotos, Importación, Packing; enlace al historial.
 
+- v43.16 · Lista de bultos de la verificación compacta: 6 columnas (antes 10) para que entre en ~1,300 px con el menú
+  abierto. "N° · etiqueta" (número, etiqueta, quién · fecha), "Paleta / ubicación" (paleta, ubicación · estado · nota, hoja
+  A4), Producto, "Contado · packing" (cantidad, detalle, "PL 3,168 faltan …"), Inventario. `vm.inv_estado` en la lista
+  muestra una fila de chips (stock antes→después, ubicación, fotos +N, importación, packing; detalle en el title);
+  con detalle=True (ficha del bulto) sigue con las líneas completas.
+
+- v44.2 · CAMBIAR DE EMPRESA CON HISTORIAL NEGATIVO (modulos/kardex/cambiar_empresa.py): si el movimiento deja el saldo
+  del destino negativo en alguna fecha (p. ej. venta del 12/11 pasada a una empresa cuya importación se registró el 23/11)
+  ya no se bloquea para Gerencia: `_plan_cambio_empresa(..., permitir_negativo)` devuelve `negativo` {desde, hasta, min, n,
+  regulariza = primer movimiento que lo vuelve a positivo}. La previa lo muestra en rojo con la casilla "Estoy de acuerdo con
+  que quede negativo en el historial" (obligatoria); el POST exige `permitir_negativo=1` y rol admin. Almacén sigue
+  bloqueado ("Solo Gerencia puede pasarlo igual"). El stock de HOY negativo sigue bloqueado para todos. Queda anotado en la
+  observación del movimiento y en el log ("Quedó negativo … se regulariza con …; lo aceptó …").
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

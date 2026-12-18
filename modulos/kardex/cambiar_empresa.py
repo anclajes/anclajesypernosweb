@@ -26,7 +26,7 @@ app.add_template_global(_otra_empresa_kardex, 'otra_empresa_kardex')
 app.add_template_global(EMPRESA_KARDEX_TXT, 'empresa_kardex_txt')
 
 
-def _plan_cambio_empresa(origen, m):
+def _plan_cambio_empresa(origen, m, permitir_negativo=False):
     """Qué pasará (sin guardar nada). Devuelve (plan, error). plan: origen (delta, actual, nuevo, posteriores), destino
     (producto, delta, saldo_antes, saldo_despues, stock_actual, stock_nuevo, posteriores)."""
     destino = _otra_empresa_kardex(origen)
@@ -64,14 +64,34 @@ def _plan_cambio_empresa(origen, m):
     if stock_d_nuevo < 0:
         return None, (f'No se puede: {nombre_d} tiene hoy {stock_d:,} de {prod_d.sku} y la {m.tipo.lower()} es de {m.cantidad:,} '
                       f'(quedaría en {stock_d_nuevo:,}). Revisa primero el stock de {nombre_d}.')
+    # v44.2: ¿el historial del destino queda negativo en alguna fecha? (p. ej. la venta es de antes de que llegara la
+    # importación de esa empresa). Hoy el stock queda bien. Solo Gerencia puede pasarlo igual, confirmándolo.
+    negativos = []
     if saldo_despues < 0:
-        return None, (f'No se puede: en {nombre_d}, el {m.fecha.strftime("%d/%m/%Y %H:%M")} había {saldo_antes:,} de {prod_d.sku} '
-                      f'y la salida es de {m.cantidad:,} (el saldo quedaría en {saldo_despues:,}).')
+        negativos.append((m.fecha, saldo_despues))
+    recupera = None
     for p in post_d:
-        if p.stock_nuevo is not None and p.stock_nuevo + delta_d < 0:
-            return None, (f'No se puede: en {nombre_d}, el saldo del movimiento del {p.fecha.strftime("%d/%m/%Y %H:%M")} '
-                          f'quedaría negativo ({p.stock_nuevo + delta_d:,}).')
-    return {'destino': destino, 'prod_o': prod_o, 'prod_d': prod_d,
+        if p.stock_nuevo is None:
+            continue
+        nuevo_saldo = p.stock_nuevo + delta_d
+        if nuevo_saldo < 0:
+            negativos.append((p.fecha, nuevo_saldo))
+            recupera = None
+        elif negativos and recupera is None:
+            recupera = p
+    negativo = None
+    if negativos:
+        f_ini, f_fin = negativos[0][0], negativos[-1][0]
+        negativo = {'min': min(v for _, v in negativos), 'n': len(negativos),
+                    'desde': f_ini.strftime('%d/%m/%Y %H:%M') if f_ini else '',
+                    'hasta': f_fin.strftime('%d/%m/%Y %H:%M') if f_fin else '',
+                    'regulariza': (f"{recupera.fecha.strftime('%d/%m/%Y %H:%M')} · {recupera.tipo} {recupera.cantidad or 0:,}"
+                                   f"{(' · ' + recupera.motivo) if recupera.motivo else ''}") if recupera and recupera.fecha else ''}
+        if not permitir_negativo:
+            if session.get('role') != 'admin':
+                return None, (f'No se puede: en {nombre_d} el saldo quedaría negativo en el historial '
+                              f'(desde el {negativo["desde"]}, mínimo {negativo["min"]:,}). Solo Gerencia puede pasarlo igual.')
+    return {'negativo': negativo, 'destino': destino, 'prod_o': prod_o, 'prod_d': prod_d,
             'origen': (delta_o, actual_o, nuevo_o, post_o),
             'delta_d': delta_d, 'saldo_antes': saldo_antes, 'saldo_despues': saldo_despues,
             'stock_d': stock_d, 'stock_d_nuevo': stock_d_nuevo, 'post_d': post_d}, None
@@ -97,7 +117,8 @@ def kardex_cambiar_empresa_previa(origen, mov_id):
             'origen': EMPRESA_KARDEX_TXT[origen], 'destino': EMPRESA_KARDEX_TXT[plan['destino']],
             'o_actual': actual_o, 'o_nuevo': nuevo_o, 'o_post': len(post_o),
             'd_actual': plan['stock_d'], 'd_nuevo': plan['stock_d_nuevo'], 'd_post': len(plan['post_d']),
-            'd_saldo_antes': plan['saldo_antes'], 'd_saldo_despues': plan['saldo_despues']}
+            'd_saldo_antes': plan['saldo_antes'], 'd_saldo_despues': plan['saldo_despues'],
+            'negativo': plan['negativo']}
 
 
 @app.route('/kardex/<origen>/movimiento/<int:mov_id>/cambiar_empresa', methods=['POST'])
@@ -117,11 +138,20 @@ def kardex_cambiar_empresa(origen, mov_id):
     if bloqueo:
         flash(f'⛔ {bloqueo}')
         return redirect(volver)
-    plan, err = _plan_cambio_empresa(origen, m)
+    permitir = request.form.get('permitir_negativo') == '1' and session.get('role') == 'admin'
+    plan, err = _plan_cambio_empresa(origen, m, permitir_negativo=permitir)
     if err:
         flash(f'⛔ {err}')
         return redirect(volver)
+    if plan['negativo'] and not permitir:
+        flash('⛔ El historial quedaría negativo: vuelve a intentarlo y confirma que estás de acuerdo.')
+        return redirect(volver)
     destino, prod_o, prod_d = plan['destino'], plan['prod_o'], plan['prod_d']
+    neg = plan['negativo']
+    rango = (f"el {neg['desde']}" if neg and neg['desde'] == neg['hasta'] else f"del {neg['desde']} al {neg['hasta']}") if neg else ''
+    nota_neg = (f" Quedó negativo en el historial de {EMPRESA_KARDEX_TXT[destino]} {rango} "
+                f"(mín. {neg['min']:,}){(', se regulariza con ' + neg['regulariza']) if neg['regulariza'] else ''}; lo aceptó "
+                f"{session.get('nombre', '') or session.get('username', '')}.") if neg else ''
     ModD, _ = _modelos_kardex(destino)
     txt_o, txt_d = EMPRESA_KARDEX_TXT[origen], EMPRESA_KARDEX_TXT[destino]
     quien = session.get('nombre', '') or session.get('username', '')
@@ -135,7 +165,7 @@ def kardex_cambiar_empresa(origen, mov_id):
                 setattr(nuevo, col.name, getattr(m, col.name))
         nuevo.product_id = prod_d.id
         nuevo.stock_anterior, nuevo.stock_nuevo = plan['saldo_antes'], plan['saldo_despues']
-        nota = f"[Pasado desde Kardex {txt_o} (mov. #{m.id}) por {quien} el {hora_peru().strftime('%d/%m/%Y %H:%M')}: {motivo}]"
+        nota = f"[Pasado desde Kardex {txt_o} (mov. #{m.id}) por {quien} el {hora_peru().strftime('%d/%m/%Y %H:%M')}: {motivo}.{nota_neg}]"
         nuevo.observacion = (f"{nota} {m.observacion}" if m.observacion else nota)[:300]
         db.session.add(nuevo)
         db.session.flush()
@@ -159,7 +189,7 @@ def kardex_cambiar_empresa(origen, mov_id):
             origen, m, f"CAMBIO DE EMPRESA → {txt_d} (mov. #{nuevo.id} del Kardex {txt_d}): {motivo}", plan=plan['origen'])
         registrar_log(f"Cambió de empresa el movimiento #{mov_id} ({m.tipo} {m.cantidad} de {prod_o.sku}, "
                       f"{m.fecha.strftime('%d/%m/%Y') if m.fecha else ''}): {txt_o} {actual_o}→{nuevo_o}, "
-                      f"{txt_d} {plan['stock_d']}→{plan['stock_d_nuevo']}. Motivo: {motivo}", 'bi-arrow-left-right', 'text-warning')
+                      f"{txt_d} {plan['stock_d']}→{plan['stock_d_nuevo']}. Motivo: {motivo}.{nota_neg}", 'bi-arrow-left-right', 'text-warning')
         db.session.commit()
     except Exception as e:
         db.session.rollback()
@@ -168,5 +198,7 @@ def kardex_cambiar_empresa(origen, mov_id):
         return redirect(volver)
     flash(f"✅ {m.tipo.capitalize()} de {m.cantidad:,} de {prod_o.sku} pasada de {txt_o} a {txt_d}. "
           f"Stock {txt_o}: {actual_o:,} → {nuevo_o:,} · Stock {txt_d}: {plan['stock_d']:,} → {plan['stock_d_nuevo']:,}. "
-          f"Queda en el Kardex de {txt_d} con su fecha y en \"Movimientos eliminados\" de {txt_o}.")
+          f"Queda en el Kardex de {txt_d} con su fecha y en \"Movimientos eliminados\" de {txt_o}."
+          + (f" ⚠ En {txt_d} el saldo queda negativo {rango} (mín. {neg['min']:,})"
+             f"{(', se regulariza con ' + neg['regulariza']) if neg['regulariza'] else ''}." if neg else ''))
     return redirect(volver)

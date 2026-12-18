@@ -545,7 +545,7 @@ function validarAdjuntarDoc() {
 {% endif %}
 {% if session.get('role') in roles_eliminan_kardex %}
 <form method="POST" id="formElimMov" class="d-none"><input type="hidden" name="motivo" id="elimMovMotivo"><input type="hidden" name="volver" value="{{ request.full_path }}"></form>
-<form method="POST" id="formCambioEmp" class="d-none"><input type="hidden" name="motivo" id="cambioEmpMotivo"><input type="hidden" name="volver" value="{{ request.full_path }}"></form>
+<form method="POST" id="formCambioEmp" class="d-none"><input type="hidden" name="motivo" id="cambioEmpMotivo"><input type="hidden" name="permitir_negativo" id="cambioEmpNeg" value="0"><input type="hidden" name="volver" value="{{ request.full_path }}"></form>
 <script>
 // Eliminar un movimiento registrado por error: muestra qué pasará con el stock y pide el motivo (queda en la auditoría)
 function eliminarMovKardex(id) {
@@ -577,10 +577,15 @@ function cambiarEmpresaMov(id) {
     fetch(base + '/previa', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
         if (d.status !== 'success') return Swal.fire('No se puede cambiar de empresa', d.msg || 'Error', 'warning');
         const sal = d.tipo === 'SALIDA';
+        const neg = d.negativo;   // v44.2: el historial del destino queda negativo (p. ej. venta anterior a la importación)
+        const avisoNeg = neg ? `<div class="alert alert-danger py-2 px-2 mb-2"><b><i class="bi bi-exclamation-triangle-fill"></i> En ${e(d.destino)} el saldo quedará NEGATIVO en el historial</b><br>
+                    ${neg.desde === neg.hasta ? `El <b>${e(neg.desde)}</b>` : `Del <b>${e(neg.desde)}</b> al <b>${e(neg.hasta)}</b>`} (${neg.n} movimiento(s), mínimo <b>${n(neg.min)}</b>)${neg.regulariza ? `.<br>Se regulariza con: <b>${e(neg.regulariza)}</b>` : ''}.
+                    <br><span class="small">El stock de hoy queda bien (${n(d.d_nuevo)}). Pasa cuando la mercadería llegó antes de registrarse.</span>
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="swNegOk"><label class="form-check-label fw-semibold" for="swNegOk">Estoy de acuerdo con que quede negativo en el historial</label></div></div>` : '';
         Swal.fire({ title: `¿Pasar a ${e(d.destino)}?`, icon: 'question', width: 560, showCancelButton: true,
             confirmButtonText: `Pasar a ${e(d.destino)}`, cancelButtonText: 'Cancelar', confirmButtonColor: '#b26b00',
             input: 'textarea', inputPlaceholder: `Motivo (obligatorio): ej. la salida era material de ${d.destino}; la importación de ${d.origen} sigue en almacén`,
-            html: `<div class="text-start small"><div class="border rounded p-2 mb-2 bg-light"><b>${e(d.sku)}</b> · ${e(d.producto)}<br>
+            html: `<div class="text-start small">${avisoNeg}<div class="border rounded p-2 mb-2 bg-light"><b>${e(d.sku)}</b> · ${e(d.producto)}<br>
                     <b>${e(d.tipo)} ${n(d.cantidad)}</b> · ${e(d.fecha)} · ${e(d.motivo)}${d.referencia ? ' / ' + e(d.referencia) : ''}${d.cliente ? '<br>' + e(d.cliente) : ''}</div>
                     <table class="table table-sm mb-2"><thead><tr><th></th><th>Stock hoy</th><th>Queda</th></tr></thead><tbody>
                     <tr><td><b>${e(d.origen)}</b> <span class="text-muted">(${sal ? 'vuelve' : 'se descuenta'} ${n(d.cantidad)})</span></td><td>${n(d.o_actual)}</td><td><b>${n(d.o_nuevo)}</b></td></tr>
@@ -589,10 +594,12 @@ function cambiarEmpresaMov(id) {
                     El movimiento queda en el Kardex de <b>${e(d.destino)}</b> con su misma fecha, cliente, factura y documentos
                     (saldo ese día: ${n(d.d_saldo_antes)} → ${n(d.d_saldo_despues)}${d.d_post ? `; se corrige el de ${d.d_post} movimiento(s) posterior(es)` : ''}).
                     En ${e(d.origen)} queda la copia en <b>Movimientos eliminados</b>${d.o_post ? ` y se corrige el saldo de ${d.o_post} movimiento(s) posterior(es)` : ''}.</div>`,
-            inputValidator: v => (!v || v.trim().length < 10) ? 'Escribe el motivo (mínimo 10 letras)' : undefined
+            inputValidator: v => (!v || v.trim().length < 10) ? 'Escribe el motivo (mínimo 10 letras)'
+                : (neg && !document.getElementById('swNegOk').checked) ? 'Marca "Estoy de acuerdo" para dejarlo negativo en el historial' : undefined
         }).then(r => {
             if (!r.isConfirmed) return;
             const f = document.getElementById('formCambioEmp'); f.action = base;
+            document.getElementById('cambioEmpNeg').value = neg ? '1' : '0';
             document.getElementById('cambioEmpMotivo').value = r.value; f.submit();
         });
     }).catch(() => Swal.fire('Error de conexión', '', 'error'));
