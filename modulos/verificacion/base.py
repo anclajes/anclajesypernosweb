@@ -1895,10 +1895,25 @@ def verif_importacion_info(origen, pid):
     if not docs:
         return None
     d = docs[0]
+    # v43.19: TODAS sus importaciones (un producto puede venir en la Nº 27 y en la Nº 30)
+    lista = [{'id': x.id, 'numero': x.numero_importacion, 'tag': x.etiqueta_corta, 'titulo': x.titulo or x.nombre,
+              'info': x.info_corta, 'ver': url_for('verif_doc', did=x.id),
+              'descargar': url_for('verif_doc', did=x.id, download=1), 'ext': (x.ext or 'pdf').upper()} for x in docs]
+    provs = []
+    for x in docs:
+        if x.proveedor and x.proveedor not in provs:
+            provs.append(x.proveedor)
+    if len(docs) > 1:
+        llegadas = ' · '.join((('Nº' + x.numero_importacion + ' ') if x.numero_importacion else '')
+                              + (('llegó ' + x.fecha_llegada.strftime('%d/%m')) if x.fecha_llegada else '') for x in docs)
+        resumen = llegadas + ((' · ' + ', '.join(provs)) if provs else '')
+    else:
+        resumen = ' · '.join(t for t in [('llegó ' + d.fecha_llegada.strftime('%d/%m/%Y')) if d.fecha_llegada else '',
+                                         d.proveedor or ''] if t)
     return {'id': d.id, 'titulo': d.titulo or d.nombre, 'proveedor': d.proveedor, 'numero': d.numero_importacion,
             'fecha': d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else None,
             'ver': url_for('verif_doc', did=d.id), 'descargar': url_for('verif_doc', did=d.id, download=1),
-            'otros': len(docs) - 1, 'ext': (d.ext or 'pdf').upper()}
+            'otros': len(docs) - 1, 'ext': (d.ext or 'pdf').upper(), 'docs': lista, 'resumen': resumen}
 
 
 app.add_template_global(verif_importacion_info, 'verif_importacion_info')
@@ -2147,3 +2162,61 @@ def verif_bulto_packing(bid):
     flash(f"Listo: {b.numero} ahora es de la paleta {b.paleta_txt} ({d.etiqueta_corta}) de {d.info_corta}. Esa paleta tiene {n} medida(s) "
           f"y salen juntas en su hoja A4.", 'success')
     return redirect(url_for('verif_bulto', bid=b.id))
+
+
+
+# ------------------------------------------------ v43.19 · cuánto se contó en cada paleta (informativo, en el inventario) ------------------------------------------------
+def _verif_bultos_por_producto():
+    if 'verif_bxp' not in g:
+        res = {}
+        try:
+            if _asegurar_verif():
+                for b in (VerifBulto.query.filter(VerifBulto.anulado.is_(False), VerifBulto.empresa.in_(('ANCLAJES', 'IMPORTBOLTS')))
+                          .order_by(VerifBulto.id).all()):
+                    pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
+                    if pid:
+                        res.setdefault((b.empresa, pid), []).append(b)
+        except Exception:
+            db.session.rollback()
+        g.verif_bxp = res
+    return g.verif_bxp
+
+
+def verif_paletas_producto(origen, pid):
+    """Para los inventarios: lo CONTADO por paleta del producto ('#15 (02-09)': 11,950), la fecha (actualizado al
+    inventario o, si no, contado) y lo que se movió en el Kardex desde entonces. Es informativo: no descuenta salidas."""
+    if _verif_rol() not in VERIF_ROLES_VER:
+        return None
+    try:
+        emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+        bultos = _verif_bultos_por_producto().get((emp, int(pid)))
+    except (TypeError, ValueError):
+        return None
+    if not bultos:
+        return None
+    agrup = {}
+    for b in bultos:
+        ref = b.paleta_ref if b.tipo == 'PALETA' and b.paletas else ('suelto' + ((' ' + b.ref_bulto) if b.ref_bulto else ''))
+        llegada = b.packing_doc.fecha_llegada if b.packing_doc else None
+        num = b.paletas[0] if b.paletas else ''
+        it = agrup.setdefault(ref, {'ref': ref, 'cantidad': 0, 'bultos': [], 'orden': (
+            0 if b.paletas else 1, int(num) if num.isdigit() else 9999, llegada.toordinal() if llegada else 0, ref)})
+        it['cantidad'] += b.cantidad_total or 0
+        it['bultos'].append(b.numero)
+    items = sorted(agrup.values(), key=lambda x: x['orden'])
+    cambio = (VerifCambio.query.filter_by(empresa=emp, product_id=int(pid), campo='STOCK')
+              .order_by(VerifCambio.id.desc()).first())
+    if cambio and cambio.fecha:
+        fecha, etiqueta = cambio.fecha, 'actualizado'
+    else:
+        fecha, etiqueta = max((b.fecha for b in bultos if b.fecha), default=None), 'contado'
+    mov = None
+    try:
+        mov = _verif_mov_desde(emp, int(pid), fecha) if fecha else None
+    except Exception:
+        db.session.rollback()
+    return {'paletas': items, 'total': sum(x['cantidad'] for x in items), 'etiqueta': etiqueta,
+            'fecha': fecha.strftime('%d/%m') if fecha else '', 'mov': mov}
+
+
+app.add_template_global(verif_paletas_producto, 'verif_paletas_producto')

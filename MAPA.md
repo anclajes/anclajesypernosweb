@@ -1038,6 +1038,13 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   (`_verif_pal_otros_picking`) y botón "Es esta: unir" → POST `verif_bulto_packing` /verificacion/bulto/<id>/packing
   (asigna packing_doc_id; no toca el inventario; queda en el historial "PACKING LIST").
 
+- v43.19 · Inventarios: TODAS las importaciones del producto (`verif_importacion_info` → `docs` y `resumen`): insignia
+  "IMPORTACIÓN Nº 30 · Nº 27" (cada Nº filtra), un PDF por importación ("PDF 30", "PDF 27") y línea "Nº30 llegó 28/10 ·
+  Nº27 llegó 02/09 · proveedor". En la celda de Ubicación, "Por paleta · actualizado 18/12" (`verif_paletas_producto`,
+  una consulta por página en g): lo CONTADO por paleta ("#15 (02-09) 11,950"), total y "desde entonces: −3,000" (Kardex
+  del producto desde la fecha del último cambio de STOCK o, si no, del conteo). Informativo: no descuenta salidas por paleta.
+  Ojo Jinja: la clave es `paletas`, no `items` (choca con dict.items).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
