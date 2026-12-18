@@ -1045,6 +1045,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   del producto desde la fecha del último cambio de STOCK o, si no, del conteo). Informativo: no descuenta salidas por paleta.
   Ojo Jinja: la clave es `paletas`, no `items` (choca con dict.items).
 
+- v43.20 · Inventarios más angostos: "Por paleta" plegable (`<details class="vpal">`: botón "4 paletas · 64,915 ▾" →
+  tabla por paleta, total y "desde entonces"); los PDF de varias importaciones en una sola insignia "PDF 30 · 27" (cada
+  número descarga el suyo; con una sola importación, "PDF").
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
