@@ -1049,6 +1049,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   tabla por paleta, total y "desde entonces"); los PDF de varias importaciones en una sola insignia "PDF 30 · 27" (cada
   número descarga el suyo; con una sola importación, "PDF").
 
+- v43.21 · Hoja A4 con 5+ medidas: si en la última hoja queda UNA sola medida (la 5.ª, la 9.ª…), va en hoja entera
+  (`_hoja_1(cv, pal, m, letra)`: con su letra E y "SALIDAS DE LA MEDIDA E"), no en media hoja. 5 = 4 en cuadros + E entera;
+  6 = 4 + E/F apiladas; 7–8 = 4 + cuadros.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

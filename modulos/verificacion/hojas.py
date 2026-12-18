@@ -196,10 +196,11 @@ def _hoja_tabla(cv, x, y, ancho, filas, m, cols, fh, hh=6.5 * _VERIF_MM, fs=7):
     return y - ybot
 
 
-def _hoja_1(cv, pal, m):
+def _hoja_1(cv, pal, m, letra=None):
+    """Hoja entera para una medida. Con letra (v43.21): la 5.ª medida de una paleta va sola en la hoja siguiente."""
     W, H, M, mm = _HW, _HH, _HM, _MMH
     y = H - 21 * mm
-    y -= _hoja_cab_medida(cv, M, y, W - 2 * M, m, None, 44 * mm, grande=True) + 3 * mm
+    y -= _hoja_cab_medida(cv, M, y, W - 2 * M, m, letra, 44 * mm, grande=True) + 3 * mm
     b = m['b']
     d = b.packing_doc
     alto = 21 * mm
@@ -247,7 +248,8 @@ def _hoja_1(cv, pal, m):
         y -= 17 * mm
     else:
         y -= 3 * mm
-    cv.setFont('Helvetica-Bold', 10.5); cv.drawString(M, y, 'SALIDAS DE ESTA PALETA' if pal['tipo'] == 'PALETA' else 'SALIDAS DE ESTE BULTO')
+    cv.setFont('Helvetica-Bold', 10.5)
+    cv.drawString(M, y, f'SALIDAS DE LA MEDIDA {letra}' if letra else ('SALIDAS DE ESTA PALETA' if pal['tipo'] == 'PALETA' else 'SALIDAS DE ESTE BULTO'))
     y -= 3 * mm
     filas = int((y - 6.5 * mm - M - 10 * mm) // (8.4 * mm))
     _hoja_tabla(cv, M, y, W - 2 * M, filas, m, _HOJA_COLS_ANCHO, fh=8.4 * mm)
@@ -313,6 +315,8 @@ def _verif_pdf_hojas(paletas):
             letra0 = (k - 1) * 4
             if len(trozo) == 1 and len(trozos) == 1:
                 _hoja_1(cv, pal, trozo[0])                               # 1 medida: hoja completa
+            elif len(trozo) == 1:
+                _hoja_1(cv, pal, trozo[0], 'ABCDEFGHIJKLMNOP'[letra0])   # v43.21: la 5.ª (9.ª...) sola → hoja entera
             elif len(trozo) <= 2:
                 _hoja_2(cv, pal, trozo, letra0)                          # 2 (o lo que sobra en la última hoja)
             else:
