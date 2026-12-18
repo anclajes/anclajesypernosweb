@@ -1519,20 +1519,25 @@ def _verif_ubicacion_propuesta(bultos):
         u = ' '.join((b.ubicacion or '').split()).upper()
         gr = grupos.setdefault(u, {'pal': [], 'suelto': False})
         if b.tipo == 'PALETA' and b.paletas:
+            # v43.17: el N° se repite entre importaciones → cada paleta lleva la llegada de su packing: "#15 (28-10)"
+            llegada = (b.packing_doc.fecha_llegada if b.packing_doc else None)
             for p in b.paletas:
-                if p not in gr['pal']:
-                    gr['pal'].append(p)
+                item = (p, b.paleta_tag, llegada)
+                if item not in gr['pal']:
+                    gr['pal'].append(item)
         else:
             gr['suelto'] = True
 
-    def orden(p):
-        return (0, int(p)) if p.isdigit() else (1, p)
+    def orden(it):
+        p, _tag, llegada = it
+        return ((0, int(p)) if p.isdigit() else (1, p), llegada.toordinal() if llegada else 0, _tag)
     partes = []
     for u, gr in grupos.items():
         pal = sorted(gr['pal'], key=orden)
         trozos = []
         if pal:
-            trozos.append(('PALETAS ' if len(pal) > 1 else 'PALETA ') + ', '.join('#' + p for p in pal))
+            trozos.append(('PALETAS ' if len(pal) > 1 else 'PALETA ')
+                          + ', '.join('#' + p + (f' ({t})' if t else '') for p, t, _l in pal))
         if gr['suelto']:
             trozos.append('SUELTO')
         partes.append(' · '.join(x for x in [u, ' + '.join(trozos)] if x))
@@ -2063,3 +2068,42 @@ def _verif_inv_por_bulto(c, bultos):
         else:
             res[b.id] = {'estado': 'PENDIENTE', 'cambios': []}
     return res
+
+
+
+# ------------------------------------------------ v43.17 · "#15 (28-10)" en la ubicación del inventario → enlace al packing ------------------------------------------------
+def verif_ubic_links(texto, origen, pid):
+    """Pone enlace al packing list en cada "(28-10)" / "(Nº30)" de la ubicación de un producto (solo si ese packing está
+    relacionado al producto por sus bultos). Devuelve HTML seguro."""
+    from markupsafe import Markup, escape
+    t = str(texto or '')
+    if '(' not in t or _verif_rol() not in VERIF_ROLES_VER:
+        return t
+    try:
+        emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+        docs = _verif_imp_info_todos().get((emp, int(pid))) or []
+    except (TypeError, ValueError):
+        return t
+    if not docs:
+        return t
+    por_tag = {}
+    for d in docs:
+        por_tag.setdefault(d.etiqueta_corta.upper(), d)
+
+    def enlace(m):
+        tag = m.group(1)
+        d = por_tag.get(tag.upper())
+        if not d:
+            return str(escape(m.group(0)))
+        return (f'(<a href="{url_for("verif_doc", did=d.id)}" target="_blank" class="text-decoration-none" '
+                f'onclick="event.stopPropagation()" title="{escape(d.info_corta)} — ver packing list">{escape(tag)}</a>)')
+    partes, ult = [], 0
+    for m in re.finditer(r'\(([^()]{2,20})\)', t):
+        partes.append(str(escape(t[ult:m.start()])))
+        partes.append(enlace(m))
+        ult = m.end()
+    partes.append(str(escape(t[ult:])))
+    return Markup(''.join(partes))
+
+
+app.add_template_global(verif_ubic_links, 'verif_ubic_links')

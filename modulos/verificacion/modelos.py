@@ -132,10 +132,21 @@ class VerifBulto(db.Model):
         return ' + '.join('#' + p for p in self.paletas)
 
     @property
+    def paleta_tag(self):
+        """v43.17 · La llegada del packing para distinguir la #15 de una importación de la #15 de otra: '28-10'."""
+        return self.packing_doc.etiqueta_corta if self.packing_doc else ''
+
+    @property
+    def paleta_ref(self):
+        """'#15 (28-10)', '#2 + #3 (02-09)'; sin packing: '#15'."""
+        t = self.paleta_txt
+        return f"{t} ({self.paleta_tag})" if t and self.tipo == 'PALETA' and self.paleta_tag else t
+
+    @property
     def lugar_txt(self):
-        """'PALETA #7', 'PALETA #7 + #8 (LOTE)', 'SUELTO junto a la puerta'."""
+        """'PALETA #7 (28-10)', 'PALETA #7 + #8 (28-10) (LOTE)', 'SUELTO junto a la puerta'."""
         if self.tipo == 'PALETA':
-            return ('PALETA ' + self.paleta_txt + (' (LOTE)' if self.es_lote else '')).strip()
+            return ('PALETA ' + self.paleta_ref + (' (LOTE)' if self.es_lote else '')).strip()
         return ('SUELTO ' + (self.ref_bulto or '')).strip()
 
     @property
@@ -238,6 +249,23 @@ class VerifDoc(db.Model):
     @property
     def ext(self):
         return self.s3_key.rsplit('.', 1)[-1].lower() if self.s3_key and '.' in self.s3_key else ''
+
+    @property
+    def etiqueta_corta(self):
+        """v43.17 · Para distinguir paletas con el mismo N° de distintas importaciones: '28-10' (llegada), si no 'Nº30',
+        si no 'PL12'. Se muestra como '#15 (28-10)'."""
+        if self.fecha_llegada:
+            return self.fecha_llegada.strftime('%d-%m')
+        if self.numero_importacion:
+            return 'Nº' + self.numero_importacion
+        return f'PL{self.id}'
+
+    @property
+    def info_corta(self):
+        """'Imp. Nº 30 · HEBEI CHENGYI · llegó 28/10/2026' (para el título del enlace)."""
+        partes = [('Imp. Nº ' + self.numero_importacion) if self.numero_importacion else None, self.proveedor,
+                  ('llegó ' + self.fecha_llegada.strftime('%d/%m/%Y')) if self.fecha_llegada else None]
+        return ' · '.join(p for p in partes if p) or (self.titulo or self.nombre or '')
 
     @property
     def nombre_descarga(self):

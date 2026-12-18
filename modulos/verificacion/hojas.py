@@ -61,9 +61,7 @@ def _verif_tambien_en(b, num, campana):
         if (x.tipo == 'PALETA' and num in x.paletas and x.campana_id == b.campana_id
                 and (x.packing_doc_id or None) == (b.packing_doc_id or None)):
             continue                                                       # es esta misma paleta (mismo N° y packing)
-        donde = ('Paleta ' + x.paleta_txt) if x.tipo == 'PALETA' else 'Suelto'
-        if (x.packing_doc_id or None) != (b.packing_doc_id or None):
-            donde += f" de {_verif_doc_corto(x.packing_doc)}"
+        donde = ('Paleta ' + x.paleta_ref) if x.tipo == 'PALETA' else 'Suelto'      # v43.17: "#15 (28-10)"
         if x.campana_id != campana.id and x.campana:
             donde = f"{x.campana.almacen}: {donde}"
         txt = f"{donde} ({x.numero})"
@@ -348,7 +346,8 @@ def _verif_armar_paletas(campana, bultos_elegidos):
                     if t and t not in imps:
                         imps.append(t)
                 lote = any(x.es_lote for x in bs)
-                paletas.append({'tipo': 'PALETA', 'num': num, 'clave': clave, 'titulo': f"PALETA #{num}",
+                paletas.append({'tipo': 'PALETA', 'num': num, 'clave': clave,
+                                'titulo': f"PALETA #{num}" + (f" ({b.paleta_tag})" if b.paleta_tag else ''),
                                 'picking': _verif_doc_corto(b.packing_doc),
                                 'linea': ' · '.join([ubic] + ([] if b.packing_doc else ['SIN PACKING LIST']) +
                                                     ([', '.join(estados).upper()] if estados else []) +

@@ -444,7 +444,7 @@
                         {% endif %}
                     </td>
                     <td><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>
-                    <td class="celda-ubic text-muted">{% if p.ubicacion %}{% for u in p.ubicacion.split(' + ') %}<div class="ubic-item"><i class="bi bi-geo-alt-fill text-danger small"></i><span>{{ u }}</span></div>{% endfor %}{% else %}-{% endif %}</td>
+                    <td class="celda-ubic text-muted">{% if p.ubicacion %}{% for u in p.ubicacion.split(' + ') %}<div class="ubic-item"><i class="bi bi-geo-alt-fill text-danger small"></i><span>{{ verif_ubic_links(u, 'ANCLAJES', p.id) if verif_ubic_links is defined else u }}</span></div>{% endfor %}{% else %}-{% endif %}</td>
                     <td><span class="badge bg-secondary bg-opacity-25 text-dark">{{ p.calidad }}</span></td>
                     <td class="text-center text-muted">{{ "%.3f"|format(p.peso_kg) if p.peso_kg else '-' }}</td>
                     

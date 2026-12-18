@@ -1024,6 +1024,14 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   bloqueado ("Solo Gerencia puede pasarlo igual"). El stock de HOY negativo sigue bloqueado para todos. Queda anotado en la
   observación del movimiento y en el log ("Quedó negativo … se regulariza con …; lo aceptó …").
 
+- v43.17 · LA PALETA LLEVA LA LLEGADA DE SU PACKING: "#15 (28-10)" (el N° 1–25 se repite en cada importación). VerifDoc
+  `etiqueta_corta` (llegada dd-mm, si no "Nº30", si no "PL12") e `info_corta`; VerifBulto `paleta_tag`, `paleta_ref`
+  ("#15 (28-10)") y `lugar_txt` ya lo incluye (etiquetas, hojas, API). Ubicación propuesta: "ALMACEN 2 · PALETAS #8 (02-09),
+  #15 (02-09), #15 (28-10), #19 (28-10)". Hoja: título "PALETA #15 (28-10)" y "También en" con paleta_ref. Macro
+  `vm.paleta(b)`: la "(28-10)" es enlace al PDF del packing (title con Imp. Nº · proveedor · llegó). En los 3 inventarios la
+  ubicación pasa por `verif_ubic_links(u, origen, id)`: cada "(28-10)" de un packing relacionado al producto es enlace al
+  PDF (solo roles VERIF_ROLES_VER; los demás ven el texto).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

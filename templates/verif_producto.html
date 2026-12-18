@@ -46,7 +46,7 @@
       <tbody>{% for b in bultos %}<tr class="{{ 'text-muted text-decoration-line-through' if b.anulado }}">
         <td data-t="Bulto"><a href="{{ url_for('verif_bulto', bid=b.id) }}">{{ b.numero }}</a>{% if b.anulado %} <span class="badge text-bg-secondary">anulado</span>{% endif %}</td>
         <td data-t="Verificación" class="small">{{ b.campana.nombre if b.campana else '' }}</td>
-        <td data-t="Lugar" class="small">{{ b.ubicacion or '' }}{{ (' · PALETA ' ~ b.paleta_txt) if b.tipo == 'PALETA' else ' · suelto' }}</td>
+        <td data-t="Lugar" class="small">{{ b.ubicacion or '' }}{% if b.tipo == 'PALETA' %} · PALETA {{ vm.paleta(b) }}{% else %} · suelto{% endif %}</td>
         <td data-t="Cantidad" class="text-end fw-semibold">{{ '{:,}'.format(b.cantidad_total) }}<div class="small text-muted">{{ b.detalle_conteo or '' }}</div></td>
         <td data-t="Packing list" class="small">{% if b.packing_doc %}<a href="{{ url_for('verif_doc', did=b.packing_doc.id) }}" target="_blank">{{ b.packing_doc.titulo or b.packing_doc.nombre }}</a>{% else %}{{ b.packing_ref or '—' }}{% endif %}</td>
         <td data-t="Verificó" class="small">{{ b.verificado_por.nombre_completo if b.verificado_por else '' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m/%Y') if b.fecha }}</div></td>

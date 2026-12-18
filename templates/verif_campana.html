@@ -9,7 +9,9 @@
   .vk .n { font-size:1.45rem; font-weight:700; line-height:1.1; }
   .vk .l { font-size:.8rem; color:#6c757d; }
   .vt td, .vt th { vertical-align: middle; }
-  .vt .desc { max-width: 340px; }
+  .vt .desc { max-width: 320px; }
+  .vt td { padding-top: .45rem; padding-bottom: .45rem; }
+  .vt .vinv-chip { font-size: .7rem; font-weight: 500; }
   @media (max-width: 768px) { .vt .col-movil-no { display:none; } }
 </style>
 <div class="container-fluid px-0">
@@ -144,31 +146,37 @@
         <thead class="table-light small">
           <tr>
             <th style="width:32px"><input class="form-check-input" type="checkbox" id="vTodos" aria-label="Marcar todos"></th>
-            <th>N°</th><th>Paleta / bulto</th><th>Producto</th><th class="text-end">Contado</th>
-            <th class="col-movil-no">Packing</th><th class="col-movil-no">Ubicación</th><th class="col-movil-no">Verificó</th><th>Etiqueta</th><th>Inventario</th>
+            <th>N° · etiqueta</th><th>Paleta / ubicación</th><th>Producto</th><th class="text-end">Contado · packing</th><th>Inventario</th>
           </tr>
         </thead>
         <tbody>
         {% for b in bultos %}
+          {# v43.16: 6 columnas (antes 10) para que entre sin alejar la pantalla #}
           <tr class="{{ 'table-secondary text-decoration-line-through' if b.anulado }}">
             <td>{% if not b.anulado %}<input class="form-check-input vchk" type="checkbox" value="{{ b.id }}" aria-label="Marcar {{ b.numero }}">{% endif %}</td>
-            <td class="fw-bold text-nowrap"><a href="{{ url_for('verif_bulto', bid=b.id) }}" class="text-decoration-none">{{ b.numero }}</a></td>
-            <td class="text-nowrap"><span class="badge {{ 'text-bg-dark' if b.tipo == 'PALETA' else 'text-bg-light border' }}">{{ 'Paleta' if b.tipo == 'PALETA' else 'Suelto' }}</span> {{ b.paleta_txt }}{% if b.es_lote %} <span class="badge text-bg-warning" style="font-size:.62rem">lote</span>{% endif %}
-              {% if b.estado_paleta_txt or b.nota_paleta %}<div class="small text-muted">{{ b.estado_paleta_txt }}{{ ' · ' if b.estado_paleta_txt and b.nota_paleta }}{{ b.nota_paleta or '' }}</div>{% endif %}
-              {% if b.paletas and not b.anulado %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}{% if _hj.estado == 'DESACTUALIZADA' %}<div><a href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank" class="badge text-bg-warning text-decoration-none"><i class="bi bi-arrow-repeat"></i> hoja A4: reimprimir</a></div>{% elif _hj.estado == 'OK' %}<div class="small text-success"><i class="bi bi-file-earmark-check"></i> hoja A4 ok</div>{% endif %}{% endif %}</td>
-            <td class="desc">
-              {{ vm.emp(b.empresa) }} <span class="fw-semibold">{{ b.sku or '' }}</span>{% if b.es_importacion %} <span class="badge" style="background:#6f42c1;font-size:.65rem">IMPORTACIÓN</span>{% endif %}
-              <div class="small text-truncate" style="max-width:340px" title="{{ b.descripcion }}">{{ b.descripcion }}</div>
+            <td class="text-nowrap">
+              <a href="{{ url_for('verif_bulto', bid=b.id) }}" class="fw-bold text-decoration-none">{{ b.numero }}</a>
+              <div class="mt-1">{% if b.anulado %}<span class="badge text-bg-secondary">anulado</span>{% else %}{{ vm.impreso(b) }}{% endif %}</div>
+              <div class="small text-muted text-truncate" style="max-width:120px" title="Verificó {{ b.verificado_por.nombre_completo if b.verificado_por else '-' }} · {{ b.fecha.strftime('%d/%m/%Y %H:%M') if b.fecha }}">{{ (b.verificado_por.nombre_completo or b.verificado_por.username).split(' ')[0] if b.verificado_por else '-' }} · {{ b.fecha.strftime('%d/%m') if b.fecha }}</div>
             </td>
-            <td class="text-end text-nowrap"><div class="fw-bold">{{ '{:,}'.format(b.cantidad_total) }}</div><div class="small text-muted">{{ b.detalle_conteo }}</div></td>
-            <td class="col-movil-no text-nowrap">{{ vm.packing(b) }}{% if b.packing_txt %}<div class="small text-muted text-truncate" style="max-width:180px" title="{{ b.packing_txt }}">{{ b.packing_txt }}</div>{% endif %}</td>
-            <td class="col-movil-no small">{{ b.ubicacion or '' }}</td>
-            <td class="col-movil-no small text-nowrap">{{ b.verificado_por.nombre_completo if b.verificado_por else '-' }}<div class="text-muted">{{ b.fecha.strftime('%d/%m %H:%M') if b.fecha }}</div></td>
-            <td class="text-nowrap">{% if b.anulado %}<span class="badge text-bg-secondary">anulado</span>{% else %}{{ vm.impreso(b) }}{% endif %}</td>
-            <td>{% if not b.anulado %}{{ vm.inv_estado(inv.get(b.id), b, c, gestion, campos_txt) }}{% endif %}</td>
+            <td>
+              <span class="text-nowrap"><span class="badge {{ 'text-bg-dark' if b.tipo == 'PALETA' else 'text-bg-light border' }}">{{ 'Paleta' if b.tipo == 'PALETA' else 'Suelto' }}</span> <b>{{ vm.paleta(b) }}</b>{% if b.es_lote %} <span class="badge text-bg-warning" style="font-size:.62rem">lote</span>{% endif %}</span>
+              <div class="small text-muted text-truncate" style="max-width:170px" title="{{ b.ubicacion or '' }}{{ (' · ' ~ b.estado_paleta_txt) if b.estado_paleta_txt }}{{ (' · ' ~ b.nota_paleta) if b.nota_paleta }}">{{ b.ubicacion or '' }}{{ (' · ' ~ b.estado_paleta_txt) if b.estado_paleta_txt }}{{ (' · ' ~ b.nota_paleta) if b.nota_paleta }}</div>
+              {% if b.paletas and not b.anulado %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}{% if _hj.estado == 'DESACTUALIZADA' %}<a href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank" class="badge text-bg-warning text-decoration-none"><i class="bi bi-arrow-repeat"></i> hoja A4: reimprimir</a>{% elif _hj.estado == 'OK' %}<span class="small text-success"><i class="bi bi-file-earmark-check"></i> hoja A4 ok</span>{% endif %}{% endif %}
+            </td>
+            <td class="desc">
+              {{ vm.emp(b.empresa) }} <span class="fw-semibold">{{ b.sku or '' }}</span>{% if b.es_importacion %} <span class="badge" style="background:#6f42c1;font-size:.62rem">IMP.</span>{% endif %}
+              <div class="small text-truncate" style="max-width:300px" title="{{ b.descripcion }}">{{ b.descripcion }}</div>
+            </td>
+            <td class="text-end text-nowrap">
+              <div class="fw-bold">{{ '{:,}'.format(b.cantidad_total) }}</div>
+              {% if b.detalle_conteo %}<div class="small text-muted">{{ b.detalle_conteo }}</div>{% endif %}
+              {% if b.cantidad_packing is not none %}<div class="small" title="Packing list: {{ b.packing_txt or '' }}">PL {{ vm.packing(b) }}</div>{% endif %}
+            </td>
+            <td style="min-width:150px">{% if not b.anulado %}{{ vm.inv_estado(inv.get(b.id), b, c, gestion, campos_txt) }}{% endif %}</td>
           </tr>
         {% else %}
-          <tr><td colspan="10" class="text-center text-muted py-5">
+          <tr><td colspan="6" class="text-center text-muted py-5">
             {% if args.get('q') or args.get('empresa') or args.get('tipo') or args.get('imp') or args.get('por') or args.get('dif') or args.get('doc') or args.get('inv') %}Ningún bulto con esos filtros.
             {% else %}Aún no se verificó ningún bulto.{% if c.abierta %} <a href="{{ url_for('verif_bulto_nuevo', cid=c.id) }}">Verificar el primero</a>{% endif %}{% endif %}
           </td></tr>

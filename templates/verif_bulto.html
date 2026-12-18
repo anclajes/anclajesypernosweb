@@ -68,7 +68,7 @@
           {% if b.detalle_conteo %}<div class="text-muted pb-1">{{ b.detalle_conteo }}</div>{% endif %}
         </div>
         <dl class="row mb-0">
-          <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7"><b>{{ b.paleta_txt or '—' }}</b>{% if b.es_lote %} <span class="badge text-bg-warning">lote contado junto</span>{% endif %}
+          <dt class="col-5">{{ 'Paleta' if b.tipo == 'PALETA' else 'Bulto suelto' }}</dt><dd class="col-7"><b>{{ vm.paleta(b) if b.paleta_txt else '—' }}</b>{% if b.es_lote %} <span class="badge text-bg-warning">lote contado junto</span>{% endif %}
             {% if b.estado_paleta_txt %}<span class="badge text-bg-light border">{{ b.estado_paleta_txt }}</span>{% endif %}{% if b.nota_paleta %}<div class="small text-muted">{{ b.nota_paleta }}</div>{% endif %}</dd>
           <dt class="col-5">Ubicación</dt><dd class="col-7">{{ b.ubicacion or '—' }}</dd>
           <dt class="col-5">Packing list</dt><dd class="col-7">
@@ -155,7 +155,7 @@
   {# v43.14: la paleta y sus medidas, con "Agregar otra medida" (también después, cuando ya se revise la paleta mixta) #}
   <div class="card mt-3"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      <div class="fw-semibold">Paleta {{ b.paleta_txt }} de {{ verif_doc_corto(b.packing_doc) }} · {{ misma_paleta|length + 1 }} medida{{ 's' if misma_paleta }}</div>
+      <div class="fw-semibold">Paleta {{ vm.paleta(b) }} de {{ verif_doc_corto(b.packing_doc) }} · {{ misma_paleta|length + 1 }} medida{{ 's' if misma_paleta }}</div>
       {% if c.abierta and puede_verificar %}
       <a class="btn btn-sm btn-primary ms-auto" href="{{ url_for('verif_bulto_nuevo', cid=c.id, tipo='PALETA', ref=b.ref_bulto or '', ubicacion=b.ubicacion or '', estado=b.estado_paleta or '', packing=b.packing_ref or '', doc=b.packing_doc_id or '') }}"><i class="bi bi-plus-lg me-1"></i> Agregar otra medida a esta paleta</a>
       {% endif %}

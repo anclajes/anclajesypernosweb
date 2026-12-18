@@ -341,7 +341,7 @@
                     </td>
                     <td><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>
                     <td>{{ p.calidad or '-' }}</td>
-                    <td class="celda-ubic">{% if p.ubicacion %}{% for u in p.ubicacion.split(' + ') %}<div class="ubic-item"><i class="bi bi-geo-alt-fill text-danger small"></i><span>{{ u }}</span></div>{% endfor %}{% else %}-{% endif %}</td>
+                    <td class="celda-ubic">{% if p.ubicacion %}{% for u in p.ubicacion.split(' + ') %}<div class="ubic-item"><i class="bi bi-geo-alt-fill text-danger small"></i><span>{{ verif_ubic_links(u, p.origen, p.id) if verif_ubic_links is defined else u }}</span></div>{% endfor %}{% else %}-{% endif %}</td>
                     <td class="text-center">{{ "%.3f"|format(p.peso_kg) if p.peso_kg else '-' }}</td>
                     <td class="text-center">
                         <span class="stock-num {{ 'bajo' if p.stock <= p.stock_min else '' }}"
