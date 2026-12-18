@@ -998,6 +998,7 @@ def verif_bulto(bid):
     return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
                            puede_editar=_verif_puede_editar(b), puede_verificar=_verif_puede(),
                            inv_b=_verif_inv_por_bulto(b.campana, [b]).get(b.id), campos_txt=VERIF_CAMPOS_TXT,
+                           pal_otros_picking=_verif_pal_otros_picking(b),
                            gestion=_verif_rol() in VERIF_ROLES_GESTION, formatos=VERIF_FORMATOS_ETIQUETA,
                            empresas=VERIF_EMPRESAS)
 
@@ -2107,3 +2108,42 @@ def verif_ubic_links(texto, origen, pid):
 
 
 app.add_template_global(verif_ubic_links, 'verif_ubic_links')
+
+
+
+# ------------------------------------------------ v43.18 · paleta SIN packing: ¿es la #15 de qué importación? → unir ------------------------------------------------
+def _verif_pal_otros_picking(b):
+    """Si el bulto es una PALETA sin packing list, las paletas con el mismo N° en los packing de la verificación:
+    [{'doc': VerifDoc, 'medidas': [bultos]}] para ofrecer "Es esta: unir"."""
+    if b.anulado or b.tipo != 'PALETA' or b.packing_doc_id or not b.paletas:
+        return []
+    grupos = {}
+    for x in VerifBulto.query.filter(VerifBulto.campana_id == b.campana_id, VerifBulto.anulado.is_(False),
+                                     VerifBulto.tipo == 'PALETA', VerifBulto.packing_doc_id.isnot(None),
+                                     VerifBulto.id != b.id).order_by(VerifBulto.id).all():
+        if any(p in x.paletas for p in b.paletas):
+            grupos.setdefault(x.packing_doc_id, {'doc': x.packing_doc, 'medidas': []})['medidas'].append(x)
+    return [g_ for g_ in grupos.values() if g_['doc'] and g_['doc'].activo]
+
+
+@app.route('/verificacion/bulto/<int:bid>/packing', methods=['POST'])
+def verif_bulto_packing(bid):
+    """Asigna el packing list (picking) a un bulto: así la paleta #15 sin packing se une con la #15 de esa importación
+    (misma hoja A4). No toca el inventario."""
+    b = VerifBulto.query.get_or_404(bid)
+    if not _verif_puede_editar(b):
+        flash('No puedes cambiar este bulto (verificación cerrada, bulto anulado o no tienes permiso).', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    d = db.session.get(VerifDoc, _verif_int(request.form.get('doc')) or 0)
+    if not d or not d.activo or d.campana_id != b.campana_id:
+        flash('Ese packing list no es de esta verificación.', 'error')
+        return redirect(url_for('verif_bulto', bid=b.id))
+    antes = b.packing_doc.titulo if b.packing_doc else 'sin packing list'
+    b.packing_doc_id = d.id
+    b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
+    b.anotar(session.get('nombre'), 'PACKING LIST', f"{antes} → {d.titulo or d.nombre} (paleta {b.paleta_txt} ({d.etiqueta_corta}))")
+    db.session.commit()
+    n = len(_verif_bultos_paleta(b.campana_id, b.paletas[0], d.id)) if b.paletas else 1
+    flash(f"Listo: {b.numero} ahora es de la paleta {b.paleta_txt} ({d.etiqueta_corta}) de {d.info_corta}. Esa paleta tiene {n} medida(s) "
+          f"y salen juntas en su hoja A4.", 'success')
+    return redirect(url_for('verif_bulto', bid=b.id))

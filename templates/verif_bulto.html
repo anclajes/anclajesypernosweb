@@ -151,6 +151,23 @@
   </div></div>
   {% endif %}
 
+  {% if pal_otros_picking %}
+  {# v43.18: paleta sin packing → ¿es la misma #N de alguna importación? #}
+  <div class="card mt-3 border-warning"><div class="card-body">
+    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle text-warning me-1"></i>Esta paleta {{ b.paleta_txt }} no tiene packing list</div>
+    <div class="small text-muted mb-2">Por eso no se junta con otras medidas de la misma paleta. Si es una de estas, únela (no cambia el inventario):</div>
+    {% for g_ in pal_otros_picking %}
+    <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-top">
+      <div class="small"><b>Paleta {{ b.paleta_txt }} ({{ g_.doc.etiqueta_corta }})</b> · {{ g_.doc.info_corta }}<br>
+        <span class="text-muted">{{ g_.medidas|length }} medida(s): {% for x in g_.medidas %}{{ x.sku or x.descripcion }} ({{ x.numero }}){{ ', ' if not loop.last }}{% endfor %}</span></div>
+      {% if puede_editar %}
+      <form method="post" action="{{ url_for('verif_bulto_packing', bid=b.id) }}" class="ms-auto"><input type="hidden" name="doc" value="{{ g_.doc.id }}">
+        <button class="btn btn-sm btn-warning"><i class="bi bi-link-45deg me-1"></i> Es esta: unir</button></form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div></div>
+  {% endif %}
   {% if b.tipo == 'PALETA' and b.paletas and not b.anulado %}
   {# v43.14: la paleta y sus medidas, con "Agregar otra medida" (también después, cuando ya se revise la paleta mixta) #}
   <div class="card mt-3"><div class="card-body">

@@ -1032,6 +1032,12 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   ubicación pasa por `verif_ubic_links(u, origen, id)`: cada "(28-10)" de un packing relacionado al producto es enlace al
   PDF (solo roles VERIF_ROLES_VER; los demás ven el texto).
 
+- v43.18 · Importación de cada bulto a la vista en la lista de la verificación (insignia morada "Imp. Nº 27" → PDF; sin Nº:
+  "Imp. sin Nº · proveedor"; sin packing: insignia naranja "sin packing list"). Bulto PALETA sin packing: tarjeta
+  "Esta paleta #15 no tiene packing list" con las paletas del mismo N° en los packing de la verificación
+  (`_verif_pal_otros_picking`) y botón "Es esta: unir" → POST `verif_bulto_packing` /verificacion/bulto/<id>/packing
+  (asigna packing_doc_id; no toca el inventario; queda en el historial "PACKING LIST").
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
