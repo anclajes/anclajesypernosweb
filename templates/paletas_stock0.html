@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{# v45 · Stock 0 con datos: productos en 0 que aún tienen paletas / importación / PDF, y paletas vacías (Gerencia y Almacén) #}
+{% block title %}Stock 0 con datos{% endblock %}
+{% block subtitle %}Productos sin stock que aún tienen paletas, importación o PDF{% endblock %}
+{% block content %}
+<style>
+  .s0 { max-width: 1200px; margin: 0 auto; }
+  .s0 .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .s0 td { vertical-align: middle; }
+</style>
+<div class="s0">
+  <a href="{{ url_for('inventario_importbolts' if empresa == 'IMPORTBOLTS' else 'inventario') }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Inventario</a>
+  <h3 class="fw-bold mt-2 mb-1">Stock 0 con datos</h3>
+  <p class="text-muted small mb-3">Productos que se quedaron en <b>0</b> pero siguen mostrando paletas, la marca <b>IMPORTACIÓN</b>, sus PDF o una
+    ubicación de paletas. <b>Limpiar</b> quita esos datos del inventario; queda el historial de las paletas y de la verificación.
+    Abajo, las <b>paletas vacías</b> de productos que aún tienen stock en otras paletas.</p>
+
+  <form method="get" class="card mb-3"><div class="card-body row g-2 align-items-end">
+    <div class="col-12 col-md-5"><label class="form-label small mb-0" for="s0q">Buscar</label><input class="form-control" id="s0q" name="q" value="{{ q }}" placeholder="Código o descripción"></div>
+    <div class="col-6 col-md-3"><label class="form-label small mb-0" for="s0e">Empresa</label>
+      <select class="form-select" id="s0e" name="empresa"><option value="AMBOS" {{ 'selected' if empresa not in ['ANCLAJES', 'IMPORTBOLTS'] }}>Ambas</option>
+        <option value="ANCLAJES" {{ 'selected' if empresa == 'ANCLAJES' }}>Anclajes</option><option value="IMPORTBOLTS" {{ 'selected' if empresa == 'IMPORTBOLTS' }}>Import Bolts</option></select></div>
+    <div class="col-6 col-md-2"><button class="btn btn-dark w-100"><i class="bi bi-search"></i> Buscar</button></div>
+    <div class="col-12 col-md-2 text-md-end small text-muted"><b class="fs-5 text-dark">{{ cero|length }}</b> en 0 · <b class="text-dark">{{ vacias|length }}</b> paleta(s) vacía(s)</div>
+  </div></form>
+
+  <form method="post" class="card mb-4" id="s0Form"><div class="card-body p-0">
+    <input type="hidden" name="volver" value="{{ request.full_path }}">
+    {% if cero %}
+    <div class="d-flex flex-wrap align-items-center gap-3 p-2 border-bottom small">
+      <span class="fw-semibold">Al limpiar:</span>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="cerrar" value="1" checked> cerrar sus paletas (y sus PDF dejan de salir)</label>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="marca" value="1" checked> quitar la marca IMPORTACIÓN</label>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="ubic" value="1" checked> borrar la ubicación</label>
+      <button class="btn btn-sm btn-warning ms-auto" id="s0Btn" disabled><i class="bi bi-eraser"></i> Limpiar marcados (<span id="s0N">0</span>)</button>
+    </div>
+    <div class="table-responsive"><table class="table table-hover mb-0">
+      <thead class="table-light small"><tr><th style="width:32px"><input class="form-check-input" type="checkbox" id="s0Todos" aria-label="Marcar todos"></th>
+        <th>Empresa</th><th>Código</th><th>Descripción</th><th>Ubicación</th><th>Paletas</th><th>Importación</th><th class="text-end">Stock</th></tr></thead>
+      <tbody>
+      {% for f in cero %}{% set p = f.p %}
+        <tr>
+          <td><input class="form-check-input s0Chk" type="checkbox" name="item" value="{{ f.emp }}:{{ p.id }}" aria-label="Marcar {{ p.sku }}"></td>
+          <td><span class="badge {{ 'text-bg-primary' if f.emp == 'ANCLAJES' else 'text-bg-success' }}">{{ 'ANC' if f.emp == 'ANCLAJES' else 'IB' }}</span></td>
+          <td class="fw-semibold text-nowrap"><a href="{{ url_for('pal_producto', emp=f.emp, pid=p.id, volver=request.full_path) }}" class="text-decoration-none" title="Ver sus paletas">{{ p.sku }}</a></td>
+          <td class="small">{{ p.nombre }}</td>
+          <td class="small">{{ p.ubicacion or '—' }}</td>
+          <td class="small">{% if f.paletas %}{% for x in f.paletas %}<div class="text-nowrap">{{ x.ref }} · {{ '{:,}'.format(x.cantidad or 0) }}</div>{% endfor %}{% elif f.bultos %}<span class="text-muted">de la verificación</span>{% else %}—{% endif %}</td>
+          <td class="small">{% if f.marca %}<span class="badge text-bg-warning">IMPORTACIÓN</span> {% endif %}{% if f.imp %}{% for d in f.imp.docs %}<a href="{{ d.ver }}" target="_blank" class="text-nowrap d-inline-block me-1">{{ ('Nº' ~ d.numero) if d.numero else d.tag }}</a>{% endfor %}{% endif %}</td>
+          <td class="text-end fw-bold {{ 'text-danger' if (p.stock_actual or 0) < 0 }}">{{ '{:,}'.format(p.stock_actual or 0) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="text-center text-muted py-4"><i class="bi bi-check-circle fs-3 text-success d-block mb-1"></i>No hay productos en 0 con paletas, importación o PDF{{ ' para esa búsqueda' if q }}.</div>
+    {% endif %}
+  </div></form>
+
+  <h5 class="fw-bold">Paletas vacías</h5>
+  <form method="post" class="card"><div class="card-body p-0">
+    <input type="hidden" name="volver" value="{{ request.full_path }}"><input type="hidden" name="accion" value="cerrar_vacias">
+    {% if vacias %}
+    <div class="d-flex flex-wrap align-items-center gap-3 p-2 border-bottom small">
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="ubic" value="1" checked> actualizar la ubicación del producto sin esas paletas</label>
+      <button class="btn btn-sm btn-outline-dark ms-auto"><i class="bi bi-x-circle"></i> Cerrar las marcadas</button>
+    </div>
+    <table class="table table-hover mb-0">
+      <thead class="table-light small"><tr><th style="width:32px"></th><th>Empresa</th><th>Código</th><th>Paleta vacía</th><th>Almacén</th><th class="text-end">Stock del producto</th></tr></thead>
+      <tbody>
+      {% for v in vacias %}
+        <tr><td><input class="form-check-input" type="checkbox" name="pal" value="{{ v.pal.id }}" checked aria-label="Cerrar {{ v.pal.ref }}"></td>
+          <td><span class="badge {{ 'text-bg-primary' if v.emp == 'ANCLAJES' else 'text-bg-success' }}">{{ 'ANC' if v.emp == 'ANCLAJES' else 'IB' }}</span></td>
+          <td class="fw-semibold"><a href="{{ url_for('pal_producto', emp=v.emp, pid=v.p.id, volver=request.full_path) }}" class="text-decoration-none">{{ v.p.sku }}</a><div class="small text-muted fw-normal">{{ v.p.nombre }}</div></td>
+          <td>{{ v.pal.ref }}</td><td class="small">{{ v.pal.almacen or '—' }}</td><td class="text-end">{{ '{:,}'.format(v.p.stock_actual or 0) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-3 small">No hay paletas vacías abiertas.</div>
+    {% endif %}
+  </div></form>
+</div>
+<script>
+(function () {
+  var chks = document.querySelectorAll('.s0Chk'), btn = document.getElementById('s0Btn'); if (!btn) return;
+  function pintar() { var n = Array.prototype.filter.call(chks, function (c) { return c.checked; }).length; document.getElementById('s0N').textContent = n; btn.disabled = !n; }
+  chks.forEach(function (c) { c.addEventListener('change', pintar); });
+  document.getElementById('s0Todos').addEventListener('change', function () { var v = this.checked; chks.forEach(function (c) { c.checked = v; }); pintar(); });
+  document.getElementById('s0Form').addEventListener('submit', function (e) {
+    if (btn.dataset.ok) return; e.preventDefault();
+    Swal.fire({ title: '¿Limpiar ' + document.getElementById('s0N').textContent + ' producto(s)?', icon: 'question', showCancelButton: true,
+      confirmButtonText: 'Sí, limpiar', cancelButtonText: 'Cancelar', html: '<div class="small">Solo se limpian los que siguen en 0. Queda el historial.</div>'
+    }).then(function (r) { if (r.isConfirmed) { btn.dataset.ok = '1'; document.getElementById('s0Form').submit(); } });
+  });
+})();
+</script>
+{% endblock %}

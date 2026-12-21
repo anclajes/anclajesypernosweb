@@ -1,0 +1,36 @@
+{# v45 · En "Editar Información del ítem": sus paletas, ubicación por paleta e importación, con acceso a "Paletas del producto"
+   (corregir, agregar con su PDF de importación, editar N° / almacén / importación, cerrar, ver lo que había antes). #}
+<div class="mb-2 d-none" id="editPalBox">
+  <div class="border rounded-3 p-2" style="background:#f8fafc;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <label class="small fw-bold mb-0"><i class="bi bi-boxes"></i> Paletas e importación</label>
+      {% if session.get('role') in ['admin', 'almacen'] %}<a href="#" id="editPalLink" target="_blank" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil-square"></i> Paletas, ubicación e importación</a>{% endif %}
+    </div>
+    <div id="editPalLista" class="small mt-1"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('modalEditar'), emp = '{{ pal_emp }}';
+  if (!modal) return;
+  var n = function (x) { return Number(x || 0).toLocaleString('en-US'); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
+  modal.addEventListener('shown.bs.modal', function () {
+    var box = document.getElementById('editPalBox'), pid = document.getElementById('edit_id').value;
+    box.classList.add('d-none'); if (!pid) return;
+    fetch('/api/paletas/' + emp + '/' + pid).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) return;
+      var link = document.getElementById('editPalLink'); if (link) link.href = d.url_paletas;
+      var h = d.paletas.map(function (p) {
+        return '<div class="d-flex justify-content-between border-bottom py-1"><span><b>' + esc(p.ref) + '</b> · ' + esc(p.almacen) +
+               (p.doc ? ' · <a href="' + p.doc_url + '" target="_blank">' + esc(p.doc) + '</a>' : '') + '</span><b>' + n(p.cantidad) + '</b></div>';
+      }).join('');
+      if (d.paletas.length) h += '<div class="d-flex justify-content-between pt-1"><span>Suman</span><b class="' + (d.cuadra ? 'text-success' : 'text-danger') + '">' + n(d.total) + (d.cuadra ? '' : ' (stock ' + n(d.stock) + ')') + '</b></div>';
+      else h = '<span class="text-muted">Sin paletas. Cuando llegue la importación, regístrala aquí: paletas, almacén y su PDF.</span>';
+      if (d.mapeos) h += '<div class="text-muted mt-1"><i class="bi bi-map"></i> Tiene ' + d.mapeos + ' registro(s) de cómo estaba antes.</div>';
+      document.getElementById('editPalLista').innerHTML = h;
+      box.classList.remove('d-none');
+    }).catch(function () {});
+  });
+})();
+</script>

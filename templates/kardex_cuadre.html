@@ -14,7 +14,8 @@
   <p class="text-muted small mb-3">Aquí salen los productos cuyo <b>Kardex</b> (stock inicial + todas sus entradas y salidas) no llega a su
     <b>stock del inventario</b> (p. ej. una salida que no se registró o una carga por Excel), y los que tienen <b>saldos mal calculados</b>
     porque un movimiento se registró con <b>fecha atrasada</b>. <b>Regularizar</b> primero rehace los saldos en orden de fecha y, si aún
-    falta, crea el movimiento con la diferencia con fecha de hoy. <b>El stock del inventario no cambia.</b></p>
+    falta, crea el movimiento con la diferencia con fecha de hoy: <b>el stock del inventario no cambia</b>. En «Regularizar» de un producto
+    puedes poner <b>otra cantidad</b> (o cambiar salida/entrada): entonces el <b>inventario se ajusta</b> al nuevo saldo del Kardex.</p>
 
   <form method="get" class="card mb-3"><div class="card-body row g-2 align-items-end">
     <div class="col-12 col-md-5"><label class="form-label small mb-0" for="cq_q">Buscar</label>
@@ -30,7 +31,7 @@
 
   <form method="post" action="{{ url_for('kardex_cuadre_regularizar') }}" id="cqForm" class="card"><div class="card-body p-0">
     <input type="hidden" name="volver" value="{{ request.full_path }}">
-    <input type="hidden" name="motivo_id" id="cqMotivo"><input type="hidden" name="referencia" id="cqRef"><input type="hidden" name="observacion" id="cqObs">
+    <input type="hidden" name="motivo_id" id="cqMotivo"><input type="hidden" name="referencia" id="cqRef"><input type="hidden" name="observacion" id="cqObs"><input type="hidden" name="cantidad" id="cqCant"><input type="hidden" name="tipo" id="cqTipo">
     {% if filas %}
     <div class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom">
       <span class="small text-muted">Marcados: <b id="cqN">0</b></span>
@@ -79,7 +80,9 @@
   function pintar() { var m = marcados().length; document.getElementById('cqN').textContent = m; document.getElementById('cqLote').disabled = !m; }
   document.querySelectorAll('.cqChk').forEach(function (c) { c.addEventListener('change', pintar); });
   document.getElementById('cqTodos').addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.cqChk').forEach(function (c) { c.checked = v; }); pintar(); });
-  function enviar(items, motivoId, ref, obs) {
+  function enviar(items, motivoId, ref, obs, cantidad, tipo) {
+    document.getElementById('cqCant').value = cantidad || '';
+    document.getElementById('cqTipo').value = tipo || '';
     document.querySelectorAll('.cqChk').forEach(function (c) { c.checked = items.indexOf(c.value) >= 0; });
     document.getElementById('cqMotivo').value = motivoId || '';
     document.getElementById('cqRef').value = ref || '';
@@ -96,18 +99,39 @@
         }).then(function (r) { if (r.isConfirmed) enviar([b.dataset.item], '', '', ''); });
         return;
       }
-      var t = b.dataset.tipo, ids = motivos[t], noms = opciones[t];
-      var opts = ids.map(function (id, i) { return '<option value="' + id + '"' + (id === ajuste[t] ? ' selected' : '') + '>' + esc(noms[i]) + '</option>'; }).join('');
+      var t = b.dataset.tipo, saldo = Number(b.dataset.saldo), stock = Number(b.dataset.stock), dif = Number(b.dataset.dif);
+      var optsDe = function (tt) { return (motivos[tt].map(function (id, i) { return '<option value="' + id + '"' + (id === ajuste[tt] ? ' selected' : '') + '>' + esc(opciones[tt][i]) + '</option>'; }).join('')) || '<option value="">AJUSTE DE INVENTARIO</option>'; };
       Swal.fire({
-        title: 'Regularizar ' + esc(b.dataset.sku),
-        html: '<div class="text-start small"><div class="alert alert-light border py-2">Kardex <b>' + n(b.dataset.saldo) + '</b> → inventario <b>' + n(b.dataset.stock) + '</b><br>' + txtMalos +
-              'Se crea una <b>' + t + ' de ' + n(Math.abs(b.dataset.dif)) + '</b> con fecha de hoy. <b>El stock no cambia.</b></div>' +
-              '<label class="form-label mb-0" for="swMot">Motivo</label><select id="swMot" class="form-select mb-2">' + (opts || '<option value="">AJUSTE DE INVENTARIO</option>') + '</select>' +
+        title: 'Regularizar ' + esc(b.dataset.sku), width: 560,
+        html: '<div class="text-start small"><div class="alert alert-light border py-2 mb-2">Kardex <b>' + n(saldo) + '</b> · inventario <b>' + n(stock) + '</b><br>' + txtMalos + '</div>' +
+              '<div class="row g-2 mb-2"><div class="col-6"><label class="form-label mb-0" for="swTipo">Movimiento</label><select id="swTipo" class="form-select"><option value="SALIDA"' + (t === 'SALIDA' ? ' selected' : '') + '>SALIDA</option><option value="ENTRADA"' + (t === 'ENTRADA' ? ' selected' : '') + '>ENTRADA</option></select></div>' +
+              '<div class="col-6"><label class="form-label mb-0" for="swCant">Cantidad</label><input id="swCant" type="number" min="1" class="form-control fw-bold" value="' + Math.abs(dif) + '"></div></div>' +
+              '<div id="swPrev" class="mb-2"></div>' +
+              '<label class="form-label mb-0" for="swMot">Motivo</label><select id="swMot" class="form-select mb-2">' + optsDe(t) + '</select>' +
               '<label class="form-label mb-0" for="swRef">Referencia (opcional)</label><input id="swRef" class="form-control mb-2" maxlength="50" placeholder="Nº de guía, nota de salida...">' +
               '<label class="form-label mb-0" for="swObs">Nota (opcional)</label><input id="swObs" class="form-control" maxlength="150" placeholder="Salida no registrada en su momento"></div>',
-        showCancelButton: true, confirmButtonText: 'Regularizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309'
+        showCancelButton: true, confirmButtonText: 'Regularizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309',
+        didOpen: function () {
+          var tSel = document.getElementById('swTipo'), cIn = document.getElementById('swCant');
+          var prev = function () {
+            var c = parseInt(cIn.value || '0', 10) || 0, tt = tSel.value, fin = saldo + (tt === 'ENTRADA' ? c : -c);
+            var html = 'Se crea una <b>' + tt + ' de ' + n(c) + '</b> con fecha de hoy → Kardex <b>' + n(fin) + '</b>. ';
+            html += fin === stock ? '<span class="text-success">Cuadra con el inventario; <b>el stock no cambia</b>.</span>'
+                                  : (fin < 0 ? '<span class="text-danger">El Kardex quedaría negativo.</span>'
+                                             : '<span class="text-danger">El <b>inventario cambia de ' + n(stock) + ' a ' + n(fin) + '</b> para quedar igual al Kardex.</span>');
+            document.getElementById('swPrev').innerHTML = '<div class="alert ' + (fin === stock ? 'alert-success' : 'alert-warning') + ' py-2 mb-0">' + html + '</div>';
+          };
+          tSel.addEventListener('change', function () { document.getElementById('swMot').innerHTML = optsDe(tSel.value); prev(); });
+          cIn.addEventListener('input', prev); prev();
+        },
+        preConfirm: function () {
+          var c = parseInt(document.getElementById('swCant').value || '0', 10) || 0, tt = document.getElementById('swTipo').value;
+          if (c < 1) { Swal.showValidationMessage('Escribe una cantidad mayor que 0.'); return false; }
+          if (saldo + (tt === 'ENTRADA' ? c : -c) < 0) { Swal.showValidationMessage('El Kardex quedaría negativo.'); return false; }
+          return {c: c, t: tt};
+        }
       }).then(function (r) {
-        if (r.isConfirmed) enviar([b.dataset.item], document.getElementById('swMot').value, document.getElementById('swRef').value, document.getElementById('swObs').value);
+        if (r.isConfirmed) enviar([b.dataset.item], document.getElementById('swMot').value, document.getElementById('swRef').value, document.getElementById('swObs').value, r.value.c, r.value.t);
       });
     });
   });

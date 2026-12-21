@@ -7980,6 +7980,11 @@ def _preparar_extras_movimiento(origen, tipo_kardex, motivo_nombre, prod_id, can
         if not ok:
             return None, f'⛔ {etiqueta}: {info}'
         extras['archivos'].append((tipo_doc, archivo, info))
+    # --- v45: STOCK POR PALETA (modulos/verificacion/paletas.py): de qué paleta sale / a cuál entra ---
+    if '_pal_preparar' in globals():
+        extras['paletas'], error_pal = _pal_preparar(origen, prod_id, tipo_kardex, cantidad)
+        if error_pal:
+            return None, error_pal
     return extras, None
 
 
@@ -8005,6 +8010,8 @@ def _aplicar_extras_movimiento(origen, mov, extras, claves):
         _vs_aplicar(mov, extras['venta_servicio'])
     for tipo_doc, archivo, info in extras['archivos']:
         _subir_documento_kardex(origen, mov, tipo_doc, archivo, info, claves)
+    if extras.get('paletas'):                    # v45: descuenta / suma en las paletas
+        _pal_aplicar(origen, mov, extras['paletas'], claves)
 
 
 def _cerrar_proceso_si_completo(proc):
@@ -15872,6 +15879,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/verificacion/base.py',      # v43: VERIFICACIÓN POR BULTO (paletas y sueltos, conteo directo con etiqueta)
     'modulos/verificacion/etiquetas.py', # v43: etiquetas adhesivas A4 con QR (reportlab)
     'modulos/verificacion/hojas.py',     # v43.12: hoja A4 por paleta (tarjeta de existencia, 1-4 medidas)
+    'modulos/verificacion/paletas.py',   # v45: stock por paleta (salidas/ingresos por paleta, stock 0 con datos)
 ]
 
 

@@ -1090,6 +1090,27 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   producto que ya existe crea "Ajuste por carga de Excel (Importar inventario)" (ENTRADA/SALIDA con la diferencia,
   stock_anterior/nuevo); el flash dice cuántos. Todas las demás rutas que cambian stock ya creaban movimiento.
 
+- v45 · STOCK POR PALETA (modulos/verificacion/paletas.py, se carga después de hojas.py). Tablas propias (se crean solas,
+  antes de cada petición): `StockPaleta` (stock_paleta: empresa, product_id, tipo PALETA/SUELTO, numero '18' o '2+3', doc_id
+  → VerifDoc, almacen, cantidad, activo, clave 'P:18|doc' / 'B:bulto'), `MovPaleta` (mov_paleta: INICIO, SALIDA, ENTRADA,
+  NUEVA, REVERSION, CORRECCION, VERIFICACION, EDICION, CIERRE, LIMPIEZA; movimiento_id = id del Kardex de esa empresa) y
+  `PalMapeo` (pal_mapeo: foto JSON de ubicación, paletas, bultos, PDF y marca IMPORTACIÓN ANTES de limpiar o de cambiar la
+  ubicación). Las paletas nacen de lo CONTADO en la verificación (`_pal_iniciar`, la 1ª vez que se consultan) y se
+  recuentan al actualizar el inventario desde una verificación (`_pal_desde_verificacion`). Formulario "Movimiento de
+  Kardex" del inventario (`_mov_paletas.html` en inventario.html / inventario_importbolts.html, API /api/paletas/<emp>/<id>):
+  SALIDA → obligatorio repartir la cantidad entre las paletas; ENTRADA → sumar a una paleta o crear una nueva (N°, almacén,
+  PDF ya subido o uno nuevo con Nº, fecha de llegada y proveedor, que queda en la verificación "Ingresos del inventario (PDF
+  de importación)"); lo valida `_pal_preparar` (en _preparar_extras_movimiento, solo si viene pal_form=1) y lo aplica
+  `_pal_aplicar` (en _aplicar_extras_movimiento). Avisos al quedar una paleta o el producto en 0. Eliminar movimiento →
+  `_pal_revertir_mov`. Inventario: "N paletas · total" muestra las paletas EN VIVO (y ⚠ si no suman el stock) y la etiqueta
+  IMPORTACIÓN / PDF sale de las paletas activas (si el producto tiene paletas registradas); el filtro por importación también.
+  Páginas (Gerencia y Almacén): /paletas/<emp>/<id> `pal_producto` (corregir cantidades con motivo, editar N° / almacén /
+  importación, cerrar, agregar con PDF nuevo, usar la ubicación de las paletas, mapeo "Cómo estaba antes" e historial) y
+  /inventario/stock0 `pal_stock0` (productos en 0 con paletas / marca / PDF → Limpiar; paletas vacías → Cerrar); botón
+  "Stock 0 con datos (N)" en los inventarios. "Editar Información del ítem" (`_editar_paletas.html`) muestra sus paletas y
+  abre la página. Cuadre (cuadre.py): en Regularizar de un producto se puede elegir SALIDA/ENTRADA y otra cantidad; si el
+  Kardex no termina en el stock, el INVENTARIO se ajusta a ese saldo (queda en la observación).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

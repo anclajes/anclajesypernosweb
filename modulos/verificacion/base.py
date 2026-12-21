@@ -1779,6 +1779,10 @@ def verif_actualizar(cid, emp, pid):
                 detalle = f'Adjuntado al movimiento del Kardex del ajuste (#{mov.id})'
             _verif_cambio(emp, prod, c, reg, 'PACKING', None, d.titulo or d.nombre, f"{detalle}. Documento de la verificación #{d.id}", bultos)
             hechos.append('packing list')
+        # v45: lo contado en esta verificación queda como stock de cada paleta
+        if f.get('ap_stock') == '1' and '_pal_desde_verificacion' in globals():
+            if _pal_desde_verificacion(emp, prod.id, c.id):
+                hechos.append('paletas al día con lo contado')
         # v44.6: el Kardex queda con sus saldos en orden de fecha (movimientos con fecha atrasada); el stock no cambia
         db.session.flush()
         n_kx = _kardex_resaldar(ProductMovementImportBolts if emp == 'IMPORTBOLTS' else ProductMovement, prod.id)
@@ -1896,7 +1900,9 @@ def verif_importacion_info(origen, pid):
         return None
     try:
         emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
-        docs = _verif_imp_info_todos().get((emp, int(pid)))
+        docs = _pal_docs_producto(emp, pid) if '_pal_docs_producto' in globals() else None   # v45: los de sus paletas
+        if docs is None:
+            docs = _verif_imp_info_todos().get((emp, int(pid)))
     except (TypeError, ValueError):
         return None
     if not docs:
@@ -1937,6 +1943,12 @@ def _verif_doc_productos(did):
                 pid = i if emp == 'IMPORTBOLTS' else a
                 if pid:
                     res.add((emp, pid))
+            if '_pal_mapa' in globals():                 # v45: con paletas registradas manda lo de sus paletas activas
+                for k, v in _pal_mapa().items():
+                    if any(x.doc_id == did for x in v['activas']):
+                        res.add(k)
+                    else:
+                        res.discard(k)
     except Exception:
         db.session.rollback()
     return res
@@ -2196,6 +2208,9 @@ def verif_paletas_producto(origen, pid):
         return None
     try:
         emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+        vivo = _pal_vivo(emp, pid) if '_pal_vivo' in globals() else None   # v45: stock por paleta en vivo
+        if vivo is not None:
+            return vivo if vivo['paletas'] else None
         bultos = _verif_bultos_por_producto().get((emp, int(pid)))
     except (TypeError, ValueError):
         return None

@@ -127,6 +127,8 @@ def _eliminar_mov_auditado(origen, m, motivo_elim, plan=None, orden_compra_id=No
         if p.stock_nuevo is not None:
             p.stock_nuevo += delta
     prod.stock_actual = nuevo
+    if '_pal_revertir_mov' in globals():        # v45: lo que sacó / sumó en cada paleta vuelve
+        _pal_revertir_mov(origen, m.id)
     for d in docs:          # el archivo se conserva en S3 (su referencia queda en la auditoría)
         db.session.delete(d)
     db.session.delete(m)

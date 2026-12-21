@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{# v45 · Paletas de un producto: lo que tiene cada paleta, corregir, cerrar, agregar y su historial (Gerencia y Almacén) #}
+{% block title %}Paletas · {{ prod.sku }}{% endblock %}
+{% block subtitle %}Stock por paleta del producto{% endblock %}
+{% block content %}
+<style>
+  .pp { max-width: 1100px; margin: 0 auto; }
+  .pp .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .pp td { vertical-align: middle; }
+</style>
+<div class="pp">
+  <a href="{{ volver or url_for('inventario_importbolts' if emp == 'IMPORTBOLTS' else 'inventario', busqueda=prod.sku) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Inventario</a>
+  <div class="d-flex flex-wrap align-items-end gap-3 mt-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-0">{{ prod.sku }} <span class="badge {{ 'text-bg-success' if emp == 'IMPORTBOLTS' else 'text-bg-primary' }} align-middle fs-6">{{ 'IB' if emp == 'IMPORTBOLTS' else 'ANC' }}</span></h3>
+      <div class="text-muted">{{ prod.nombre }}</div>
+      <div class="small text-muted"><i class="bi bi-geo-alt"></i> {{ prod.ubicacion or 'sin ubicación' }}</div>
+    </div>
+    <div class="ms-auto text-end">
+      <div class="small text-muted">Paletas suman</div><div class="fs-4 fw-bold {{ 'text-success' if total == (prod.stock_actual or 0) else 'text-danger' }}">{{ '{:,}'.format(total) }}</div>
+      <div class="small">Stock del inventario: <b>{{ '{:,}'.format(prod.stock_actual or 0) }}</b></div>
+    </div>
+  </div>
+  {% if total != (prod.stock_actual or 0) %}
+  <div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> Las paletas suman <b>{{ '{:,}'.format(total) }}</b> y el stock es <b>{{ '{:,}'.format(prod.stock_actual or 0) }}</b>
+    (diferencia {{ '{:+,}'.format(total - (prod.stock_actual or 0)) }}). Corrige las cantidades según lo que hay físicamente. Si el que está mal es el stock, regularízalo en el Kardex.</div>
+  {% endif %}
+
+  <form method="post" class="card mb-3"><div class="card-body p-0">
+    <input type="hidden" name="accion" value="corregir">
+    <table class="table table-hover mb-0">
+      <thead class="table-light small"><tr><th class="ps-3">Paleta / bulto</th><th>Almacén</th><th>Importación</th><th class="text-end">Tiene</th><th style="width:140px">Corregir a</th><th></th></tr></thead>
+      <tbody>
+      {% for p in pal %}
+        <tr class="{{ 'table-warning' if not p.cantidad }}">
+          <td class="ps-3 fw-semibold">{{ p.ref }}<div class="small text-muted fw-normal">{{ p.origen or '' }}</div></td>
+          <td class="small">{{ p.almacen or '—' }}</td>
+          <td class="small">{% if p.doc %}<a href="{{ url_for('verif_doc', did=p.doc.id) }}" target="_blank">{{ p.doc.info_corta }}</a>{% else %}—{% endif %}</td>
+          <td class="text-end fw-bold">{{ '{:,}'.format(p.cantidad or 0) }}</td>
+          <td><input type="number" min="0" name="cant_{{ p.id }}" class="form-control form-control-sm" placeholder="{{ p.cantidad or 0 }}" aria-label="Nueva cantidad de {{ p.ref }}"></td>
+          <td class="text-end pe-3 text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary ppEditar" data-id="{{ p.id }}" data-tipo="{{ p.tipo }}" data-numero="{{ p.numero or '' }}" data-almacen="{{ p.almacen or '' }}" data-doc="{{ p.doc_id or '' }}" title="Cambiar N°, almacén o importación"><i class="bi bi-pencil"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary ppCerrar" data-id="{{ p.id }}" data-ref="{{ p.ref }}" data-cant="{{ p.cantidad or 0 }}" title="Cerrar paleta (ya no está)"><i class="bi bi-x-circle"></i> Cerrar</button></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4">Este producto no tiene paletas. Se crean desde la verificación por bulto, con un ingreso a una paleta nueva o abajo con «Agregar».</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if pal %}
+    <div class="d-flex flex-wrap gap-2 align-items-center p-2 border-top">
+      <input name="motivo" class="form-control form-control-sm" style="max-width:420px" maxlength="200" placeholder="Motivo de la corrección (obligatorio), ej. recuento físico" aria-label="Motivo">
+      <button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Guardar correcciones</button>
+      <span class="small text-muted">No cambia el stock ni el Kardex: solo cómo está repartido.</span>
+    </div>
+    {% endif %}
+  </div></form>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <form method="post" class="card h-100" enctype="multipart/form-data"><div class="card-body">
+        <input type="hidden" name="accion" value="nueva">
+        <h6 class="fw-bold"><i class="bi bi-plus-square"></i> Agregar paleta o bulto</h6>
+        <div class="row g-2">
+          <div class="col-5"><select name="tipo" class="form-select form-select-sm" aria-label="Tipo"><option value="PALETA">Paleta N°</option><option value="SUELTO">Bulto suelto</option></select></div>
+          <div class="col-7"><input name="numero" class="form-control form-control-sm text-uppercase" maxlength="60" placeholder="N° o referencia" aria-label="N° o referencia"></div>
+          <div class="col-7"><input name="almacen" class="form-control form-control-sm text-uppercase" maxlength="100" value="{{ (pal[0].almacen if pal else 'ALMACEN 2') or 'ALMACEN 2' }}" aria-label="Almacén"></div>
+          <div class="col-5"><input name="cantidad" type="number" min="0" class="form-control form-control-sm" placeholder="Cantidad" aria-label="Cantidad"></div>
+          <div class="col-12"><select name="doc" id="ppDoc" class="form-select form-select-sm" aria-label="Importación"><option value="">Sin importación / PDF</option>{% for d in docs %}<option value="{{ d.id }}">{{ d.txt }}</option>{% endfor %}<option value="nuevo">+ Adjuntar PDF de importación nuevo</option></select></div>
+          <div class="col-12 d-none" id="ppDocNuevo"><div class="row g-2">
+            <div class="col-12"><input type="file" name="pal_doc" class="form-control form-control-sm" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp" aria-label="PDF"></div>
+            <div class="col-6"><input name="numero_importacion" class="form-control form-control-sm text-uppercase" maxlength="50" placeholder="Nº importación" aria-label="Nº importación"></div>
+            <div class="col-6"><input name="fecha_llegada" type="date" class="form-control form-control-sm" aria-label="Fecha de llegada" title="Fecha de llegada"></div>
+            <div class="col-12"><input name="proveedor" class="form-control form-control-sm text-uppercase" maxlength="200" placeholder="Proveedor" aria-label="Proveedor"></div>
+            <div class="col-12"><input name="titulo" class="form-control form-control-sm" maxlength="150" placeholder="Nombre del PDF (opcional)" aria-label="Nombre del PDF"></div>
+          </div></div>
+          <div class="col-12"><input name="motivo" class="form-control form-control-sm" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota"></div>
+        </div>
+        <button class="btn btn-sm btn-outline-primary mt-2">Agregar</button>
+        <div class="small text-muted mt-1">Es para registrar una paleta que ya existe físicamente. Si es mercadería que llega, regístrala como ingreso en el inventario.</div>
+      </div></form>
+    </div>
+    <div class="col-lg-6">
+      <form method="post" class="card h-100"><div class="card-body">
+        <input type="hidden" name="accion" value="ubicacion">
+        <h6 class="fw-bold"><i class="bi bi-geo-alt"></i> Ubicación del producto</h6>
+        <div class="small">Hoy: <b>{{ prod.ubicacion or '—' }}</b></div>
+        <div class="small">Según sus paletas: <b>{{ ubic_sugerida or '—' }}</b></div>
+        <button class="btn btn-sm btn-outline-primary mt-2" {{ 'disabled' if not ubic_sugerida or ubic_sugerida == prod.ubicacion }}>Usar la de las paletas</button>
+      </div></form>
+    </div>
+  </div>
+
+  {% if mapeos %}
+  <div class="card mt-3"><div class="card-body p-0">
+    <div class="p-2 fw-bold small border-bottom"><i class="bi bi-map"></i> Cómo estaba antes (mapeo guardado al limpiar o cambiar la ubicación)</div>
+    {% for m in mapeos %}{% set d = m.d %}
+    <details class="border-bottom px-3 py-2 small" {{ 'open' if loop.first }}>
+      <summary><b>{{ m.fecha.strftime('%d/%m/%Y %H:%M') if m.fecha }}</b> · {{ m.motivo }} · {{ m.usuario or '' }} · stock {{ '{:,}'.format(d.stock or 0) }}</summary>
+      <div class="row g-2 mt-1">
+        <div class="col-md-4"><div class="text-muted">Ubicación</div><div class="fw-semibold">{{ d.ubicacion or '—' }}</div>
+          <div class="text-muted mt-1">Marca IMPORTACIÓN</div><div>{{ 'Sí' if d.marca else 'No' }}</div></div>
+        <div class="col-md-4"><div class="text-muted">Paletas</div>{% for x in d.paletas %}<div>{{ x.ref }} · {{ x.almacen }} · <b>{{ '{:,}'.format(x.cantidad) }}</b>{% if x.doc %} <span class="text-muted">({{ x.doc }})</span>{% endif %}</div>{% else %}<div>—</div>{% endfor %}
+          {% if d.bultos %}<div class="text-muted mt-1">Bultos verificados</div>{% for b in d.bultos %}<div>{{ b.numero }} · {{ b.lugar }} · {{ '{:,}'.format(b.cantidad) }}</div>{% endfor %}{% endif %}</div>
+        <div class="col-md-4"><div class="text-muted">PDF de importación</div>{% for x in d.docs %}<div><a href="{{ url_for('verif_doc', did=x.id) }}" target="_blank">{{ x.txt or x.titulo }}</a></div>{% else %}<div>—</div>{% endfor %}</div>
+      </div>
+    </details>
+    {% endfor %}
+  </div></div>
+  {% endif %}
+
+  <div class="card mt-3"><div class="card-body p-0">
+    <div class="p-2 fw-bold small border-bottom"><i class="bi bi-clock-history"></i> Historial de las paletas</div>
+    <div class="table-responsive"><table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th class="ps-2">Fecha</th><th>Paleta</th><th>Qué pasó</th><th class="text-end">Cantidad</th><th class="text-end">Quedó</th><th>Detalle</th><th>Quién</th></tr></thead>
+      <tbody>
+      {% for h in hist %}
+        <tr><td class="ps-2 text-nowrap">{{ h.fecha.strftime('%d/%m/%Y %H:%M') if h.fecha }}</td><td class="text-nowrap">{{ h.paleta.ref }}</td><td>{{ h.tipo }}</td>
+          <td class="text-end {{ 'text-danger' if h.cantidad < 0 else 'text-success' if h.cantidad > 0 }}">{{ '{:+,}'.format(h.cantidad) if h.cantidad else '0' }}</td>
+          <td class="text-end fw-semibold">{{ '{:,}'.format(h.despues or 0) }}</td><td>{{ h.motivo or '' }}</td><td class="text-nowrap">{{ h.usuario or '' }}</td></tr>
+      {% else %}<tr><td colspan="7" class="text-center text-muted py-3">Sin historial.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div></div>
+</div>
+<form method="post" id="ppFormEditar" class="d-none"><input type="hidden" name="accion" value="editar"><input type="hidden" name="id" id="ppEdId"><input type="hidden" name="numero" id="ppEdNum"><input type="hidden" name="almacen" id="ppEdAlm"><input type="hidden" name="doc" id="ppEdDoc"></form>
+<form method="post" id="ppFormCerrar" class="d-none"><input type="hidden" name="accion" value="cerrar"><input type="hidden" name="id" id="ppCerrarId"><input type="hidden" name="motivo" id="ppCerrarMotivo"><input type="hidden" name="ubic" id="ppCerrarUbic"></form>
+<script>
+var ppDocs = {{ docs|tojson }};
+document.getElementById('ppDoc').addEventListener('change', function () { document.getElementById('ppDocNuevo').classList.toggle('d-none', this.value !== 'nuevo'); });
+document.querySelectorAll('.ppEditar').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
+    var opts = '<option value="">Sin importación / PDF</option>' + ppDocs.map(function (d) { return '<option value="' + d.id + '"' + (String(d.id) === b.dataset.doc ? ' selected' : '') + '>' + esc(d.txt) + '</option>'; }).join('');
+    Swal.fire({ title: 'Editar paleta', showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar',
+      html: '<div class="text-start small"><label class="form-label mb-0" for="swN">' + (b.dataset.tipo === 'PALETA' ? 'N° de paleta (lote: 2+3)' : 'Referencia del bulto suelto') + '</label><input id="swN" class="form-control mb-2 text-uppercase" value="' + esc(b.dataset.numero) + '">' +
+            '<label class="form-label mb-0" for="swA">Almacén</label><input id="swA" class="form-control mb-2 text-uppercase" value="' + esc(b.dataset.almacen) + '">' +
+            '<label class="form-label mb-0" for="swD">Importación / PDF</label><select id="swD" class="form-select">' + opts + '</select>' +
+            '<div class="text-muted mt-2">Para un PDF nuevo, súbelo en «Agregar paleta o bulto» o en la verificación.</div></div>',
+      preConfirm: function () { if (!document.getElementById('swN').value.trim() || !document.getElementById('swA').value.trim()) { Swal.showValidationMessage('N° y almacén son obligatorios.'); return false; } return true; }
+    }).then(function (r) {
+      if (!r.isConfirmed) return;
+      document.getElementById('ppEdId').value = b.dataset.id; document.getElementById('ppEdNum').value = document.getElementById('swN').value;
+      document.getElementById('ppEdAlm').value = document.getElementById('swA').value; document.getElementById('ppEdDoc').value = document.getElementById('swD').value;
+      document.getElementById('ppFormEditar').submit();
+    });
+  });
+});
+document.querySelectorAll('.ppCerrar').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var cant = Number(b.dataset.cant);
+    Swal.fire({ title: 'Cerrar ' + b.dataset.ref, icon: 'question', showCancelButton: true, confirmButtonText: 'Cerrar paleta', cancelButtonText: 'Cancelar',
+      html: '<div class="small text-start">' + (cant ? 'Aún tiene <b>' + cant.toLocaleString('en-US') + '</b>: se saca de las paletas (el stock y el Kardex no cambian). ' : '') +
+            'Deja de salir en el inventario; queda en el historial.<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="swUbic" checked><label class="form-check-label" for="swUbic">Actualizar la ubicación del producto sin esta paleta</label></div>' +
+            '<input id="swMot" class="form-control form-control-sm mt-2" maxlength="200" placeholder="Motivo (opcional)"></div>'
+    }).then(function (r) {
+      if (!r.isConfirmed) return;
+      document.getElementById('ppCerrarId').value = b.dataset.id;
+      document.getElementById('ppCerrarMotivo').value = document.getElementById('swMot').value;
+      document.getElementById('ppCerrarUbic').value = document.getElementById('swUbic').checked ? '1' : '';
+      document.getElementById('ppFormCerrar').submit();
+    });
+  });
+});
+</script>
+{% endblock %}

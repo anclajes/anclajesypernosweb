@@ -1,0 +1,150 @@
+{# v45 · STOCK POR PALETA en el formulario "Movimiento de Kardex" (inventario.html e inventario_importbolts.html).
+   Salida: de qué paleta(s) sale (obligatorio si el producto está en paletas). Ingreso: a qué paleta suma o paleta nueva
+   (N°, almacén e importación: PDF ya subido o uno nuevo). Lo valida otra vez el servidor (_pal_preparar). #}
+<input type="hidden" name="pal_form" id="pal_form" value="">
+<input type="hidden" name="pal_salida" id="pal_salida" value="">
+<input type="hidden" name="pal_ingreso" id="pal_ingreso" value="">
+<div class="mb-3 d-none" id="palBox">
+  <div class="border rounded-3 p-2" style="background:#f8fafc;border-color:#cbd5e1!important;">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+      <label class="small fw-bold mb-0" style="color: var(--theme-primary);"><i class="bi bi-boxes"></i> <span id="palTitulo">Paletas</span></label>
+      <a href="#" id="palLink" target="_blank" class="small d-none">Ver / corregir paletas</a>
+    </div>
+    <div id="palAviso" class="small text-warning-emphasis mb-1 d-none"></div>
+    <div id="palSalida" class="d-none">
+      <table class="table table-sm mb-1 align-middle" style="font-size:.78rem;"><tbody id="palSalidaRows"></tbody></table>
+      <div class="d-flex justify-content-between align-items-center small">
+        <span>Asignado: <b id="palAsig">0</b> de <b id="palCant">0</b></span>
+        <button type="button" class="btn btn-link btn-sm p-0" id="palLlenar">Llenar en orden</button>
+      </div>
+    </div>
+    <div id="palIngreso" class="d-none">
+      <div id="palIngOpc" class="small"></div>
+      <div id="palNueva" class="d-none mt-2 border-top pt-2">
+        <div class="row g-1">
+          <div class="col-5"><select class="form-select form-select-sm" id="palNTipo" aria-label="Tipo"><option value="PALETA">Paleta N°</option><option value="SUELTO">Bulto suelto</option></select></div>
+          <div class="col-7"><input class="form-control form-control-sm text-uppercase" id="palNNum" maxlength="60" placeholder="N° (ej. 20)" aria-label="N° o referencia"></div>
+          <div class="col-12"><input class="form-control form-control-sm text-uppercase" id="palNAlm" maxlength="100" placeholder="Almacén (ej. ALMACEN 2)" aria-label="Almacén"></div>
+          <div class="col-12"><select class="form-select form-select-sm" id="palNDoc" aria-label="Importación"></select></div>
+        </div>
+        <div id="palDocNuevo" class="d-none mt-1 row g-1">
+          <div class="col-12"><input type="file" name="pal_doc" id="palDocFile" class="form-control form-control-sm" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp" aria-label="PDF de la importación"></div>
+          <div class="col-6"><input class="form-control form-control-sm text-uppercase" id="palDocNum" maxlength="50" placeholder="Nº importación" aria-label="Nº importación"></div>
+          <div class="col-6"><input type="date" class="form-control form-control-sm" id="palDocFecha" aria-label="Fecha de llegada" title="Fecha de llegada"></div>
+          <div class="col-12"><input class="form-control form-control-sm text-uppercase" id="palDocProv" maxlength="200" placeholder="Proveedor (ej. HEBEI CHENGYI)" aria-label="Proveedor"></div>
+          <div class="col-12"><input class="form-control form-control-sm" id="palDocTit" maxlength="150" placeholder="Nombre del PDF (opcional)" aria-label="Nombre del PDF"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('formAjusteStock'), modal = document.getElementById('modalStock');
+  if (!form || !modal) return;
+  var emp = form.dataset.origen || 'ANCLAJES', data = null, ingSel = '';
+  var $ = function (id) { return document.getElementById(id); };
+  var n = function (x) { return Number(x || 0).toLocaleString('en-US'); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
+  var tipo = function () { return $('stock_tipo_movimiento').value === 'salida' ? 'SALIDA' : 'ENTRADA'; };
+  var cant = function () { return parseInt(form.querySelector('[name=cantidad]').value || '0', 10) || 0; };
+  var error = function (msg) { if (window.Swal) Swal.fire('Paletas', msg, 'warning'); else alert(msg); };
+
+  function cargar() {
+    data = null; ingSel = ''; $('palBox').classList.add('d-none'); $('pal_form').value = ''; $('palSalidaRows').dataset.pid = '';
+    var pid = $('stock_id').value; if (!pid) return;
+    fetch('/api/paletas/' + emp + '/' + pid).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) return;
+      data = d; $('pal_form').value = '1';
+      $('palLink').href = d.url_paletas; $('palLink').classList.toggle('d-none', !d.puede_corregir);
+      var opts = '<option value="">Sin importación / PDF</option>' + (d.docs || []).map(function (x) { return '<option value="' + x.id + '">' + esc(x.txt) + '</option>'; }).join('') + '<option value="nuevo">+ Adjuntar PDF de importación nuevo</option>';
+      $('palNDoc').innerHTML = opts;
+      $('palNAlm').value = (d.paletas[0] && d.paletas[0].almacen) || 'ALMACEN 2';
+      pintar();
+    }).catch(function () {});
+  }
+
+  function pintar() {
+    if (!data) return;
+    var t = tipo(), hay = data.paletas.length > 0;
+    $('palBox').classList.toggle('d-none', t === 'SALIDA' && !hay);
+    $('palAviso').classList.toggle('d-none', !hay || data.cuadra);
+    $('palAviso').innerHTML = '<i class="bi bi-exclamation-triangle"></i> Las paletas suman <b>' + n(data.total) + '</b> y el stock es <b>' + n(data.stock) + '</b>.' + (data.puede_corregir ? ' Corrígelas con «Ver / corregir paletas».' : ' Avisa a Almacén o Gerencia.');
+    $('palSalida').classList.toggle('d-none', t !== 'SALIDA');
+    $('palIngreso').classList.toggle('d-none', t !== 'ENTRADA');
+    if (t === 'SALIDA') {
+      $('palTitulo').textContent = '¿De qué paleta sale? (obligatorio)';
+      if (!$('palSalidaRows').dataset.pid || $('palSalidaRows').dataset.pid !== $('stock_id').value) {
+        $('palSalidaRows').dataset.pid = $('stock_id').value;
+        $('palSalidaRows').innerHTML = data.paletas.map(function (p) {
+          return '<tr><td><b>' + esc(p.ref) + '</b><div class="text-muted" style="font-size:.7rem;">' + esc(p.almacen) + (p.doc ? ' · ' + esc(p.doc) : '') + '</div></td>' +
+                 '<td class="text-end text-nowrap">' + n(p.cantidad) + '</td>' +
+                 '<td style="width:95px"><input type="number" min="0" max="' + p.cantidad + '" class="form-control form-control-sm palSal" data-id="' + p.id + '" data-max="' + p.cantidad + '" placeholder="0" aria-label="Sacar de ' + esc(p.ref) + '"' + (p.cantidad ? '' : ' disabled') + '></td></tr>';
+        }).join('');
+        document.querySelectorAll('.palSal').forEach(function (i) { i.addEventListener('input', sumar); });
+      }
+      var activas = data.paletas.filter(function (p) { return p.cantidad > 0; });
+      if (activas.length === 1) { var i1 = document.querySelector('.palSal[data-id="' + activas[0].id + '"]'); if (i1 && !i1.dataset.tocado) i1.value = Math.min(cant(), activas[0].cantidad) || ''; }
+      sumar();
+    } else {
+      $('palTitulo').textContent = hay ? '¿A qué paleta entra? (obligatorio)' : 'Ubicar en una paleta (opcional)';
+      var html = data.paletas.map(function (p) {
+        return '<div class="form-check"><input class="form-check-input palIng" type="radio" name="palIngSel" id="palI' + p.id + '" value="' + p.id + '"' + (ingSel === String(p.id) ? ' checked' : '') + '>' +
+               '<label class="form-check-label" for="palI' + p.id + '">Suma a <b>' + esc(p.ref) + '</b> · ' + esc(p.almacen) + ' <span class="text-muted">(' + n(p.cantidad) + ')</span></label></div>';
+      }).join('');
+      html += '<div class="form-check"><input class="form-check-input palIng" type="radio" name="palIngSel" id="palINueva" value="nueva"' + (ingSel === 'nueva' ? ' checked' : '') + '><label class="form-check-label" for="palINueva"><b>Paleta o bulto nuevo</b></label></div>';
+      if (!hay) html = '<div class="form-check"><input class="form-check-input palIng" type="radio" name="palIngSel" id="palINinguna" value=""' + (ingSel === '' ? ' checked' : '') + '><label class="form-check-label" for="palINinguna">No va a una paleta</label></div>' + html;
+      $('palIngOpc').innerHTML = html;
+      document.querySelectorAll('.palIng').forEach(function (r) { r.addEventListener('change', function () { ingSel = r.value; $('palNueva').classList.toggle('d-none', ingSel !== 'nueva'); }); });
+      $('palNueva').classList.toggle('d-none', ingSel !== 'nueva');
+    }
+  }
+
+  function sumar() {
+    var s = 0; document.querySelectorAll('.palSal').forEach(function (i) { s += parseInt(i.value || '0', 10) || 0; });
+    $('palAsig').textContent = n(s); $('palCant').textContent = n(cant());
+    $('palAsig').className = s === cant() && s > 0 ? 'text-success' : 'text-danger';
+    return s;
+  }
+  modal.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('palSal')) e.target.dataset.tocado = '1'; });
+  $('palLlenar').addEventListener('click', function () {
+    var falta = cant();
+    document.querySelectorAll('.palSal').forEach(function (i) { var m = parseInt(i.dataset.max, 10) || 0, v = Math.min(m, falta); i.value = v || ''; i.dataset.tocado = '1'; falta -= v; });
+    sumar();
+  });
+  $('palNDoc').addEventListener('change', function () { $('palDocNuevo').classList.toggle('d-none', this.value !== 'nuevo'); });
+  $('palNTipo').addEventListener('change', function () { $('palNNum').placeholder = this.value === 'PALETA' ? 'N° (ej. 20)' : 'Dónde está (ej. junto a la puerta)'; });
+  modal.addEventListener('shown.bs.modal', cargar);
+  $('stock_tipo_movimiento').addEventListener('change', pintar);
+  form.querySelector('[name=cantidad]').addEventListener('input', pintar);
+
+  // Se valida ANTES del envío (fase de captura en el modal: corre antes que el onsubmit del formulario)
+  modal.addEventListener('submit', function (e) {
+    if (e.target !== form || !data || $('pal_form').value !== '1') return;
+    var t = tipo(), hay = data.paletas.length > 0, msg = '';
+    if (t === 'SALIDA' && hay) {
+      var rep = {}, s = 0, malo = '';
+      document.querySelectorAll('.palSal').forEach(function (i) { var v = parseInt(i.value || '0', 10) || 0; if (v > 0) { rep[i.dataset.id] = v; s += v; if (v > (parseInt(i.dataset.max, 10) || 0)) malo = 'En una paleta pusiste más de lo que tiene.'; } });
+      if (malo) msg = malo;
+      else if (s !== cant()) msg = 'Lo que sacas de las paletas (' + n(s) + ') debe sumar la cantidad del movimiento (' + n(cant()) + ').';
+      $('pal_salida').value = JSON.stringify(rep);
+    } else if (t === 'ENTRADA') {
+      var d = {modo: ingSel === 'nueva' ? 'nueva' : (ingSel ? 'existente' : 'ninguna')};
+      if (d.modo === 'existente') d.id = ingSel;
+      if (d.modo === 'ninguna' && hay) msg = 'Elige a qué paleta entra o crea una nueva.';
+      if (d.modo === 'nueva') {
+        d.tipo = $('palNTipo').value; d.numero = $('palNNum').value.trim(); d.almacen = $('palNAlm').value.trim(); d.doc = $('palNDoc').value;
+        if (!d.numero) msg = d.tipo === 'PALETA' ? 'Escribe el N° de la paleta nueva.' : 'Escribe dónde está el bulto suelto.';
+        else if (!d.almacen) msg = 'Escribe el almacén de la paleta nueva.';
+        if (d.doc === 'nuevo') {
+          d.imp_numero = $('palDocNum').value.trim(); d.imp_fecha = $('palDocFecha').value; d.imp_proveedor = $('palDocProv').value.trim(); d.imp_titulo = $('palDocTit').value.trim();
+          if (!msg && !$('palDocFile').files.length) msg = 'Adjunta el PDF de la importación nueva.';
+          else if (!msg && !d.imp_numero && d.imp_titulo.length < 3) msg = 'Del PDF nuevo escribe el Nº de importación o un nombre.';
+        }
+      }
+      $('pal_ingreso').value = JSON.stringify(d);
+    }
+    if (msg) { e.preventDefault(); e.stopPropagation(); error(msg); }
+  }, true);
+})();
+</script>

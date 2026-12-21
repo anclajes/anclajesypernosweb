@@ -218,6 +218,13 @@ def kardex_cuadre_regularizar():
     motivo_id = int(request.form.get('motivo_id')) if (request.form.get('motivo_id') or '').isdigit() else None
     referencia = ' '.join((request.form.get('referencia') or '').split())[:50] or None
     nota = ' '.join((request.form.get('observacion') or '').split())
+    # v45: cantidad libre (solo de a uno): el Kardex termina en saldo ± cantidad y el INVENTARIO se ajusta a ese mismo número
+    cant_libre = (request.form.get('cantidad') or '').replace(',', '').strip()
+    tipo_libre = request.form.get('tipo') if request.form.get('tipo') in ('ENTRADA', 'SALIDA') else None
+    cant_libre = int(cant_libre) if cant_libre.isdigit() and len(claves) == 1 and tipo_libre else None
+    if cant_libre == 0:
+        flash('⛔ La cantidad debe ser mayor que 0.')
+        return redirect(volver)
     quien = session.get('nombre') or session.get('username') or 'Gerencia'
     ahora = hora_peru()
     hechos, saltados, resaldados = [], [], []
@@ -236,23 +243,36 @@ def kardex_cuadre_regularizar():
             saldo = (ult.stock_nuevo or 0) if ult else 0
             stock = p.stock_actual or 0
             dif = stock - saldo
+            if cant_libre is not None:                         # v45: cantidad elegida
+                nuevo = saldo + (cant_libre if tipo_libre == 'ENTRADA' else -cant_libre)
+                if nuevo < 0:
+                    db.session.rollback()
+                    flash(f'⛔ Con una SALIDA de {cant_libre:,} el Kardex de {p.sku} quedaría en {nuevo:,}.')
+                    return redirect(volver)
+                dif = nuevo - saldo
             if dif == 0:
                 (resaldados if n_resaldo else saltados).append(f"{p.sku} ({n_resaldo})" if n_resaldo else p.sku)
                 continue
             tipo = 'ENTRADA' if dif > 0 else 'SALIDA'
+            stock_final = saldo + dif                           # = stock, salvo con cantidad elegida
             m_obj = db.session.get(MotivoMovimiento, motivo_id) if motivo_id else None
             if not m_obj or m_obj.tipo != tipo:                       # en lote, o si el motivo no es de ese tipo
                 m_obj = _cuadre_motivo_ajuste(tipo)
             motivo_txt = (m_obj.nombre if m_obj else 'AJUSTE DE INVENTARIO')
+            cambio = (f"el inventario pasó de {stock:,} a {stock_final:,}" if stock_final != stock else "el stock no cambió")
             obs = (f"[Cuadre Kardex ↔ Inventario por {quien} el {ahora.strftime('%d/%m/%Y %H:%M')}: Kardex {saldo:,} → "
-                   f"inventario {stock:,} ({dif:+,}); el stock no cambió.{(' ' + nota) if nota else ''}]")
+                   f"{stock_final:,} ({dif:+,}); {cambio}.{(' ' + nota) if nota else ''}]")
+            if stock_final != stock:
+                p.stock_actual = stock_final
+                if hasattr(p, 'fecha_actualizacion'):
+                    p.fecha_actualizacion, p.actualizado_por = ahora, quien
             mov = M(product_id=p.id, user_id=session['user_id'], tipo=tipo, cantidad=abs(dif), stock_anterior=saldo,
-                    stock_nuevo=stock, motivo=motivo_txt[:200], motivo_id=m_obj.id if m_obj else None,
+                    stock_nuevo=stock_final, motivo=motivo_txt[:200], motivo_id=m_obj.id if m_obj else None,
                     referencia=referencia, fecha=ahora)
             if hasattr(M, 'observacion'):
                 mov.observacion = obs[:300]
             db.session.add(mov)
-            hechos.append(f"{p.sku} ({CUADRE_TXT[emp]}) {dif:+,}")
+            hechos.append(f"{p.sku} ({CUADRE_TXT[emp]}) {dif:+,}" + (f" (inventario {stock:,} → {stock_final:,})" if stock_final != stock else ''))
         if hechos or resaldados:
             registrar_log(f"Cuadre Kardex ↔ Inventario: " + ', '.join(hechos + [f"{x} saldos rehechos" for x in resaldados]),
                           'bi-check2-square', 'text-warning')
@@ -263,8 +283,8 @@ def kardex_cuadre_regularizar():
         flash(f'⛔ No se pudo regularizar (no se guardó nada): {e}')
         return redirect(volver)
     if hechos:
-        flash(f"✅ Kardex regularizado en {len(hechos)} producto(s): {', '.join(hechos[:8])}{' …' if len(hechos) > 8 else ''}. "
-              f"El stock del inventario no cambió.")
+        flash(f"✅ Kardex regularizado en {len(hechos)} producto(s): {', '.join(hechos[:8])}{' …' if len(hechos) > 8 else ''}."
+              + ('' if any('inventario' in h for h in hechos) else ' El stock del inventario no cambió.'))
     if resaldados:
         flash(f"✅ Saldos del Kardex rehechos en orden de fecha (sin movimiento nuevo): {', '.join(resaldados[:8])}"
               f"{' …' if len(resaldados) > 8 else ''}. El stock no cambió.")
