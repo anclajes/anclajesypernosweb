@@ -49,6 +49,7 @@
             <i class="bi bi-globe-americas"></i> Ver Kardex Import Bolts
         </a>
         {% if session.get('role') in ['admin', 'almacen', 'logistica', 'administracion'] %}
+        {% if session.get('role') == 'admin' %}<a href="{{ url_for('kardex_cuadre', empresa='ANCLAJES') }}" class="btn btn-outline-warning btn-sm ms-2" title="Productos donde el Kardex no termina en el stock del inventario"><i class="bi bi-check2-square"></i> Cuadre con inventario</a>{% endif %}
         <a href="{{ url_for('kardex_eliminados', origen='ANCLAJES') }}" class="btn btn-outline-danger btn-sm ms-2" title="Auditoría de movimientos eliminados por error">
             <i class="bi bi-trash3"></i> Movimientos eliminados
         </a>{% endif %}

@@ -1053,6 +1053,15 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   (`_hoja_1(cv, pal, m, letra)`: con su letra E y "SALIDAS DE LA MEDIDA E"), no en media hoja. 5 = 4 en cuadros + E entera;
   6 = 4 + E/F apiladas; 7–8 = 4 + cuadros.
 
+- v44.3 · CUADRE KARDEX ↔ INVENTARIO (modulos/kardex/cuadre.py, template kardex_cuadre.html; solo admin). Ruta
+  `kardex_cuadre` /kardex/cuadre (?empresa=ANCLAJES|IMPORTBOLTS, ?q=): productos cuyo último saldo del Kardex (último
+  movimiento por fecha, id; row_number) ≠ stock del inventario (incluye "sin movimientos" con stock). `kardex_cuadre_regularizar`
+  POST: crea el movimiento que falta con fecha de hoy (stock_anterior = saldo Kardex, stock_nuevo = stock; SALIDA/ENTRADA según
+  el signo) con el motivo elegido (MotivoMovimiento del tipo; en lote o si no coincide, "AJUSTE DE INVENTARIO"), referencia y
+  observación "[Cuadre Kardex ↔ Inventario por … : Kardex X → inventario Y (±D); el stock no cambió …]". EL STOCK NO CAMBIA.
+  Botón "Cuadre con inventario" (solo admin) en kardex.html y kardex_importbolts.html. Causa típica: la carga por Excel
+  (/producto/importar) reemplaza el stock de productos existentes sin crear movimiento (no se cambió, a pedido).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

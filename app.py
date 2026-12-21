@@ -15829,6 +15829,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/kardex/venta_servicio.py',
     'modulos/kardex/eliminar.py',
     'modulos/kardex/cambiar_empresa.py', # v44: pasar un movimiento a la OTRA empresa (se registró en la equivocada)
+    'modulos/kardex/cuadre.py',          # v44.3: cuadre Kardex ↔ Inventario (crea el movimiento que falta, el stock no cambia)
     'modulos/kardex/revertir_oc.py',
     'modulos/kardex/maestro_familias.py',
     'modulos/kardex/maestro_codigos.py',
