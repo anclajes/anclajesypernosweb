@@ -1128,6 +1128,14 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   stock_anterior del primero por fecha; si no (Kardex antiguo), el del primero registrado. Prueba t27: 150 casos al azar de
   altas con fecha atrasada + eliminaciones → el Kardex siempre termina en el stock y queda encadenado.
 
+- v45.4 · CUADRE: CORREGIR EL INICIO Y AGREGAR UN MOVIMIENTO QUE FALTÓ (solo Gerencia, sin ajustes). (1) En Regularizar,
+  opción "el Kardex empezó mal" (`modo=correr_inicio`): todos los saldos del producto se corren en la diferencia y termina en
+  el stock, sin movimiento. (2) Formulario plegable "Agregar un movimiento que faltó en su fecha" (`kardex_cuadre_faltante`,
+  POST /kardex/cuadre/faltante: empresa, código, ENTRADA/SALIDA, cantidad, fecha, hora opcional, motivo, referencia, nota):
+  el movimiento se pone en su fecha, los saldos de ANTES se corren en lo que movió y el Kardex sigue terminando en el mismo
+  stock; el stock NO cambia (el inventario ya lo reflejaba). Caso P12156I740P: el saldo inicial del 28/09 mostraba 318
+  (empezaba en -35) por una salida borrada antes del arreglo; se agrega la SALIDA 35 del 29/09 → 0→353, 353→318, …, 117.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

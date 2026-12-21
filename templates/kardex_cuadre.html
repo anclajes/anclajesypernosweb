@@ -29,6 +29,26 @@
     <div class="col-12 col-md-2 text-md-end small text-muted"><b class="fs-5 text-dark">{{ filas|length }}{{ '+' if hay_mas }}</b> por cuadrar</div>
   </div></form>
 
+  {% if session.get('role') == 'admin' %}
+  <details class="card mb-3" id="cqFaltante"><summary class="card-body py-2 fw-semibold" style="cursor:pointer"><i class="bi bi-journal-plus"></i> Agregar un movimiento que faltó en su fecha (el stock no cambia)</summary>
+    <form method="post" action="{{ url_for('kardex_cuadre_faltante') }}" class="card-body pt-0 row g-2 align-items-end">
+      <input type="hidden" name="volver" value="{{ request.full_path }}">
+      <div class="col-12 small text-muted">Para un movimiento que el inventario ya descontó (o sumó) pero que no está en el Kardex, por ejemplo una salida eliminada que debía ir otro día.
+        Se pone en su fecha; los saldos de antes se corren y el Kardex sigue terminando en el mismo stock. No crea ajustes.</div>
+      <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fEmp">Empresa</label><select class="form-select form-select-sm" id="fEmp" name="empresa">{% for k, t in txt.items() %}<option value="{{ k }}" {{ 'selected' if empresa == k }}>{{ t }}</option>{% endfor %}</select></div>
+      <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fSku">Código</label><input class="form-control form-control-sm text-uppercase" id="fSku" name="sku" required value="{{ q if q and ' ' not in q else '' }}"></div>
+      <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fTipo">Movimiento</label><select class="form-select form-select-sm" id="fTipo" name="tipo"><option value="SALIDA">SALIDA</option><option value="ENTRADA">ENTRADA</option></select></div>
+      <div class="col-6 col-md-1"><label class="form-label small mb-0" for="fCant">Cantidad</label><input class="form-control form-control-sm" type="number" min="1" id="fCant" name="cantidad" required></div>
+      <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fFecha">Fecha</label><input class="form-control form-control-sm" type="date" id="fFecha" name="fecha" required max="{{ hoy }}"></div>
+      <div class="col-6 col-md-1"><label class="form-label small mb-0" for="fHora">Hora</label><input class="form-control form-control-sm" type="time" id="fHora" name="hora"></div>
+      <div class="col-12 col-md-2"><label class="form-label small mb-0" for="fMot">Motivo</label><select class="form-select form-select-sm" id="fMot" name="motivo_id"></select></div>
+      <div class="col-6 col-md-3"><label class="form-label small mb-0" for="fRef">Referencia</label><input class="form-control form-control-sm" id="fRef" name="referencia" maxlength="50" placeholder="Guía, nota de salida..."></div>
+      <div class="col-6 col-md-6"><label class="form-label small mb-0" for="fObs">Nota</label><input class="form-control form-control-sm" id="fObs" name="observacion" maxlength="150" placeholder="Ej. se eliminó por fecha equivocada, va el 29/09"></div>
+      <div class="col-12 col-md-3"><button class="btn btn-sm btn-warning w-100"><i class="bi bi-journal-plus"></i> Agregar en su fecha</button></div>
+    </form>
+  </details>
+  {% endif %}
+
   <form method="post" action="{{ url_for('kardex_cuadre_regularizar') }}" id="cqForm" class="card"><div class="card-body p-0">
     <input type="hidden" name="volver" value="{{ request.full_path }}">
     <input type="hidden" name="motivo_id" id="cqMotivo"><input type="hidden" name="referencia" id="cqRef"><input type="hidden" name="observacion" id="cqObs"><input type="hidden" name="cantidad" id="cqCant"><input type="hidden" name="tipo" id="cqTipo"><input type="hidden" name="modo" id="cqModo">
@@ -53,7 +73,7 @@
           <td class="text-end">{{ '{:,}'.format(f.saldo) }}{% if f.malos %}<div class="small text-warning-emphasis text-nowrap" title="Saldos calculados en el orden en que se registraron, no por fecha"><i class="bi bi-arrow-repeat"></i> {{ f.malos }} saldo(s) desordenado(s)</div>{% endif %}</td>
           <td class="text-end fw-bold">{{ '{:,}'.format(f.stock) }}</td>
           <td class="text-end">{% if f.dif %}<span class="badge {{ 'text-bg-danger' if f.dif < 0 else 'text-bg-success' }}">{{ '{:+,}'.format(f.dif) }}</span><div class="small text-muted">{{ 'falta una SALIDA' if f.dif < 0 else 'falta una ENTRADA' }}</div>{% else %}<span class="badge text-bg-secondary">0</span><div class="small text-muted">cuadra · solo rehacer saldos</div>{% endif %}</td>
-          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-dark cqUno" data-item="{{ f.emp }}:{{ p.id }}" data-sku="{{ p.sku }}" data-tipo="{{ 'SALIDA' if f.dif < 0 else 'ENTRADA' }}" data-dif="{{ f.dif }}" data-saldo="{{ f.saldo }}" data-stock="{{ f.stock }}" data-malos="{{ f.malos }}">{{ 'Regularizar' if f.dif else 'Rehacer saldos' }}</button></td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-dark cqUno" data-item="{{ f.emp }}:{{ p.id }}" data-sku="{{ p.sku }}" data-tipo="{{ 'SALIDA' if f.dif < 0 else 'ENTRADA' }}" data-dif="{{ f.dif }}" data-saldo="{{ f.saldo }}" data-stock="{{ f.stock }}" data-malos="{{ f.malos }}" data-inicio="{{ f.inicio }}">{{ 'Regularizar' if f.dif else 'Rehacer saldos' }}</button></td>
         </tr>
       {% endfor %}
       </tbody>
@@ -66,6 +86,15 @@
 </div>
 
 <script>
+(function () {   // v45.4: motivos del formulario "movimiento que faltó" según SALIDA / ENTRADA
+  var sel = document.getElementById('fMot'), tipo = document.getElementById('fTipo'); if (!sel) return;
+  var lista = {'SALIDA': {{ motivos.SALIDA|map(attribute='id')|list|tojson }}, 'ENTRADA': {{ motivos.ENTRADA|map(attribute='id')|list|tojson }}};
+  var noms = {'SALIDA': {{ motivos.SALIDA|map(attribute='nombre')|list|tojson }}, 'ENTRADA': {{ motivos.ENTRADA|map(attribute='nombre')|list|tojson }}};
+  function pintar() { var t = tipo.value; sel.innerHTML = lista[t].map(function (id, i) { var o = document.createElement('option'); o.value = id; o.textContent = noms[t][i]; return o.outerHTML; }).join('') || '<option value="">AJUSTE DE INVENTARIO</option>'; }
+  tipo.addEventListener('change', pintar); pintar();
+})();
+</script>
+<script>
 (function () {
   var form = document.getElementById('cqForm'); if (!form) return;
   var motivos = {{ {'SALIDA': motivos.SALIDA|map(attribute='id')|list, 'ENTRADA': motivos.ENTRADA|map(attribute='id')|list}|tojson }};
@@ -75,6 +104,7 @@
   };
   var ajuste = {'SALIDA': {{ (ajuste.SALIDA.id if ajuste.SALIDA else none)|tojson }}, 'ENTRADA': {{ (ajuste.ENTRADA.id if ajuste.ENTRADA else none)|tojson }}};
   var n = function (x) { return Number(x).toLocaleString('en-US'); };
+  var esAdmin = {{ (session.get('role') == 'admin')|tojson }};
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   function marcados() { return Array.prototype.filter.call(document.querySelectorAll('.cqChk'), function (c) { return c.checked; }); }
   function pintar() { var m = marcados().length; document.getElementById('cqN').textContent = m; document.getElementById('cqLote').disabled = !m; }
@@ -100,21 +130,23 @@
         }).then(function (r) { if (r.isConfirmed) enviar([b.dataset.item], '', '', ''); });
         return;
       }
-      var t = b.dataset.tipo, saldo = Number(b.dataset.saldo), stock = Number(b.dataset.stock), dif = Number(b.dataset.dif);
+      var t = b.dataset.tipo, saldo = Number(b.dataset.saldo), stock = Number(b.dataset.stock), dif = Number(b.dataset.dif), inicio = Number(b.dataset.inicio || 0);
       var optsDe = function (tt) { return (motivos[tt].map(function (id, i) { return '<option value="' + id + '"' + (id === ajuste[tt] ? ' selected' : '') + '>' + esc(opciones[tt][i]) + '</option>'; }).join('')) || '<option value="">AJUSTE DE INVENTARIO</option>'; };
       Swal.fire({
         title: 'Regularizar ' + esc(b.dataset.sku), width: 560,
         html: '<div class="text-start small"><div class="alert alert-light border py-2 mb-2">Kardex <b>' + n(saldo) + '</b> · inventario <b>' + n(stock) + '</b><br>' + txtMalos + '</div>' +
               '<div class="fw-semibold mb-1">¿Cuál es el correcto?</div>' +
               '<div class="form-check"><input class="form-check-input" type="radio" name="swQue" id="swQueInv" value="inv" checked><label class="form-check-label" for="swQueInv">El <b>inventario</b> (' + n(stock) + '): al Kardex le falta un movimiento</label></div>' +
-              '<div class="form-check mb-2"><input class="form-check-input" type="radio" name="swQue" id="swQueKx" value="kx"><label class="form-check-label" for="swQueKx">El <b>Kardex</b> (' + n(saldo) + '): el inventario pasa a ' + n(saldo) + ', sin crear movimiento</label></div>' +
+              '<div class="form-check' + (esAdmin ? '' : ' mb-2') + '"><input class="form-check-input" type="radio" name="swQue" id="swQueKx" value="kx"><label class="form-check-label" for="swQueKx">El <b>Kardex</b> (' + n(saldo) + '): el inventario pasa a ' + n(saldo) + ', sin crear movimiento</label></div>' +
+              (esAdmin ? '<div class="form-check mb-2"><input class="form-check-input" type="radio" name="swQue" id="swQueIni" value="ini"><label class="form-check-label" for="swQueIni">Los dos, pero el Kardex <b>empezó mal</b> (empieza en ' + n(inicio) + '): se corren todos sus saldos ' + (dif > 0 ? '+' : '') + n(dif) + ' y empieza en ' + n(inicio + dif) + ', sin crear movimiento</label></div>' : '') +
               '<div id="swMovBox">' +
               '<div class="row g-2 mb-2"><div class="col-6"><label class="form-label mb-0" for="swTipo">Movimiento</label><select id="swTipo" class="form-select"><option value="SALIDA"' + (t === 'SALIDA' ? ' selected' : '') + '>SALIDA</option><option value="ENTRADA"' + (t === 'ENTRADA' ? ' selected' : '') + '>ENTRADA</option></select></div>' +
               '<div class="col-6"><label class="form-label mb-0" for="swCant">Cantidad</label><input id="swCant" type="number" min="1" class="form-control fw-bold" value="' + Math.abs(dif) + '"></div></div>' +
               '<div id="swPrev" class="mb-2"></div>' +
               '<label class="form-label mb-0" for="swMot">Motivo</label><select id="swMot" class="form-select mb-2">' + optsDe(t) + '</select>' +
               '<label class="form-label mb-0" for="swRef">Referencia (opcional)</label><input id="swRef" class="form-control mb-2" maxlength="50" placeholder="Nº de guía, nota de salida...">' +
-              '</div><div id="swKxBox" class="alert alert-warning py-2 mb-2 d-none">El inventario de <b>' + esc(b.dataset.sku) + '</b> pasa de <b>' + n(stock) + '</b> a <b>' + n(saldo) + '</b> (igual al Kardex). No se crea movimiento; queda en el registro de actividad con tu nota.</div>' +
+              '</div><div id="swIniBox" class="alert alert-warning py-2 mb-2 d-none">Todos los saldos del Kardex de <b>' + esc(b.dataset.sku) + '</b> se corren <b>' + (dif > 0 ? '+' : '') + n(dif) + '</b>: empieza en <b>' + n(inicio + dif) + '</b> y termina en <b>' + n(stock) + '</b> como el inventario. Úsalo cuando se borró o faltó un saldo inicial (por ejemplo un movimiento eliminado antes del arreglo). No se crea movimiento; queda en el registro de actividad.</div>' +
+              '<div id="swKxBox" class="alert alert-warning py-2 mb-2 d-none">El inventario de <b>' + esc(b.dataset.sku) + '</b> pasa de <b>' + n(stock) + '</b> a <b>' + n(saldo) + '</b> (igual al Kardex). No se crea movimiento; queda en el registro de actividad con tu nota.</div>' +
               '<label class="form-label mb-0" for="swObs">Nota (opcional)</label><input id="swObs" class="form-control" maxlength="150" placeholder="Salida no registrada en su momento"></div>',
         showCancelButton: true, confirmButtonText: 'Regularizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309',
         didOpen: function () {
@@ -129,12 +161,14 @@
           };
           tSel.addEventListener('change', function () { document.getElementById('swMot').innerHTML = optsDe(tSel.value); prev(); });
           document.querySelectorAll('input[name=swQue]').forEach(function (r) { r.addEventListener('change', function () {
-            var kx = document.getElementById('swQueKx').checked;
-            document.getElementById('swMovBox').classList.toggle('d-none', kx); document.getElementById('swKxBox').classList.toggle('d-none', !kx);
+            var kx = document.getElementById('swQueKx').checked, ini = !!(document.getElementById('swQueIni') && document.getElementById('swQueIni').checked);
+            document.getElementById('swMovBox').classList.toggle('d-none', kx || ini); document.getElementById('swKxBox').classList.toggle('d-none', !kx);
+            document.getElementById('swIniBox').classList.toggle('d-none', !ini);
           }); });
           cIn.addEventListener('input', prev); prev();
         },
         preConfirm: function () {
+          if (document.getElementById('swQueIni') && document.getElementById('swQueIni').checked) return {ini: true};
           if (document.getElementById('swQueKx').checked) {
             if (saldo < 0) { Swal.showValidationMessage('El Kardex termina en negativo: el inventario no puede quedar así.'); return false; }
             return {kx: true};
@@ -146,7 +180,8 @@
         }
       }).then(function (r) {
         if (!r.isConfirmed) return;
-        if (r.value.kx) enviar([b.dataset.item], '', '', document.getElementById('swObs').value, '', '', 'inventario_al_kardex');
+        if (r.value.ini) enviar([b.dataset.item], '', '', document.getElementById('swObs').value, '', '', 'correr_inicio');
+        else if (r.value.kx) enviar([b.dataset.item], '', '', document.getElementById('swObs').value, '', '', 'inventario_al_kardex');
         else enviar([b.dataset.item], document.getElementById('swMot').value, document.getElementById('swRef').value, document.getElementById('swObs').value, r.value.c, r.value.t);
       });
     });

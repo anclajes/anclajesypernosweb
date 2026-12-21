@@ -198,15 +198,15 @@ def _cuadre_descuadrados(emp, q=''):
     base = db.case((encadenado, agg.c.base_f), else_=agg.c.base_i)
     malos = db.case((encadenado, 0), else_=agg.c.malos_i)
     saldo = db.func.coalesce(base, 0) + db.func.coalesce(agg.c.total, 0)
-    qry = (db.session.query(P, saldo, malos, agg.c.ult).outerjoin(agg, agg.c.pid == P.id)
+    qry = (db.session.query(P, saldo, malos, agg.c.ult, db.func.coalesce(base, 0)).outerjoin(agg, agg.c.pid == P.id)
            .filter(db.or_(saldo != db.func.coalesce(P.stock_actual, 0), db.func.coalesce(malos, 0) > 0)))
     if q:
         like = f"%{q.strip()}%"
         qry = qry.filter(db.or_(P.sku.ilike(like), P.nombre.ilike(like)))
     filas = []
-    for p, sal, malos, mid in qry.order_by(P.sku).limit(CUADRE_MAX + 1).all():
+    for p, sal, malos, mid, ini in qry.order_by(P.sku).limit(CUADRE_MAX + 1).all():
         sal, stock = int(sal or 0), int(p.stock_actual or 0)
-        filas.append({'p': p, 'emp': emp, 'saldo': sal, 'stock': stock, 'dif': stock - sal, 'malos': int(malos or 0),
+        filas.append({'p': p, 'emp': emp, 'saldo': sal, 'stock': stock, 'dif': stock - sal, 'malos': int(malos or 0), 'inicio': int(ini or 0),
                       'ult': db.session.get(M, mid) if mid else None})
     return filas
 
@@ -237,9 +237,89 @@ def kardex_cuadre():
     for e in (['ANCLAJES', 'IMPORTBOLTS'] if emp not in CUADRE_MODELOS else [emp]):
         filas += _cuadre_descuadrados(e, q)
     return render_template('kardex_cuadre.html', filas=filas[:CUADRE_MAX], hay_mas=len(filas) > CUADRE_MAX,
-                           empresa=emp, q=q, txt=CUADRE_TXT,
+                           empresa=emp, q=q, txt=CUADRE_TXT, hoy=hora_peru().strftime('%Y-%m-%d'),
                            motivos={'SALIDA': _cuadre_motivos('SALIDA'), 'ENTRADA': _cuadre_motivos('ENTRADA')},
                            ajuste={'SALIDA': _cuadre_motivo_ajuste('SALIDA'), 'ENTRADA': _cuadre_motivo_ajuste('ENTRADA')})
+
+
+@app.route('/kardex/cuadre/faltante', methods=['POST'])
+def kardex_cuadre_faltante():
+    """v45.4 · (Solo Gerencia) Agrega al Kardex un movimiento que faltó, EN SU FECHA, SIN cambiar el stock: el inventario ya lo
+    refleja. Los saldos de antes de esa fecha se corren en lo que movió y desde ahí sigue igual, así el Kardex termina en el
+    mismo stock. Caso: una salida eliminada antes del arreglo (el Kardex quedó empezando en -35) que hay que volver a poner
+    el día correcto, sin ajustes de entrada y salida."""
+    from datetime import datetime as _dt
+    volver = request.form.get('volver') or url_for('kardex_cuadre')
+    if session.get('role') != 'admin':
+        flash('⛔ Solo Gerencia puede agregar un movimiento que faltó.')
+        return redirect(volver)
+    f = request.form
+    emp = f.get('empresa') if f.get('empresa') in CUADRE_MODELOS else 'ANCLAJES'
+    P, M = CUADRE_MODELOS[emp]
+    sku = ' '.join((f.get('sku') or '').split()).upper()
+    p = P.query.filter(db.func.upper(P.sku) == sku).first() if sku else None
+    tipo = f.get('tipo') if f.get('tipo') in ('ENTRADA', 'SALIDA') else None
+    cant = (f.get('cantidad') or '').replace(',', '').strip()
+    ahora = hora_peru()
+    try:
+        dia = _dt.strptime((f.get('fecha') or '').strip(), '%Y-%m-%d').date()
+    except ValueError:
+        dia = None
+    error = (None if p else f'⛔ No existe el código «{sku}» en {CUADRE_TXT[emp]}.') or (None if tipo else '⛔ Elige si es ENTRADA o SALIDA.') \
+        or (None if cant.isdigit() and int(cant) > 0 else '⛔ Escribe la cantidad.') or (None if dia else '⛔ Elige la fecha del movimiento.') \
+        or (None if dia <= ahora.date() else '⛔ La fecha no puede ser futura.')
+    if error:
+        flash(error)
+        return redirect(volver)
+    cant = int(cant)
+    d = cant if tipo == 'ENTRADA' else -cant
+    hora = (f.get('hora') or '').strip()
+    try:
+        fecha = _dt.combine(dia, _dt.strptime(hora, '%H:%M').time()) if hora else _dt.combine(dia, ahora.time())
+    except ValueError:
+        fecha = _dt.combine(dia, ahora.time())
+    m_id = f.get('motivo_id') or ''
+    m_obj = db.session.get(MotivoMovimiento, int(m_id)) if m_id.isdigit() else None
+    if not m_obj or m_obj.tipo != tipo:
+        m_obj = _cuadre_motivo_ajuste(tipo)
+    referencia = ' '.join((f.get('referencia') or '').split())[:50] or None
+    nota = ' '.join((f.get('observacion') or '').split())
+    quien = session.get('nombre') or session.get('username') or 'Gerencia'
+    try:
+        _kardex_resaldar(M, p.id)                     # que esté encadenado por fecha antes de insertar
+        db.session.flush()
+        movs = M.query.filter_by(product_id=p.id).order_by(M.fecha, M.id).all()
+        antes = [m for m in movs if m.fecha <= fecha]
+        despues = [m for m in movs if m.fecha > fecha]
+        stock = int(p.stock_actual or 0)
+        fin_antes = (antes[-1].stock_nuevo or 0) if antes else ((despues[0].stock_anterior or 0) if despues else stock)
+        for m in antes:                                # lo de antes se corre en lo que movió el que faltaba
+            m.stock_anterior = (m.stock_anterior or 0) - d
+            m.stock_nuevo = (m.stock_nuevo or 0) - d
+        obs = (f"[Movimiento que faltó, agregado en su fecha por {quien} el {ahora.strftime('%d/%m/%Y %H:%M')}; el stock no "
+               f"cambió.{(' ' + nota) if nota else ''}]")
+        x = M(product_id=p.id, user_id=session['user_id'], tipo=tipo, cantidad=cant, stock_anterior=fin_antes - d,
+              stock_nuevo=fin_antes, motivo=(m_obj.nombre if m_obj else 'AJUSTE DE INVENTARIO')[:200],
+              motivo_id=m_obj.id if m_obj else None, referencia=referencia, fecha=fecha)
+        if hasattr(M, 'observacion'):
+            x.observacion = obs[:300]
+        x._kx_listo = True                             # ya va ubicado (el hook no lo toca)
+        db.session.add(x)
+        db.session.flush()
+        ult = M.query.filter_by(product_id=p.id).order_by(M.fecha.desc(), M.id.desc()).first()
+        registrar_log(f"Kardex {CUADRE_TXT[emp]} {p.sku}: agregó {tipo} {cant:,} del {fecha.strftime('%d/%m/%Y')} que faltaba "
+                      f"(el stock no cambió; inicio del Kardex {d:+,} al revés){(' · ' + nota) if nota else ''}", 'bi-journal-plus', 'text-warning')
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        app.logger.exception("Cuadre: no se pudo agregar el movimiento que faltó")
+        flash(f'⛔ No se pudo agregar (no se guardó nada): {e}')
+        return redirect(volver)
+    fin = ult.stock_nuevo if ult else stock
+    flash(f"✅ {p.sku}: se agregó la {tipo} de {cant:,} del {fecha.strftime('%d/%m/%Y')} en su lugar. El Kardex termina en {fin:,}"
+          + (" igual que el inventario." if fin == stock else f" y el inventario tiene {stock:,}: revisa en el Cuadre.")
+          + " El stock no cambió.")
+    return redirect(volver)
 
 
 @app.route('/kardex/cuadre/regularizar', methods=['POST'])
@@ -261,6 +341,11 @@ def kardex_cuadre_regularizar():
     cant_libre = int(cant_libre) if cant_libre.isdigit() and len(claves) == 1 and tipo_libre else None
     # v45.1: "el Kardex está bien" → el inventario pasa a ser el saldo del Kardex, sin crear movimiento (solo de a uno)
     al_kardex = request.form.get('modo') == 'inventario_al_kardex' and len(claves) == 1
+    # v45.4: "el INICIO del Kardex está mal" (solo Gerencia): se corren TODOS sus saldos en la diferencia, sin movimiento
+    correr = request.form.get('modo') == 'correr_inicio' and len(claves) == 1
+    if correr and session.get('role') != 'admin':
+        flash('⛔ Solo Gerencia puede corregir el inicio del Kardex.')
+        return redirect(volver)
     if cant_libre == 0 and not al_kardex:
         flash('⛔ La cantidad debe ser mayor que 0.')
         return redirect(volver)
@@ -282,6 +367,18 @@ def kardex_cuadre_regularizar():
             saldo = (ult.stock_nuevo or 0) if ult else 0
             stock = p.stock_actual or 0
             dif = stock - saldo
+            if correr:
+                if dif == 0:
+                    (resaldados if n_resaldo else saltados).append(f"{p.sku} ({n_resaldo})" if n_resaldo else p.sku)
+                    continue
+                movs = M.query.filter_by(product_id=p.id).order_by(M.fecha, M.id).all()
+                inicio = (movs[0].stock_anterior or 0) if movs else 0
+                for m in movs:
+                    m.stock_anterior = (m.stock_anterior or 0) + dif
+                    m.stock_nuevo = (m.stock_nuevo or 0) + dif
+                hechos.append(f"{p.sku} ({CUADRE_TXT[emp]}) inicio del Kardex {inicio:,} → {inicio + dif:,}: todos sus saldos "
+                              f"{dif:+,}, termina en {stock:,} como el inventario, sin movimiento" + (f" · {nota}" if nota else ''))
+                continue
             if al_kardex:
                 if stock == saldo:
                     (resaldados if n_resaldo else saltados).append(f"{p.sku} ({n_resaldo})" if n_resaldo else p.sku)
