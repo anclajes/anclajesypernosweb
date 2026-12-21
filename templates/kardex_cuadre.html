@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# v44.3 · Cuadre Kardex ↔ Inventario (solo Gerencia) #}
+{# v44.3 · Cuadre Kardex ↔ Inventario (Gerencia y Almacén) · v44.5 saldos por fecha atrasada #}
 {% block title %}Cuadre Kardex ↔ Inventario{% endblock %}
 {% block subtitle %}Productos donde el Kardex no termina en el stock del inventario{% endblock %}
 {% block content %}
@@ -11,9 +11,10 @@
 <div class="cq">
   <a href="{{ url_for('ver_kardex_importbolts' if empresa == 'IMPORTBOLTS' else 'ver_kardex') }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Kardex</a>
   <h3 class="fw-bold mt-2 mb-1">Cuadre Kardex ↔ Inventario</h3>
-  <p class="text-muted small mb-3">Aquí salen los productos cuyo <b>último saldo del Kardex</b> no es igual a su <b>stock del inventario</b>
-    (p. ej. una salida que no se registró o una carga por Excel). <b>Regularizar</b> crea el movimiento que falta con la diferencia,
-    con fecha de hoy: el Kardex termina en el stock del inventario y <b>el stock no cambia</b>.</p>
+  <p class="text-muted small mb-3">Aquí salen los productos cuyo <b>Kardex</b> (stock inicial + todas sus entradas y salidas) no llega a su
+    <b>stock del inventario</b> (p. ej. una salida que no se registró o una carga por Excel), y los que tienen <b>saldos mal calculados</b>
+    porque un movimiento se registró con <b>fecha atrasada</b>. <b>Regularizar</b> primero rehace los saldos en orden de fecha y, si aún
+    falta, crea el movimiento con la diferencia con fecha de hoy. <b>El stock del inventario no cambia.</b></p>
 
   <form method="get" class="card mb-3"><div class="card-body row g-2 align-items-end">
     <div class="col-12 col-md-5"><label class="form-label small mb-0" for="cq_q">Buscar</label>
@@ -24,7 +25,7 @@
         {% for k, t in txt.items() %}<option value="{{ k }}" {{ 'selected' if empresa == k }}>{{ t }}</option>{% endfor %}
       </select></div>
     <div class="col-6 col-md-2"><button class="btn btn-dark w-100"><i class="bi bi-search"></i> Buscar</button></div>
-    <div class="col-12 col-md-2 text-md-end small text-muted"><b class="fs-5 text-dark">{{ filas|length }}{{ '+' if hay_mas }}</b> descuadrado(s)</div>
+    <div class="col-12 col-md-2 text-md-end small text-muted"><b class="fs-5 text-dark">{{ filas|length }}{{ '+' if hay_mas }}</b> por cuadrar</div>
   </div></form>
 
   <form method="post" action="{{ url_for('kardex_cuadre_regularizar') }}" id="cqForm" class="card"><div class="card-body p-0">
@@ -48,10 +49,10 @@
           <td class="fw-semibold text-nowrap"><a href="{{ url_for('ver_kardex' if f.emp == 'ANCLAJES' else 'ver_kardex_importbolts', busqueda=p.sku) }}" class="text-decoration-none" title="Ver su Kardex">{{ p.sku }}</a></td>
           <td class="small">{{ p.nombre }}</td>
           <td class="small text-muted">{% if f.ult %}{{ f.ult.fecha.strftime('%d/%m/%Y') if f.ult.fecha }} · {{ f.ult.tipo }} {{ '{:,}'.format(f.ult.cantidad or 0) }}<br>{{ (f.ult.motivo or '')[:40] }}{% else %}sin movimientos{% endif %}</td>
-          <td class="text-end">{{ '{:,}'.format(f.saldo) }}</td>
+          <td class="text-end">{{ '{:,}'.format(f.saldo) }}{% if f.malos %}<div class="small text-warning-emphasis text-nowrap" title="Saldos calculados en el orden en que se registraron, no por fecha"><i class="bi bi-arrow-repeat"></i> {{ f.malos }} saldo(s) desordenado(s)</div>{% endif %}</td>
           <td class="text-end fw-bold">{{ '{:,}'.format(f.stock) }}</td>
-          <td class="text-end"><span class="badge {{ 'text-bg-danger' if f.dif < 0 else 'text-bg-success' }}">{{ '{:+,}'.format(f.dif) }}</span><div class="small text-muted">{{ 'falta una SALIDA' if f.dif < 0 else 'falta una ENTRADA' }}</div></td>
-          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-dark cqUno" data-item="{{ f.emp }}:{{ p.id }}" data-sku="{{ p.sku }}" data-tipo="{{ 'SALIDA' if f.dif < 0 else 'ENTRADA' }}" data-dif="{{ f.dif }}" data-saldo="{{ f.saldo }}" data-stock="{{ f.stock }}">Regularizar</button></td>
+          <td class="text-end">{% if f.dif %}<span class="badge {{ 'text-bg-danger' if f.dif < 0 else 'text-bg-success' }}">{{ '{:+,}'.format(f.dif) }}</span><div class="small text-muted">{{ 'falta una SALIDA' if f.dif < 0 else 'falta una ENTRADA' }}</div>{% else %}<span class="badge text-bg-secondary">0</span><div class="small text-muted">cuadra · solo rehacer saldos</div>{% endif %}</td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-dark cqUno" data-item="{{ f.emp }}:{{ p.id }}" data-sku="{{ p.sku }}" data-tipo="{{ 'SALIDA' if f.dif < 0 else 'ENTRADA' }}" data-dif="{{ f.dif }}" data-saldo="{{ f.saldo }}" data-stock="{{ f.stock }}" data-malos="{{ f.malos }}">{{ 'Regularizar' if f.dif else 'Rehacer saldos' }}</button></td>
         </tr>
       {% endfor %}
       </tbody>
@@ -87,11 +88,19 @@
   }
   document.querySelectorAll('.cqUno').forEach(function (b) {
     b.addEventListener('click', function () {
+      var malos = Number(b.dataset.malos || 0), txtMalos = malos ? 'Primero se rehacen <b>' + n(malos) + ' saldo(s)</b> en orden de fecha (hubo un movimiento con fecha atrasada).<br>' : '';
+      if (Number(b.dataset.dif) === 0) {
+        Swal.fire({ title: 'Rehacer saldos de ' + esc(b.dataset.sku), icon: 'question',
+          html: '<div class="small text-start">Sus movimientos suman bien (<b>' + n(b.dataset.stock) + '</b>), pero ' + n(malos) + ' saldo(s) se calcularon en el orden en que se registraron y no por fecha. Se recalculan en orden de fecha; no se crea ningún movimiento y <b>el stock no cambia</b>.</div>',
+          showCancelButton: true, confirmButtonText: 'Rehacer saldos', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309'
+        }).then(function (r) { if (r.isConfirmed) enviar([b.dataset.item], '', '', ''); });
+        return;
+      }
       var t = b.dataset.tipo, ids = motivos[t], noms = opciones[t];
       var opts = ids.map(function (id, i) { return '<option value="' + id + '"' + (id === ajuste[t] ? ' selected' : '') + '>' + esc(noms[i]) + '</option>'; }).join('');
       Swal.fire({
         title: 'Regularizar ' + esc(b.dataset.sku),
-        html: '<div class="text-start small"><div class="alert alert-light border py-2">Kardex <b>' + n(b.dataset.saldo) + '</b> → inventario <b>' + n(b.dataset.stock) + '</b><br>' +
+        html: '<div class="text-start small"><div class="alert alert-light border py-2">Kardex <b>' + n(b.dataset.saldo) + '</b> → inventario <b>' + n(b.dataset.stock) + '</b><br>' + txtMalos +
               'Se crea una <b>' + t + ' de ' + n(Math.abs(b.dataset.dif)) + '</b> con fecha de hoy. <b>El stock no cambia.</b></div>' +
               '<label class="form-label mb-0" for="swMot">Motivo</label><select id="swMot" class="form-select mb-2">' + (opts || '<option value="">AJUSTE DE INVENTARIO</option>') + '</select>' +
               '<label class="form-label mb-0" for="swRef">Referencia (opcional)</label><input id="swRef" class="form-control mb-2" maxlength="50" placeholder="Nº de guía, nota de salida...">' +
@@ -105,7 +114,7 @@
   document.getElementById('cqLote').addEventListener('click', function () {
     var items = marcados().map(function (c) { return c.value; });
     Swal.fire({ title: '¿Regularizar ' + items.length + ' producto(s)?', icon: 'question',
-      html: '<div class="small">Se crea en cada uno el movimiento que falta como <b>AJUSTE DE INVENTARIO</b> (salida o entrada según la diferencia), con fecha de hoy. <b>El stock del inventario no cambia.</b></div>',
+      html: '<div class="small">En cada uno se rehacen los saldos en orden de fecha y, si aún falta, se crea el movimiento como <b>AJUSTE DE INVENTARIO</b> (salida o entrada según la diferencia), con fecha de hoy. <b>El stock del inventario no cambia.</b></div>',
       showCancelButton: true, confirmButtonText: 'Sí, regularizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309'
     }).then(function (r) { if (r.isConfirmed) enviar(items, '', '', 'Regularizado en lote'); });
   });

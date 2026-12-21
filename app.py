@@ -8356,6 +8356,8 @@ def ajustar_stock():
         flash(detalle_guardado)
     elif detalle_guardado:
         flash(f'📎 {detalle_guardado}')
+    if ok_guardado and fecha_movimiento_form:      # v44.5: fecha atrasada → saldos de los posteriores en orden de fecha
+        _kardex_resaldar_atrasado(ProductMovement, prod.id, fecha_movimiento)
 
     if url_origen:
         return redirect(url_origen)
@@ -10160,6 +10162,8 @@ def ajustar_stock_importbolts():
         flash(detalle_guardado)
     elif detalle_guardado:
         flash(f'📎 {detalle_guardado}')
+    if ok_guardado and fecha_movimiento_form:      # v44.5: fecha atrasada → saldos de los posteriores en orden de fecha
+        _kardex_resaldar_atrasado(ProductMovementImportBolts, prod.id, fecha_movimiento)
 
     if url_origen:
         return redirect(url_origen)

@@ -77,7 +77,14 @@
           {# ---------------- STOCK ---------------- #}
           <tr class="{{ 'cambia' if dif != 0 and not aplicado else 'igual' }}" data-fila="stock">
             <td class="dato ps-3"><i class="bi bi-123 me-1"></i>Stock</td>
-            <td class="hoy" data-t="Hoy en el sistema"><div class="num">{{ '{:,}'.format(comp.stock) }}</div><div class="small text-muted">pzas</div></td>
+            <td class="hoy" data-t="Hoy en el sistema"><div class="num">{{ '{:,}'.format(comp.stock) }}</div><div class="small text-muted">pzas</div>
+              {% if kx and kx.n %}{# v44.6 · cómo está el Kardex de este producto #}
+              <div class="small mt-1 {{ 'text-success' if not kx.malos and not kx.dif else 'text-warning-emphasis' }}">
+                <i class="bi bi-journal-text"></i> Kardex: {{ '{:,}'.format(kx.mostrado) }}
+                {% if not kx.malos and not kx.dif %}<i class="bi bi-check-circle-fill"></i>{% endif %}
+                {% if kx.malos %}<div>{{ kx.malos }} saldo(s) desordenado(s) por fecha atrasada (suma real {{ '{:,}'.format(kx.real) }}). <b>Al actualizar se ordenan.</b></div>{% endif %}
+                {% if kx.dif %}<div class="text-danger">Sus movimientos suman {{ '{:,}'.format(kx.real) }}: {{ 'falta una SALIDA' if kx.dif < 0 else 'falta una ENTRADA' }} de {{ '{:,}'.format(kx.dif|abs) }}{% if session.get('role') in ['admin', 'almacen'] %} · <a href="{{ url_for('kardex_cuadre', empresa=emp, q=prod.sku) }}">Cuadrar</a>{% endif %}</div>{% endif %}
+              </div>{% endif %}</td>
             <td class="nuevo" data-t="Según la verificación">
               <div class="d-flex flex-wrap gap-3 align-items-end">
                 <div><div class="small text-muted">Contado en {{ bultos|length }} bulto(s)</div><div class="num">{{ '{:,}'.format(comp.total) }}</div></div>
@@ -235,6 +242,8 @@
     var docs = document.querySelectorAll('.vdoc:checked');
     $('vDocsN').textContent = docs.length;
     docs.forEach(function (x) { n++; ul.appendChild(li('Packing list: «' + x.parentNode.querySelector('label').textContent.trim() + '»')); });
+    var kxMalos = {{ (kx.malos if kx else 0)|tojson }};   // v44.6: ordenar los saldos del Kardex cuenta como algo que hacer
+    if (kxMalos) { n++; ul.appendChild(li('Kardex: se ordenan ' + kxMalos + ' saldo(s) por fecha (el stock no cambia)')); }
     $('vNada').classList.toggle('d-none', n > 0);
     var ok = $('vOk'), conf = $('vConf');
     if (ok) ok.disabled = !(n > 0 && conf && conf.checked);

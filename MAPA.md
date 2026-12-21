@@ -1059,8 +1059,26 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   POST: crea el movimiento que falta con fecha de hoy (stock_anterior = saldo Kardex, stock_nuevo = stock; SALIDA/ENTRADA según
   el signo) con el motivo elegido (MotivoMovimiento del tipo; en lote o si no coincide, "AJUSTE DE INVENTARIO"), referencia y
   observación "[Cuadre Kardex ↔ Inventario por … : Kardex X → inventario Y (±D); el stock no cambió …]". EL STOCK NO CAMBIA.
-  Botón "Cuadre con inventario" (solo admin) en kardex.html y kardex_importbolts.html. Causa típica: la carga por Excel
+  Botón "Cuadre con inventario" en kardex.html y kardex_importbolts.html. v44.4: roles admin y almacen (`CUADRE_ROLES`). Causa típica: la carga por Excel
   (/producto/importar) reemplaza el stock de productos existentes sin crear movimiento (no se cambió, a pedido).
+
+- v44.5 · KARDEX: SALDOS POR FECHA ATRASADA (modulos/kardex/cuadre.py). Los movimientos con "fecha del movimiento" elegida
+  (ajustar_stock de las dos empresas) calculaban stock_anterior/stock_nuevo con el stock del momento en que se registran, y el
+  Kardex los muestra por fecha: el saldo se veía desordenado (caso A08065I100A: VENTA 11/12 registrada antes que un AJUSTE
+  fechado 08/12). `_kardex_resaldar(M, pid, desde=None)` rehace el saldo en orden (fecha, id) respetando lo que movió cada uno
+  (stock_nuevo − stock_anterior); base = stock_anterior del primer movimiento registrado (menor id). Lo llama
+  `_kardex_resaldar_atrasado` después de guardar un movimiento con fecha elegida (desde esa fecha). Cuadre: el saldo del Kardex
+  ahora es base + Σ(lo que movió cada uno) (no el último saldo guardado, que daba una diferencia falsa y habría duplicado la
+  salida), y también lista los que tienen saldos desordenados (columna "N saldo(s) desordenado(s)", botón "Rehacer saldos");
+  Regularizar primero rehace saldos y solo crea movimiento si aún falta. Eliminar movimiento sigue corrigiendo los posteriores
+  por id (sin cambios). La verificación por bulto ya creaba "Ajuste por Conteo Físico #N" cuando cambia el stock (sin cambios).
+
+- v44.6 · VERIFICACIÓN ↔ KARDEX. En "Comparar y actualizar" (verif_actualizar.html) la columna "Hoy en el sistema" muestra el
+  Kardex del producto (`_kardex_estado` en cuadre.py: saldo de la última fila por fecha, suma real, saldos desordenados y
+  diferencia con el stock, con enlace a Cuadrar). Al actualizar, `verif_actualizar` ordena los saldos del Kardex por fecha
+  (`_kardex_resaldar`, cuenta como un cambio "saldos del Kardex ordenados", VerifCambio campo KARDEX); si el stock es "igual
+  que hoy" no se crea movimiento. Si el Kardex suma distinto del stock (falta un movimiento) solo avisa: eso se cuadra en
+  /kardex/cuadre.
 
 ## Pruebas (en el entorno de Claude)
 

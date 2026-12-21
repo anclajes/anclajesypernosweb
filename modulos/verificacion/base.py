@@ -1503,7 +1503,7 @@ def verif_excel(cid):
 # =====================================================================================
 TIPOS_DOCUMENTO_MOV.setdefault('PACKING_LIST', 'Packing list')
 VERIF_MAX_FOTOS_PRODUCTO = 5
-VERIF_CAMPOS_TXT = {'STOCK': 'Stock', 'UBICACION': 'Ubicación', 'FOTOS': 'Fotos', 'IMPORTACION': 'Importación', 'PACKING': 'Packing list'}
+VERIF_CAMPOS_TXT = {'STOCK': 'Stock', 'UBICACION': 'Ubicación', 'FOTOS': 'Fotos', 'IMPORTACION': 'Importación', 'PACKING': 'Packing list', 'KARDEX': 'Kardex'}
 
 
 def _verif_bultos_producto(cid, emp, pid):
@@ -1662,7 +1662,7 @@ def verif_actualizar(cid, emp, pid):
         cambios = (VerifCambio.query.filter_by(empresa=emp, product_id=prod.id).order_by(VerifCambio.id.desc()).limit(30).all())
         return render_template('verif_actualizar.html', c=c, emp=emp, prod=prod, bultos=bultos, comp=comp, periodos=periodos,
                                es_gerencia=es_gerencia, cambios=cambios, empresas=VERIF_EMPRESAS, campos_txt=VERIF_CAMPOS_TXT,
-                               volver=request.args.get('volver') or '')
+                               volver=request.args.get('volver') or '', kx=_kardex_estado(emp, prod))
 
     f = request.form
     accion = f.get('accion')
@@ -1779,6 +1779,13 @@ def verif_actualizar(cid, emp, pid):
                 detalle = f'Adjuntado al movimiento del Kardex del ajuste (#{mov.id})'
             _verif_cambio(emp, prod, c, reg, 'PACKING', None, d.titulo or d.nombre, f"{detalle}. Documento de la verificación #{d.id}", bultos)
             hechos.append('packing list')
+        # v44.6: el Kardex queda con sus saldos en orden de fecha (movimientos con fecha atrasada); el stock no cambia
+        db.session.flush()
+        n_kx = _kardex_resaldar(ProductMovementImportBolts if emp == 'IMPORTBOLTS' else ProductMovement, prod.id)
+        if n_kx:
+            hechos.append(f"saldos del Kardex ordenados por fecha ({n_kx} mov.)")
+            _verif_cambio(emp, prod, c, reg, 'KARDEX', None, f"{n_kx} saldo(s) rehechos en orden de fecha",
+                          "Movimientos registrados con fecha atrasada; el stock no cambió", bultos)
         if not hechos:
             db.session.rollback()
             flash('No marcaste nada para actualizar (o ya estaba igual).', 'error')
