@@ -5388,8 +5388,8 @@ def importar_excel():
     import traceback
     from openpyxl import load_workbook
 
-    if session.get('role') not in ['admin', 'almacen', 'logistica']:
-        return "No autorizado", 403
+    if session.get('role') != 'admin':          # v45.2: solo Gerencia (reemplaza datos y stock de muchos productos)
+        return "No autorizado: solo Gerencia puede importar el inventario desde Excel.", 403
 
     if 'archivo_excel' not in request.files:
         flash('No se seleccionó ningún archivo')
@@ -5719,8 +5719,8 @@ def importar_excel_importbolts():
     import traceback
     from openpyxl import load_workbook
 
-    if session.get('role') not in ['admin', 'almacen', 'logistica']:
-        return "No autorizado", 403
+    if session.get('role') != 'admin':          # v45.2: solo Gerencia (reemplaza datos y stock de muchos productos)
+        return "No autorizado: solo Gerencia puede importar el inventario desde Excel.", 403
 
     if 'archivo_excel' not in request.files:
         flash('No se seleccionó ningún archivo')

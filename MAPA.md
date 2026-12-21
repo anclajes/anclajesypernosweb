@@ -1115,6 +1115,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   movimiento (como antes). Kardex → `modo=inventario_al_kardex`: el stock del inventario pasa a ser el saldo del Kardex SIN
   crear movimiento (no si el saldo es negativo); queda en el registro de actividad con la nota (caso Kardex 5,100 / inventario 0).
 
+- v45.2 · IMPORTAR EXCEL SOLO GERENCIA: /producto/importar y /producto_importbolts/importar solo role admin (antes admin,
+  almacen, logistica); el botón "Importar Excel" solo se ve para admin en inventario.html e inventario_importbolts.html.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
