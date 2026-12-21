@@ -285,6 +285,22 @@ def kardex_cuadre_faltante():
     referencia = ' '.join((f.get('referencia') or '').split())[:50] or None
     nota = ' '.join((f.get('observacion') or '').split())
     quien = session.get('nombre') or session.get('username') or 'Gerencia'
+    # v45.5: cliente (salida) o proveedor (entrada) VALIDADO como en el formulario normal: RUC/DNI buscado → proveedor_id
+    prov = None
+    prov_id = (f.get('proveedor_id') or '').strip()
+    ruc_txt = ''.join((f.get('ruc') or '').split())
+    if prov_id or ruc_txt:
+        from models import Proveedor as _Prov
+        prov = db.session.get(_Prov, int(prov_id)) if prov_id.isdigit() else None
+        if not prov or (ruc_txt and (prov.documento or '') != ruc_txt):
+            flash('⛔ El RUC/DNI no está validado: usa «Buscar» (o elige uno de la lista) antes de agregar.')
+            return redirect(volver)
+    precio = (f.get('precio_unitario') or '').replace(',', '').strip()
+    try:
+        precio = float(precio) if precio else None
+    except ValueError:
+        flash('⛔ El precio unitario no es válido.')
+        return redirect(volver)
     try:
         _kardex_resaldar(M, p.id)                     # que esté encadenado por fecha antes de insertar
         db.session.flush()
@@ -303,6 +319,14 @@ def kardex_cuadre_faltante():
               motivo_id=m_obj.id if m_obj else None, referencia=referencia, fecha=fecha)
         if hasattr(M, 'observacion'):
             x.observacion = obs[:300]
+        if prov:
+            x.proveedor_id, x.tipo_proveedor = prov.id, prov.tipo_proveedor or 'NACIONAL'
+            x.ruc_proveedor, x.razon_social_proveedor = prov.documento, prov.razon_social
+        if precio is not None:
+            x.precio_unitario = precio
+        presentacion = ' '.join((f.get('presentacion') or '').split()).upper()[:50]
+        if presentacion and hasattr(M, 'presentacion'):
+            x.presentacion = presentacion
         x._kx_listo = True                             # ya va ubicado (el hook no lo toca)
         db.session.add(x)
         db.session.flush()

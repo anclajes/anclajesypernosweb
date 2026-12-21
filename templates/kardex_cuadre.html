@@ -42,7 +42,15 @@
       <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fFecha">Fecha</label><input class="form-control form-control-sm" type="date" id="fFecha" name="fecha" required max="{{ hoy }}"></div>
       <div class="col-6 col-md-1"><label class="form-label small mb-0" for="fHora">Hora</label><input class="form-control form-control-sm" type="time" id="fHora" name="hora"></div>
       <div class="col-12 col-md-2"><label class="form-label small mb-0" for="fMot">Motivo</label><select class="form-select form-select-sm" id="fMot" name="motivo_id"></select></div>
-      <div class="col-6 col-md-3"><label class="form-label small mb-0" for="fRef">Referencia</label><input class="form-control form-control-sm" id="fRef" name="referencia" maxlength="50" placeholder="Guía, nota de salida..."></div>
+      <div class="col-6 col-md-3"><label class="form-label small mb-0" for="fRef">Referencia</label><input class="form-control form-control-sm text-uppercase" id="fRef" name="referencia" maxlength="50" placeholder="Factura, guía, nota de salida..."></div>
+      <div class="col-12 col-md-4 position-relative"><label class="form-label small mb-0" for="fRuc" id="fRucLbl">Cliente (RUC / DNI)</label>
+        <div class="input-group input-group-sm"><input class="form-control" id="fRuc" name="ruc" maxlength="11" inputmode="numeric" autocomplete="off" placeholder="RUC (11) o DNI (8), o escribe el nombre">
+          <button type="button" class="btn btn-outline-primary" id="fRucBtn"><i class="bi bi-search"></i> Buscar</button></div>
+        <div id="fRucSug" class="list-group position-absolute w-100 shadow-sm" style="z-index:1060;max-height:200px;overflow-y:auto;display:none;"></div>
+        <input type="hidden" name="proveedor_id" id="fProvId"></div>
+      <div class="col-12 col-md-5"><label class="form-label small mb-0" for="fRazon">Razón social</label><input class="form-control form-control-sm bg-light" id="fRazon" readonly tabindex="-1" placeholder="Se llena al validar el RUC / DNI"><div class="small" id="fRucMsg"></div></div>
+      <div class="col-6 col-md-1"><label class="form-label small mb-0" for="fPrecio">P. unit. ($)</label><input class="form-control form-control-sm" type="number" step="0.01" min="0" id="fPrecio" name="precio_unitario"></div>
+      <div class="col-6 col-md-2"><label class="form-label small mb-0" for="fPres">Presentación</label><input class="form-control form-control-sm text-uppercase" id="fPres" name="presentacion" maxlength="50" placeholder="UN, CAJA..."></div>
       <div class="col-6 col-md-6"><label class="form-label small mb-0" for="fObs">Nota</label><input class="form-control form-control-sm" id="fObs" name="observacion" maxlength="150" placeholder="Ej. se eliminó por fecha equivocada, va el 29/09"></div>
       <div class="col-12 col-md-3"><button class="btn btn-sm btn-warning w-100"><i class="bi bi-journal-plus"></i> Agregar en su fecha</button></div>
     </form>
@@ -91,7 +99,40 @@
   var lista = {'SALIDA': {{ motivos.SALIDA|map(attribute='id')|list|tojson }}, 'ENTRADA': {{ motivos.ENTRADA|map(attribute='id')|list|tojson }}};
   var noms = {'SALIDA': {{ motivos.SALIDA|map(attribute='nombre')|list|tojson }}, 'ENTRADA': {{ motivos.ENTRADA|map(attribute='nombre')|list|tojson }}};
   function pintar() { var t = tipo.value; sel.innerHTML = lista[t].map(function (id, i) { var o = document.createElement('option'); o.value = id; o.textContent = noms[t][i]; return o.outerHTML; }).join('') || '<option value="">AJUSTE DE INVENTARIO</option>'; }
+  tipo.addEventListener('change', function () { document.getElementById('fRucLbl').textContent = tipo.value === 'SALIDA' ? 'Cliente (RUC / DNI)' : 'Proveedor (RUC / DNI)'; });
   tipo.addEventListener('change', pintar); pintar();
+  // cliente / proveedor validado (igual que el formulario de movimientos del inventario)
+  var ruc = document.getElementById('fRuc'), razon = document.getElementById('fRazon'), pid = document.getElementById('fProvId'), msg = document.getElementById('fRucMsg'), sug = document.getElementById('fRucSug');
+  var limpiar = function () { pid.value = ''; razon.value = ''; msg.innerHTML = ''; };
+  function elegir(id, doc, rs) { pid.value = id; ruc.value = doc; razon.value = rs; msg.innerHTML = '<span class="text-success"><i class="bi bi-check-circle"></i> Validado</span>'; sug.style.display = 'none'; }
+  document.getElementById('fRucBtn').addEventListener('click', function () {
+    var n = ruc.value.trim(); limpiar();
+    if (!/^(\d{8}|\d{11})$/.test(n)) { msg.innerHTML = '<span class="text-danger">Escribe un RUC (11) o DNI (8), o elige de la lista.</span>'; return; }
+    msg.innerHTML = '<span class="text-muted">Validando...</span>';
+    fetch('/api/consultar_proveedor', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'numero=' + encodeURIComponent(n) + '&force=0'})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (d.status === 'success' && d.proveedor_id) elegir(d.proveedor_id, n, d.razon_social);
+        else msg.innerHTML = '<span class="text-danger">' + (d.msg || 'No se encontró.') + '</span>';
+      }).catch(function () { msg.innerHTML = '<span class="text-danger">No se pudo validar.</span>'; });
+  });
+  var tmr = null;
+  ruc.addEventListener('input', function () {
+    limpiar(); clearTimeout(tmr); var q = ruc.value.trim();
+    if (q.length < 3) { sug.style.display = 'none'; return; }
+    tmr = setTimeout(function () {
+      fetch('/api/buscar_proveedores_db?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (d) {
+        var res = (d.results || []).filter(function (x) { return x.tipo_proveedor !== 'INTERNACIONAL'; });
+        sug.innerHTML = ''; res.forEach(function (x) {
+          var a = document.createElement('button'); a.type = 'button'; a.className = 'list-group-item list-group-item-action small py-1'; a.textContent = x.text;
+          a.addEventListener('click', function () { elegir(x.id, x.documento, x.razon_social); }); sug.appendChild(a);
+        });
+        sug.style.display = res.length ? 'block' : 'none';
+      }).catch(function () {});
+    }, 250);
+  });
+  document.querySelector('#cqFaltante form').addEventListener('submit', function (e) {
+    if (ruc.value.trim() && !pid.value) { e.preventDefault(); msg.innerHTML = '<span class="text-danger">Valida el RUC / DNI con «Buscar» o elige uno de la lista.</span>'; }
+  });
 })();
 </script>
 <script>

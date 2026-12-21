@@ -1136,6 +1136,11 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   stock; el stock NO cambia (el inventario ya lo reflejaba). Caso P12156I740P: el saldo inicial del 28/09 mostraba 318
   (empezaba en -35) por una salida borrada antes del arreglo; se agrega la SALIDA 35 del 29/09 → 0→353, 353→318, …, 117.
 
+- v45.5 · "Movimiento que faltó" con CLIENTE / PROVEEDOR: RUC o DNI validado como en el formulario del inventario
+  (/api/consultar_proveedor con «Buscar» o sugerencias de /api/buscar_proveedores_db → proveedor_id obligatorio si se escribe
+  un RUC), razón social (solo lectura), precio unitario y presentación; se guardan en proveedor_id, tipo_proveedor,
+  ruc_proveedor, razon_social_proveedor, precio_unitario y presentacion del movimiento.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
