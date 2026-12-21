@@ -31,7 +31,7 @@
 
   <form method="post" action="{{ url_for('kardex_cuadre_regularizar') }}" id="cqForm" class="card"><div class="card-body p-0">
     <input type="hidden" name="volver" value="{{ request.full_path }}">
-    <input type="hidden" name="motivo_id" id="cqMotivo"><input type="hidden" name="referencia" id="cqRef"><input type="hidden" name="observacion" id="cqObs"><input type="hidden" name="cantidad" id="cqCant"><input type="hidden" name="tipo" id="cqTipo">
+    <input type="hidden" name="motivo_id" id="cqMotivo"><input type="hidden" name="referencia" id="cqRef"><input type="hidden" name="observacion" id="cqObs"><input type="hidden" name="cantidad" id="cqCant"><input type="hidden" name="tipo" id="cqTipo"><input type="hidden" name="modo" id="cqModo">
     {% if filas %}
     <div class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom">
       <span class="small text-muted">Marcados: <b id="cqN">0</b></span>
@@ -80,7 +80,8 @@
   function pintar() { var m = marcados().length; document.getElementById('cqN').textContent = m; document.getElementById('cqLote').disabled = !m; }
   document.querySelectorAll('.cqChk').forEach(function (c) { c.addEventListener('change', pintar); });
   document.getElementById('cqTodos').addEventListener('change', function () { var v = this.checked; document.querySelectorAll('.cqChk').forEach(function (c) { c.checked = v; }); pintar(); });
-  function enviar(items, motivoId, ref, obs, cantidad, tipo) {
+  function enviar(items, motivoId, ref, obs, cantidad, tipo, modo) {
+    document.getElementById('cqModo').value = modo || '';
     document.getElementById('cqCant').value = cantidad || '';
     document.getElementById('cqTipo').value = tipo || '';
     document.querySelectorAll('.cqChk').forEach(function (c) { c.checked = items.indexOf(c.value) >= 0; });
@@ -104,11 +105,16 @@
       Swal.fire({
         title: 'Regularizar ' + esc(b.dataset.sku), width: 560,
         html: '<div class="text-start small"><div class="alert alert-light border py-2 mb-2">Kardex <b>' + n(saldo) + '</b> · inventario <b>' + n(stock) + '</b><br>' + txtMalos + '</div>' +
+              '<div class="fw-semibold mb-1">¿Cuál es el correcto?</div>' +
+              '<div class="form-check"><input class="form-check-input" type="radio" name="swQue" id="swQueInv" value="inv" checked><label class="form-check-label" for="swQueInv">El <b>inventario</b> (' + n(stock) + '): al Kardex le falta un movimiento</label></div>' +
+              '<div class="form-check mb-2"><input class="form-check-input" type="radio" name="swQue" id="swQueKx" value="kx"><label class="form-check-label" for="swQueKx">El <b>Kardex</b> (' + n(saldo) + '): el inventario pasa a ' + n(saldo) + ', sin crear movimiento</label></div>' +
+              '<div id="swMovBox">' +
               '<div class="row g-2 mb-2"><div class="col-6"><label class="form-label mb-0" for="swTipo">Movimiento</label><select id="swTipo" class="form-select"><option value="SALIDA"' + (t === 'SALIDA' ? ' selected' : '') + '>SALIDA</option><option value="ENTRADA"' + (t === 'ENTRADA' ? ' selected' : '') + '>ENTRADA</option></select></div>' +
               '<div class="col-6"><label class="form-label mb-0" for="swCant">Cantidad</label><input id="swCant" type="number" min="1" class="form-control fw-bold" value="' + Math.abs(dif) + '"></div></div>' +
               '<div id="swPrev" class="mb-2"></div>' +
               '<label class="form-label mb-0" for="swMot">Motivo</label><select id="swMot" class="form-select mb-2">' + optsDe(t) + '</select>' +
               '<label class="form-label mb-0" for="swRef">Referencia (opcional)</label><input id="swRef" class="form-control mb-2" maxlength="50" placeholder="Nº de guía, nota de salida...">' +
+              '</div><div id="swKxBox" class="alert alert-warning py-2 mb-2 d-none">El inventario de <b>' + esc(b.dataset.sku) + '</b> pasa de <b>' + n(stock) + '</b> a <b>' + n(saldo) + '</b> (igual al Kardex). No se crea movimiento; queda en el registro de actividad con tu nota.</div>' +
               '<label class="form-label mb-0" for="swObs">Nota (opcional)</label><input id="swObs" class="form-control" maxlength="150" placeholder="Salida no registrada en su momento"></div>',
         showCancelButton: true, confirmButtonText: 'Regularizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b45309',
         didOpen: function () {
@@ -122,16 +128,26 @@
             document.getElementById('swPrev').innerHTML = '<div class="alert ' + (fin === stock ? 'alert-success' : 'alert-warning') + ' py-2 mb-0">' + html + '</div>';
           };
           tSel.addEventListener('change', function () { document.getElementById('swMot').innerHTML = optsDe(tSel.value); prev(); });
+          document.querySelectorAll('input[name=swQue]').forEach(function (r) { r.addEventListener('change', function () {
+            var kx = document.getElementById('swQueKx').checked;
+            document.getElementById('swMovBox').classList.toggle('d-none', kx); document.getElementById('swKxBox').classList.toggle('d-none', !kx);
+          }); });
           cIn.addEventListener('input', prev); prev();
         },
         preConfirm: function () {
+          if (document.getElementById('swQueKx').checked) {
+            if (saldo < 0) { Swal.showValidationMessage('El Kardex termina en negativo: el inventario no puede quedar así.'); return false; }
+            return {kx: true};
+          }
           var c = parseInt(document.getElementById('swCant').value || '0', 10) || 0, tt = document.getElementById('swTipo').value;
           if (c < 1) { Swal.showValidationMessage('Escribe una cantidad mayor que 0.'); return false; }
           if (saldo + (tt === 'ENTRADA' ? c : -c) < 0) { Swal.showValidationMessage('El Kardex quedaría negativo.'); return false; }
           return {c: c, t: tt};
         }
       }).then(function (r) {
-        if (r.isConfirmed) enviar([b.dataset.item], document.getElementById('swMot').value, document.getElementById('swRef').value, document.getElementById('swObs').value, r.value.c, r.value.t);
+        if (!r.isConfirmed) return;
+        if (r.value.kx) enviar([b.dataset.item], '', '', document.getElementById('swObs').value, '', '', 'inventario_al_kardex');
+        else enviar([b.dataset.item], document.getElementById('swMot').value, document.getElementById('swRef').value, document.getElementById('swObs').value, r.value.c, r.value.t);
       });
     });
   });

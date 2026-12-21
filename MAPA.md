@@ -1111,6 +1111,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   abre la página. Cuadre (cuadre.py): en Regularizar de un producto se puede elegir SALIDA/ENTRADA y otra cantidad; si el
   Kardex no termina en el stock, el INVENTARIO se ajusta a ese saldo (queda en la observación).
 
+- v45.1 · CUADRE "EL KARDEX ESTÁ BIEN": en Regularizar de un producto se elige cuál es el correcto. Inventario → se crea el
+  movimiento (como antes). Kardex → `modo=inventario_al_kardex`: el stock del inventario pasa a ser el saldo del Kardex SIN
+  crear movimiento (no si el saldo es negativo); queda en el registro de actividad con la nota (caso Kardex 5,100 / inventario 0).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
