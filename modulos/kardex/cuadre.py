@@ -3,12 +3,13 @@
 # v44.5: el saldo del Kardex es el inicial + lo que movió cada movimiento (no el último saldo guardado), y también salen
 # los que tienen saldos mal calculados por un movimiento con fecha atrasada: "Regularizar" primero los rehace en orden
 # de fecha (_kardex_resaldar) y solo crea movimiento si aún falta. Al registrar un movimiento con fecha atrasada
-# (ajustar_stock de las dos empresas) se rehacen solos los saldos desde esa fecha.
+# (ajustar_stock de las dos empresas) se rehacen solos los saldos desde esa fecha. v44.7: en cualquier guardado (hook).
 # Productos cuyo saldo del Kardex no es igual a su stock del inventario (p. ej. una salida que no se registró, o
 # una carga por Excel que cambió el stock sin movimiento). "Regularizar" crea el movimiento que falta con la diferencia:
 # stock_anterior = saldo del Kardex, stock_nuevo = stock del inventario. EL STOCK NO CAMBIA: el que se corrige es el Kardex.
 # Este archivo NO se importa: app.py lo carga con exec (MODULOS_EN_ARCHIVOS) después de cambiar_empresa.py.
 # =====================================================================================
+from datetime import timedelta
 from models import Product, ProductImportBolts, ProductMovement, ProductMovementImportBolts, MotivoMovimiento
 
 CUADRE_MODELOS = {'ANCLAJES': (Product, ProductMovement), 'IMPORTBOLTS': (ProductImportBolts, ProductMovementImportBolts)}
@@ -51,13 +52,17 @@ def _kardex_resaldar(M, pid, desde=None):
 
 
 def _kardex_resaldar_atrasado(M, pid, fecha):
-    """Después de guardar un movimiento con fecha elegida: rehace el saldo de ese y de los posteriores (por fecha)."""
+    """Después de guardar un movimiento con fecha elegida: avisa cuántos saldos se rehicieron (el hook de la sesión ya los
+    rehizo en el commit; si no alcanzó a hacerlo, se hace aquí)."""
     try:
-        n = _kardex_resaldar(M, pid, desde=fecha)
-        if n:
-            db.session.commit()
-            if n > 1:
-                flash(f'🔁 Como tiene fecha atrasada, se recalculó el saldo de {n - 1} movimiento(s) posterior(es) del Kardex.')
+        from flask import g
+        n = (getattr(g, 'kx_resaldo', {}) or {}).get(f"{M.__name__}:{pid}", 0)
+        if not n:
+            n = _kardex_resaldar(M, pid, desde=fecha)
+            if n:
+                db.session.commit()
+        if n > 1:
+            flash(f'🔁 Como tiene fecha atrasada, se recalculó el saldo de {n - 1} movimiento(s) posterior(es) del Kardex.')
     except Exception:
         db.session.rollback()
         app.logger.exception("Kardex: no se pudo rehacer saldos por fecha atrasada")
@@ -76,6 +81,66 @@ def _kardex_estado(emp, prod):
         malos += 1 if (m.stock_nuevo or 0) != saldo else 0
     return {'n': len(movs), 'mostrado': int(movs[-1].stock_nuevo or 0), 'real': int(saldo), 'malos': malos,
             'dif': int(prod.stock_actual or 0) - int(saldo)}
+
+
+# -------------------------------------------------------------------------------------------------------------------
+# v44.7 · EL KARDEX SIEMPRE ORDENADO: en CUALQUIER guardado (salidas, ingresos, OC, ventas, eliminación, cambio de empresa,
+# verificación, auditoría, cuadre...) si se agregó un movimiento con fecha atrasada o se eliminó uno, al guardar se
+# rehacen los saldos de ese producto en orden de fecha. Los movimientos "de ahora" (lo normal) no cuestan nada extra.
+# -------------------------------------------------------------------------------------------------------------------
+KX_MOV_MODELOS = (ProductMovement, ProductMovementImportBolts)
+KX_ATRASADO_MIN = 30          # minutos: un movimiento con fecha anterior a esto cuenta como "con fecha atrasada"
+
+
+def _kx_after_flush(sess, ctx):
+    if sess.info.get('kx_en_curso'):
+        return
+    pend = sess.info.setdefault('kx_pend', {})
+    limite = hora_peru() - timedelta(minutes=KX_ATRASADO_MIN)
+    for obj in list(sess.new):
+        if isinstance(obj, KX_MOV_MODELOS) and obj.product_id and obj.fecha and obj.fecha < limite:
+            k = (type(obj), obj.product_id)
+            if k not in pend or (pend[k] is not None and obj.fecha < pend[k]):
+                pend[k] = obj.fecha                      # desde esa fecha
+    for obj in list(sess.deleted):
+        if isinstance(obj, KX_MOV_MODELOS) and obj.product_id:
+            pend[(type(obj), obj.product_id)] = None     # eliminación: todo el producto
+
+
+def _kx_after_flush_postexec(sess, ctx):
+    """Después de escribir: rehace los saldos de los productos marcados. Lo que cambia aquí se escribe en el siguiente
+    flush (dentro del mismo commit, SQLAlchemy vuelve a hacer flush si quedó algo pendiente)."""
+    pend = sess.info.pop('kx_pend', None)
+    if not pend or sess.info.get('kx_en_curso'):
+        return
+    sess.info['kx_en_curso'] = True
+    try:
+        with sess.no_autoflush:
+            for (M, pid), desde in pend.items():
+                n = _kardex_resaldar(M, pid, desde=desde)
+                if n:
+                    try:
+                        from flask import g
+                        g.kx_resaldo = dict(getattr(g, 'kx_resaldo', {}) or {}, **{f"{M.__name__}:{pid}": n})
+                    except Exception:
+                        pass
+    except Exception:
+        app.logger.exception("Kardex: no se pudieron rehacer los saldos")
+    finally:
+        sess.info.pop('kx_en_curso', None)
+
+
+def _kx_after_rollback(sess):
+    sess.info.pop('kx_pend', None)
+
+
+if not app.config.get('_KX_EVENTOS'):
+    from sqlalchemy import event as _kx_event
+    from sqlalchemy.orm import Session as _KxSession
+    _kx_event.listen(_KxSession, 'after_flush', _kx_after_flush)
+    _kx_event.listen(_KxSession, 'after_flush_postexec', _kx_after_flush_postexec)
+    _kx_event.listen(_KxSession, 'after_soft_rollback', lambda s, prev: _kx_after_rollback(s))
+    app.config['_KX_EVENTOS'] = True
 
 
 def _cuadre_descuadrados(emp, q=''):

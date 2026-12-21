@@ -5445,6 +5445,8 @@ def importar_excel():
         # PRE-CARGAR CACHÉ (evita SELECT por cada fila)
         # ================================================================
         skus_existentes = {p.sku: p.id for p in db.session.query(Product.id, Product.sku).all()}
+        stock_existente = {p.sku: (p.stock_actual or 0) for p in db.session.query(Product.sku, Product.stock_actual).all()}   # v44.7
+        ajustes_excel = 0
         cats_existentes = {c.nombre: c.prefijo for c in db.session.query(Category.nombre, Category.prefijo).all()}
         db.session.expunge_all()
         gc.collect()
@@ -5543,6 +5545,16 @@ def importar_excel():
 
             # Decidir INSERT o UPDATE
             if sku in skus_existentes:
+                # v44.7: si la carga cambia el stock de un producto que ya existe, queda el movimiento en el Kardex
+                _st_antes = int(stock_existente.get(sku, 0) or 0)
+                if skus_existentes[sku] > 0 and stock_val != _st_antes:
+                    db.session.add(ProductMovement(
+                        product_id=skus_existentes[sku], user_id=user_id_actual,
+                        tipo='ENTRADA' if stock_val > _st_antes else 'SALIDA', cantidad=abs(stock_val - _st_antes),
+                        stock_anterior=_st_antes, stock_nuevo=stock_val, fecha=hora_peru(),
+                        motivo="Ajuste por carga de Excel (Importar inventario)"))
+                    ajustes_excel += 1
+                stock_existente[sku] = stock_val
                 upd = {
                     'sku': sku, 'nombre': nombre, 'categoria': familia,
                     'calidad': calidad, 'ubicacion': ubicacion, 'estado': estado_v,
@@ -5685,7 +5697,8 @@ def importar_excel():
             config_import.updated_by = usuario_actual
         db.session.commit()
 
-        flash(f'✅ Importación completada: {nuevos} nuevos, {actualizados} actualizados.')
+        flash(f'✅ Importación completada: {nuevos} nuevos, {actualizados} actualizados.'
+              + (f' {ajustes_excel} cambio(s) de stock quedaron en el Kardex como «Ajuste por carga de Excel».' if ajustes_excel else ''))
 
     except Exception as e:
         db.session.rollback()
@@ -5744,6 +5757,8 @@ def importar_excel_importbolts():
 
         # Cache de la tabla nueva
         skus_existentes = {p.sku: p.id for p in db.session.query(ProductImportBolts.id, ProductImportBolts.sku).all()}
+        stock_existente = {p.sku: (p.stock_actual or 0) for p in db.session.query(ProductImportBolts.sku, ProductImportBolts.stock_actual).all()}   # v44.7
+        ajustes_excel = 0
         cats_existentes = {c.nombre: c.prefijo for c in db.session.query(CategoryImportBolts.nombre, CategoryImportBolts.prefijo).all()}
         db.session.expunge_all()
         gc.collect()
@@ -5811,6 +5826,16 @@ def importar_excel_importbolts():
                 cats_existentes[familia] = prefijo_final
 
             if sku in skus_existentes:
+                # v44.7: si la carga cambia el stock de un producto que ya existe, queda el movimiento en el Kardex
+                _st_antes = int(stock_existente.get(sku, 0) or 0)
+                if skus_existentes[sku] > 0 and stock_val != _st_antes:
+                    db.session.add(ProductMovementImportBolts(
+                        product_id=skus_existentes[sku], user_id=user_id_actual,
+                        tipo='ENTRADA' if stock_val > _st_antes else 'SALIDA', cantidad=abs(stock_val - _st_antes),
+                        stock_anterior=_st_antes, stock_nuevo=stock_val, fecha=hora_peru(),
+                        motivo="Ajuste por carga de Excel (Importar inventario)"))
+                    ajustes_excel += 1
+                stock_existente[sku] = stock_val
                 upd = {
                     'sku': sku, 'nombre': nombre, 'categoria': familia, 'calidad': calidad, 
                     'ubicacion': ubicacion, 'estado': estado_v, 'stock_actual': stock_val, 
@@ -5925,7 +5950,8 @@ def importar_excel_importbolts():
             config_import.updated_by = usuario_actual
         db.session.commit()
 
-        flash(f'✅ Importación completada en ImportBolts: {nuevos} nuevos, {actualizados} actualizados.')
+        flash(f'✅ Importación completada en ImportBolts: {nuevos} nuevos, {actualizados} actualizados.'
+              + (f' {ajustes_excel} cambio(s) de stock quedaron en el Kardex como «Ajuste por carga de Excel».' if ajustes_excel else ''))
 
     except Exception as e:
         db.session.rollback()

@@ -1080,6 +1080,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   que hoy" no se crea movimiento. Si el Kardex suma distinto del stock (falta un movimiento) solo avisa: eso se cuadra en
   /kardex/cuadre.
 
+- v44.7 · EL KARDEX SIEMPRE CUADRA CON EL INVENTARIO. (1) Hook de sesión en cuadre.py (`_kx_after_flush` marca y
+  `_kx_after_flush_postexec` rehace; registrado una sola vez con app.config['_KX_EVENTOS'] sobre sqlalchemy.orm.Session):
+  en cualquier guardado, si se agregó un movimiento de Kardex con fecha anterior a hace 30 min (KX_ATRASADO_MIN) se
+  rehacen los saldos de ese producto desde esa fecha; si se eliminó uno, todo el producto. Cubre salidas/ingresos con
+  fecha, Eliminar movimiento (que sigue corrigiendo por id; el hook deja el orden por fecha), Revertir OC, Cambiar de
+  empresa, verificación y auditoría. Los movimientos "de ahora" no cuestan nada. `_kardex_resaldar_atrasado` solo avisa
+  (lee g.kx_resaldo). (2) Importar Excel (/producto/importar y /producto_importbolts/importar): si cambia el stock de un
+  producto que ya existe crea "Ajuste por carga de Excel (Importar inventario)" (ENTRADA/SALIDA con la diferencia,
+  stock_anterior/nuevo); el flash dice cuántos. Todas las demás rutas que cambian stock ya creaban movimiento.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:
