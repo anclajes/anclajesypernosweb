@@ -165,6 +165,7 @@ def kardex_cambiar_empresa(origen, mov_id):
                 setattr(nuevo, col.name, getattr(m, col.name))
         nuevo.product_id = prod_d.id
         nuevo.stock_anterior, nuevo.stock_nuevo = plan['saldo_antes'], plan['saldo_despues']
+        nuevo._kx_listo = True                       # v45.3: ya va ubicado en su fecha (el hook de cuadre.py no lo toca)
         nota = f"[Pasado desde Kardex {txt_o} (mov. #{m.id}) por {quien} el {hora_peru().strftime('%d/%m/%Y %H:%M')}: {motivo}.{nota_neg}]"
         nuevo.observacion = (f"{nota} {m.observacion}" if m.observacion else nota)[:300]
         db.session.add(nuevo)

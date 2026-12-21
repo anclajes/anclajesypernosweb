@@ -1118,6 +1118,16 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
 - v45.2 · IMPORTAR EXCEL SOLO GERENCIA: /producto/importar y /producto_importbolts/importar solo role admin (antes admin,
   almacen, logistica); el botón "Importar Excel" solo se ve para admin en inventario.html e inventario_importbolts.html.
 
+- v45.3 · ELIMINAR / FECHA ATRASADA SIN DESCUADRE. Error: al eliminar, el hook rehacía todo el Kardex desde el stock_anterior
+  del primer movimiento REGISTRADO (menor id), pero ese ya había sido reordenado por fecha → saldo final equivocado (caso
+  P12156I740P: se eliminó una salida de 35, el inventario subió y el Kardex no). Ahora: (1) eliminar.py corrige los
+  "posteriores" POR FECHA (fecha, id), no por id; (2) el hook (cuadre.py) solo actúa con movimientos NUEVOS con fecha atrasada:
+  `_kardex_ubicar` pone su saldo en el de esa fecha y corre a los posteriores en lo que movió (varios del mismo producto en
+  un guardado: en orden de registro); las eliminaciones ya no las toca; (3) cambiar_empresa marca su movimiento con
+  `_kx_listo` (ya lo ubica él); (4) `_kardex_base` y el Cuadre: si los saldos ya están encadenados por fecha, el inicio es el
+  stock_anterior del primero por fecha; si no (Kardex antiguo), el del primero registrado. Prueba t27: 150 casos al azar de
+  altas con fecha atrasada + eliminaciones → el Kardex siempre termina en el stock y queda encadenado.
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

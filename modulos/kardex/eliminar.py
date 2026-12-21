@@ -86,7 +86,13 @@ def _plan_eliminar_mov(origen, m):
     delta = (m.cantidad or 0) if m.tipo == 'SALIDA' else -(m.cantidad or 0)
     actual = int(prod.stock_actual or 0)
     nuevo = actual + delta
-    posteriores = Modelo.query.filter(Modelo.product_id == m.product_id, Modelo.id > m.id).order_by(Modelo.id).all()
+    # v45.3: "posteriores" = los que vienen DESPUÉS EN FECHA (como se ve el Kardex), no los registrados después
+    if m.fecha is not None:
+        posteriores = (Modelo.query.filter(Modelo.product_id == m.product_id, Modelo.id != m.id,
+                                           db.or_(Modelo.fecha > m.fecha, db.and_(Modelo.fecha == m.fecha, Modelo.id > m.id)))
+                       .order_by(Modelo.fecha, Modelo.id).all())
+    else:
+        posteriores = Modelo.query.filter(Modelo.product_id == m.product_id, Modelo.id > m.id).order_by(Modelo.id).all()
     if nuevo < 0:
         return delta, actual, nuevo, posteriores, (f'No se puede: es una ENTRADA de {m.cantidad} y hoy solo hay {actual} en stock '
                                                    f'(quedaría en {nuevo}). Primero corrige las salidas que se hicieron con ese stock.')

@@ -23,16 +23,27 @@ def _kardex_delta(m):
     return (m.stock_nuevo or 0) - (m.stock_anterior or 0)
 
 
-def _kardex_base(M, pid):
-    """Stock con que empezó el Kardex del producto: el stock_anterior del PRIMER movimiento que se registró (menor id)."""
-    m0 = M.query.filter_by(product_id=pid).order_by(M.id).first()
-    return (m0.stock_anterior or 0) if m0 else 0
+def _kardex_cadena_ok(movs):
+    """¿Cada movimiento empieza donde terminó el anterior (en ese orden)?"""
+    return all((b.stock_anterior or 0) == (a.stock_nuevo or 0) for a, b in zip(movs, movs[1:]))
+
+
+def _kardex_base(M, pid, movs=None):
+    """v45.3 · Stock con que empezó el Kardex. Si sus saldos ya están en orden de FECHA (encadenados), es el stock_anterior
+    del primero por fecha; si no (Kardex antiguo, calculado en el orden en que se registró), el del primero que se registró
+    (menor id). Antes se usaba siempre el de menor id, y fallaba cuando ese ya se había reordenado por fecha."""
+    movs = movs if movs is not None else M.query.filter_by(product_id=pid).order_by(M.fecha, M.id).all()
+    if not movs:
+        return 0
+    if _kardex_cadena_ok(movs):
+        return movs[0].stock_anterior or 0
+    m0 = min(movs, key=lambda x: x.id)
+    return m0.stock_anterior or 0
 
 
 def _kardex_resaldar(M, pid, desde=None):
     """v44.5 · Rehace el saldo (stock_anterior / stock_nuevo) de los movimientos del producto en el ORDEN DE FECHA en que los
-    muestra el Kardex, respetando lo que movió cada uno. Hace falta cuando un movimiento se registró con fecha atrasada:
-    su saldo y el de los posteriores se habían calculado en el orden en que se registraron.
+    muestra el Kardex, respetando lo que movió cada uno (stock_nuevo − stock_anterior). Lo usa el Cuadre ("Rehacer saldos").
     desde=fecha: solo desde ese movimiento en adelante (parte del saldo del anterior). Sin commit. Devuelve cuántos cambió."""
     movs = M.query.filter_by(product_id=pid).order_by(M.fecha, M.id).all()
     if not movs:
@@ -40,7 +51,7 @@ def _kardex_resaldar(M, pid, desde=None):
     i0 = 0
     if desde is not None:
         i0 = next((i for i, m in enumerate(movs) if m.fecha >= desde), len(movs))
-    saldo = (movs[i0 - 1].stock_nuevo or 0) if i0 > 0 else _kardex_base(M, pid)
+    saldo = (movs[i0 - 1].stock_nuevo or 0) if i0 > 0 else _kardex_base(M, pid, movs)
     cambiados = 0
     for m in movs[i0:]:
         d = _kardex_delta(m)
@@ -51,21 +62,35 @@ def _kardex_resaldar(M, pid, desde=None):
     return cambiados
 
 
+def _kardex_ubicar(M, x, ignorar=()):
+    """v45.3 · Un movimiento NUEVO con fecha atrasada: su saldo parte del que había en esa fecha y a los que vienen después
+    (por fecha) se les suma lo que movió. Igual que hace "Eliminar movimiento" al revés: el saldo final cambia exactamente
+    en lo que movió este. Devuelve cuántos movimientos tocó."""
+    d = _kardex_delta(x)
+    otros = [m for m in M.query.filter(M.product_id == x.product_id, M.id != x.id).order_by(M.fecha, M.id).all()
+             if m.id not in ignorar]        # los nuevos que aún no se ubican (varios en el mismo guardado)
+    clave = (x.fecha, x.id)
+    antes = [m for m in otros if (m.fecha, m.id) < clave]
+    despues = [m for m in otros if (m.fecha, m.id) > clave]
+    if not despues:
+        return 0                                   # es el último: ya quedó bien
+    inicio = (antes[-1].stock_nuevo or 0) if antes else (despues[0].stock_anterior or 0)
+    x.stock_anterior, x.stock_nuevo = inicio, inicio + d
+    for m in despues:
+        m.stock_anterior = (m.stock_anterior or 0) + d
+        m.stock_nuevo = (m.stock_nuevo or 0) + d
+    return 1 + len(despues)
+
+
 def _kardex_resaldar_atrasado(M, pid, fecha):
-    """Después de guardar un movimiento con fecha elegida: avisa cuántos saldos se rehicieron (el hook de la sesión ya los
-    rehizo en el commit; si no alcanzó a hacerlo, se hace aquí)."""
+    """Después de guardar un movimiento con fecha elegida: avisa cuántos saldos se corrigieron (lo hace el hook al guardar)."""
     try:
         from flask import g
         n = (getattr(g, 'kx_resaldo', {}) or {}).get(f"{M.__name__}:{pid}", 0)
-        if not n:
-            n = _kardex_resaldar(M, pid, desde=fecha)
-            if n:
-                db.session.commit()
         if n > 1:
             flash(f'🔁 Como tiene fecha atrasada, se recalculó el saldo de {n - 1} movimiento(s) posterior(es) del Kardex.')
     except Exception:
-        db.session.rollback()
-        app.logger.exception("Kardex: no se pudo rehacer saldos por fecha atrasada")
+        pass
 
 
 def _kardex_estado(emp, prod):
@@ -75,7 +100,7 @@ def _kardex_estado(emp, prod):
     movs = M.query.filter_by(product_id=prod.id).order_by(M.fecha, M.id).all()
     if not movs:
         return {'n': 0, 'mostrado': 0, 'real': 0, 'malos': 0, 'dif': int(prod.stock_actual or 0)}
-    saldo, malos = _kardex_base(M, prod.id), 0
+    saldo, malos = _kardex_base(M, prod.id, movs), 0
     for m in movs:
         saldo += _kardex_delta(m)
         malos += 1 if (m.stock_nuevo or 0) != saldo else 0
@@ -84,44 +109,46 @@ def _kardex_estado(emp, prod):
 
 
 # -------------------------------------------------------------------------------------------------------------------
-# v44.7 · EL KARDEX SIEMPRE ORDENADO: en CUALQUIER guardado (salidas, ingresos, OC, ventas, eliminación, cambio de empresa,
-# verificación, auditoría, cuadre...) si se agregó un movimiento con fecha atrasada o se eliminó uno, al guardar se
-# rehacen los saldos de ese producto en orden de fecha. Los movimientos "de ahora" (lo normal) no cuestan nada extra.
+# v44.7 / v45.3 · EL KARDEX SIEMPRE ORDENADO: en CUALQUIER guardado, un movimiento NUEVO con fecha atrasada se ubica en su
+# fecha (su saldo parte del de esa fecha y los posteriores se corren en lo que movió). Eliminar movimiento corrige los
+# posteriores POR FECHA (eliminar.py). Los movimientos "de ahora" (lo normal) no cuestan nada extra.
 # -------------------------------------------------------------------------------------------------------------------
 KX_MOV_MODELOS = (ProductMovement, ProductMovementImportBolts)
 KX_ATRASADO_MIN = 30          # minutos: un movimiento con fecha anterior a esto cuenta como "con fecha atrasada"
 
 
 def _kx_after_flush(sess, ctx):
+    """Anota los movimientos NUEVOS con fecha atrasada (los que se registran "ahora" no necesitan nada). Las eliminaciones
+    las corrige "Eliminar movimiento" (eliminar.py, por fecha) y "Pasar a la otra empresa" ubica el suyo (marca _kx_listo)."""
     if sess.info.get('kx_en_curso'):
         return
-    pend = sess.info.setdefault('kx_pend', {})
     limite = hora_peru() - timedelta(minutes=KX_ATRASADO_MIN)
     for obj in list(sess.new):
-        if isinstance(obj, KX_MOV_MODELOS) and obj.product_id and obj.fecha and obj.fecha < limite:
-            k = (type(obj), obj.product_id)
-            if k not in pend or (pend[k] is not None and obj.fecha < pend[k]):
-                pend[k] = obj.fecha                      # desde esa fecha
-    for obj in list(sess.deleted):
-        if isinstance(obj, KX_MOV_MODELOS) and obj.product_id:
-            pend[(type(obj), obj.product_id)] = None     # eliminación: todo el producto
+        if (isinstance(obj, KX_MOV_MODELOS) and obj.product_id and obj.fecha and obj.fecha < limite
+                and not getattr(obj, '_kx_listo', False)):
+            sess.info.setdefault('kx_pend', []).append((type(obj), obj.id, obj.fecha))
 
 
 def _kx_after_flush_postexec(sess, ctx):
-    """Después de escribir: rehace los saldos de los productos marcados. Lo que cambia aquí se escribe en el siguiente
-    flush (dentro del mismo commit, SQLAlchemy vuelve a hacer flush si quedó algo pendiente)."""
+    """Después de escribir: ubica cada movimiento atrasado en su fecha. Lo que cambia aquí se escribe en el siguiente flush
+    (dentro del mismo commit, SQLAlchemy vuelve a hacer flush si quedó algo pendiente)."""
     pend = sess.info.pop('kx_pend', None)
     if not pend or sess.info.get('kx_en_curso'):
         return
     sess.info['kx_en_curso'] = True
     try:
         with sess.no_autoflush:
-            for (M, pid), desde in pend.items():
-                n = _kardex_resaldar(M, pid, desde=desde)
+            pend = sorted(pend, key=lambda t: t[1])            # en el orden en que se registraron
+            for k, (M, mid, _f) in enumerate(pend):
+                x = sess.get(M, mid)
+                if not x:
+                    continue
+                x._kx_listo = True
+                n = _kardex_ubicar(M, x, ignorar={t[1] for t in pend[k + 1:] if t[0] is M})
                 if n:
                     try:
                         from flask import g
-                        g.kx_resaldo = dict(getattr(g, 'kx_resaldo', {}) or {}, **{f"{M.__name__}:{pid}": n})
+                        g.kx_resaldo = dict(getattr(g, 'kx_resaldo', {}) or {}, **{f"{M.__name__}:{x.product_id}": n})
                     except Exception:
                         pass
     except Exception:
@@ -149,20 +176,30 @@ def _cuadre_descuadrados(emp, q=''):
     inventario (dif ≠ 0: falta un movimiento) o si hay saldos mal calculados por fechas atrasadas (malos > 0)."""
     P, M = CUADRE_MODELOS[emp]
     delta = db.func.coalesce(M.stock_nuevo, 0) - db.func.coalesce(M.stock_anterior, 0)
+    por_fecha = dict(partition_by=M.product_id, order_by=(M.fecha, M.id))
     sub = db.session.query(
-        M.product_id.label('pid'), M.id.label('mid'), M.stock_nuevo.label('guardado'), delta.label('d'),
-        db.func.first_value(db.func.coalesce(M.stock_anterior, 0)).over(partition_by=M.product_id, order_by=M.id).label('base'),
-        db.func.sum(delta).over(partition_by=M.product_id, order_by=(M.fecha, M.id), rows=(None, 0)).label('acum'),
+        M.product_id.label('pid'), M.id.label('mid'), M.stock_nuevo.label('guardado'), M.stock_anterior.label('ant'), delta.label('d'),
+        db.func.first_value(db.func.coalesce(M.stock_anterior, 0)).over(partition_by=M.product_id, order_by=M.id).label('base_i'),
+        db.func.first_value(db.func.coalesce(M.stock_anterior, 0)).over(**por_fecha).label('base_f'),
+        db.func.lag(M.stock_nuevo).over(**por_fecha).label('prev'),
+        db.func.sum(delta).over(rows=(None, 0), **por_fecha).label('acum'),
         db.func.row_number().over(partition_by=M.product_id, order_by=(M.fecha.desc(), M.id.desc())).label('rn'),
     ).subquery()
-    malo = db.case((db.func.coalesce(sub.c.guardado, 0) != sub.c.base + sub.c.acum, 1), else_=0)
+    # v45.3: si los saldos ya están encadenados por FECHA, el inicio es el del primero por fecha; si no (Kardex antiguo), el
+    # del primero que se registró, y los que no calzan con ese inicio + lo movido son los "desordenados".
+    roto = db.case((db.and_(sub.c.prev.isnot(None), db.func.coalesce(sub.c.ant, 0) != sub.c.prev), 1), else_=0)
+    malo = db.case((db.func.coalesce(sub.c.guardado, 0) != sub.c.base_i + sub.c.acum, 1), else_=0)
     agg = db.session.query(
-        sub.c.pid, db.func.max(sub.c.base).label('base'), db.func.sum(sub.c.d).label('total'),
-        db.func.sum(malo).label('malos'), db.func.max(db.case((sub.c.rn == 1, sub.c.mid), else_=None)).label('ult'),
+        sub.c.pid, db.func.max(sub.c.base_i).label('base_i'), db.func.max(sub.c.base_f).label('base_f'),
+        db.func.sum(sub.c.d).label('total'), db.func.sum(roto).label('roto'), db.func.sum(malo).label('malos_i'),
+        db.func.max(db.case((sub.c.rn == 1, sub.c.mid), else_=None)).label('ult'),
     ).group_by(sub.c.pid).subquery()
-    saldo = db.func.coalesce(agg.c.base, 0) + db.func.coalesce(agg.c.total, 0)
-    qry = (db.session.query(P, saldo, agg.c.malos, agg.c.ult).outerjoin(agg, agg.c.pid == P.id)
-           .filter(db.or_(saldo != db.func.coalesce(P.stock_actual, 0), db.func.coalesce(agg.c.malos, 0) > 0)))
+    encadenado = db.func.coalesce(agg.c.roto, 0) == 0
+    base = db.case((encadenado, agg.c.base_f), else_=agg.c.base_i)
+    malos = db.case((encadenado, 0), else_=agg.c.malos_i)
+    saldo = db.func.coalesce(base, 0) + db.func.coalesce(agg.c.total, 0)
+    qry = (db.session.query(P, saldo, malos, agg.c.ult).outerjoin(agg, agg.c.pid == P.id)
+           .filter(db.or_(saldo != db.func.coalesce(P.stock_actual, 0), db.func.coalesce(malos, 0) > 0)))
     if q:
         like = f"%{q.strip()}%"
         qry = qry.filter(db.or_(P.sku.ilike(like), P.nombre.ilike(like)))
