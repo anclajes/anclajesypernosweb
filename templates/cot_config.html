@@ -150,21 +150,22 @@
     </div>
 
     <div class="cfg-card" id="cfgPermisos">
-        <div class="h"><i class="bi bi-person-check"></i> ¿Por qué empresa puede cotizar cada vendedor?</div>
+        <div class="h"><i class="bi bi-person-check"></i> ¿Por qué empresa puede cotizar cada vendedor y Logística?</div>
         <div class="b">
-            <p class="cfg-ayuda">Marca las empresas con las que cada vendedor puede <b>crear</b> cotizaciones. Si le quitas una, sus cotizaciones de antes se mantienen; solo ya no podrá crear nuevas por esa empresa. Gerencia puede siempre por las dos.</p>
+            <p class="cfg-ayuda">Marca las empresas con las que cada usuario (vendedores y Logística) puede <b>crear</b> cotizaciones. Cada uno ve solo las suyas. Si le quitas una, sus cotizaciones de antes se mantienen; solo ya no podrá crear nuevas por esa empresa. Gerencia puede siempre por las dos.</p>
             {% if vendedores_cfg %}
             <table class="table table-sm perm-tbl mb-0" style="max-width: 640px;">
-                <thead class="table-light small"><tr><th>Vendedor</th>{% for k, E in EMPRESAS_COT.items() %}<th class="text-center" style="color: {{ E.color }}">{{ E.nombre }}</th>{% endfor %}</tr></thead>
+                <thead class="table-light small"><tr><th>Usuario</th>{% for k, E in EMPRESAS_COT.items() %}<th class="text-center" style="color: {{ E.color }}">{{ E.nombre }}</th>{% endfor %}</tr></thead>
                 <tbody>
                     {% for v in vendedores_cfg %}
-                    <tr data-uid="{{ v.id }}"><td class="fw-bold">{{ v.nombre_completo }}</td>
+                    <tr data-uid="{{ v.id }}"><td class="fw-bold">{{ v.nombre_completo }}
+                        <span class="badge rounded-pill ms-1 {{ 'bg-warning text-dark' if v.role == 'logistica' else 'bg-light text-secondary border' }}" style="font-size: .62rem;">{{ 'Logística' if v.role == 'logistica' else 'Vendedor' }}</span></td>
                         {% for k, E in EMPRESAS_COT.items() %}<td class="text-center"><input type="checkbox" class="form-check-input p-emp" value="{{ k }}" {{ 'checked' if k in permisos[v.id|string] }}></td>{% endfor %}
                         </tr>
                     {% endfor %}
                 </tbody>
             </table>
-            {% else %}<div class="text-muted small">No hay usuarios con rol vendedor.</div>{% endif %}
+            {% else %}<div class="text-muted small">No hay usuarios con rol vendedor ni Logística.</div>{% endif %}
         </div>
     </div>
     <div class="d-flex justify-content-end mb-4"><button class="btn btn-warning fw-bold px-4"><i class="bi bi-save"></i> Guardar configuración</button></div>

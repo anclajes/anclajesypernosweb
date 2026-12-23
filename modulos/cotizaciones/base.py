@@ -20,7 +20,8 @@ from functools import wraps as _wraps_cot
 from sqlalchemy import case
 from models import Cotizacion, CotizacionItem, CotizacionKitComp, CotizacionEvento, CotizacionDoc, CotContactoBaja, CotConfig
 
-ROLES_COT = ['vendedor', 'admin']                       # v41.4: solo vendedores y Gerencia (menú y acceso)
+ROLES_COT = ['vendedor', 'logistica', 'admin']          # v41.8: vendedores, Logística y Gerencia (menú y acceso)
+ROLES_COT_ARMAN = ('vendedor', 'logistica')             # arman sus propias cotizaciones; Gerencia les da las empresas
 ROLES_COT_VEN_TODO = ['admin']                          # Gerencia: ve las de todos (por ahora solo Gerencia)
 
 ESTADOS_COT = {
@@ -214,8 +215,8 @@ def _cot_empresas_de(uid=None, rol=None):
     if rol == 'admin':
         return list(EMPRESAS_COT)
     p = _cot_cfg()['permisos_empresa'].get(str(uid))
-    if p is None:
-        return ['ANCLAJES']
+    if p is None:          # nunca configurado: vendedor = solo Anclajes (como antes); Logística = las dos
+        return list(EMPRESAS_COT) if rol == 'logistica' else ['ANCLAJES']
     return [e for e in EMPRESAS_COT if e in p]
 
 
@@ -1861,12 +1862,12 @@ def _cot_config_render(cfg, txt_motivos):
     anio = hora_peru().year
     ultimos = {e: db.session.query(func.max(Cotizacion.correlativo)).filter(Cotizacion.anio == anio, Cotizacion.empresa == e).scalar() or 0
                for e in EMPRESAS_COT}
-    vendedores = User.query.filter(User.role == 'vendedor', User.desactivado.isnot(True)).order_by(User.nombre_completo).all()
+    vendedores = User.query.filter(User.role.in_(ROLES_COT_ARMAN), User.desactivado.isnot(True)).order_by(User.role.desc(), User.nombre_completo).all()
     return render_template('cot_config.html', cfg=cfg, TIPOS_CAMPO=TIPOS_CAMPO, SECCIONES_CAMPO=SECCIONES_CAMPO,
                            ultimo=CotConfig.query.order_by(CotConfig.actualizado_en.desc()).first(), txt_motivos=txt_motivos,
                            EMPRESAS_COT=EMPRESAS_COT, BANCOS_COT=BANCOS_COT, MONEDAS_CTA=MONEDAS_CTA, LOGOS=_cot_logos_disponibles(),
                            CUENTAS_ANC_IMG=CUENTAS_ANCLAJES_IMAGEN, ultimos=ultimos, anio=anio, vendedores_cfg=vendedores,
-                           permisos={str(v.id): _cot_empresas_de(v.id, 'vendedor') for v in vendedores})
+                           permisos={str(v.id): _cot_empresas_de(v.id, v.role) for v in vendedores})
 
 
 def _cot_leer_empresas(texto, cfg):
@@ -1925,14 +1926,14 @@ def _cot_leer_empresas(texto, cfg):
 
 
 def _cot_leer_permisos(texto):
-    """{user_id: [empresas]} solo para vendedores activos (Gerencia siempre puede todo)."""
+    """{user_id: [empresas]} para vendedores y Logística (Gerencia siempre puede todo)."""
     try:
         data = json.loads(texto or '{}')
     except ValueError:
         data = {}
     if not data:
         return _cot_cfg()['permisos_empresa']
-    ids = {str(v.id) for v in User.query.filter(User.role == 'vendedor').all()}
+    ids = {str(v.id) for v in User.query.filter(User.role.in_(ROLES_COT_ARMAN)).all()}
     res = dict(_cot_cfg()['permisos_empresa'])
     for uid, emps in data.items():
         if str(uid) in ids and isinstance(emps, list):

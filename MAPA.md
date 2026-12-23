@@ -847,6 +847,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   `cot_logo`). El formulario muestra el logo grande en un recuadro del color de la empresa y el borde del encabezado cambia de color.
   Import Bolts: el logo se separó en `logo_import_icono.png` (tuerca, izquierda) y `logo_import_texto.png` (nombre + "Fabricación e
   importación"); `logo_titulo` (Configuración → "Nombre en el PDF") reemplaza al título en texto para no repetir el nombre.
+- **v41.8 · Logística también cotiza:** `ROLES_COT` = vendedor, logistica, admin (menú "Comercial" en `base.html` incluido).
+  Logística funciona igual que un vendedor (ve y descarga solo lo suyo) y aparece en Configuración → permisos por empresa
+  (`ROLES_COT_ARMAN`); si Gerencia nunca le configuró empresas, puede cotizar por las dos (el vendedor sin configurar: solo Anclajes).
 - Pendiente / ideas: que la VENTA alimente los dashboards de toneladas, avisos de cotizaciones por vencer, exportar a Excel.
 
 ## Verificación por bulto (v43, modulos/verificacion/)
