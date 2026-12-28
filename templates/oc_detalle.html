@@ -206,6 +206,7 @@
     <div class="mt-2">
     {{ dv.estilos() }}{{ dv.banner(orden, p) }}
     {{ dupl.estilos() }}{{ dupl.panel_detalle(orden, p) }}
+    {% include '_oc_comparativo_panel.html' %}
     {{ rv.estilos() }}{{ rv.panel(orden, url_for('oc_detalle', orden_id=orden.id) ~ '#reversion') }}
     {% if atraso %}
         <div class="sello atraso mb-2"><i class="bi bi-alarm-fill"></i><div><b>ATRASADA {{ atraso }} día{{ 's' if atraso != 1 }}</b>
@@ -647,7 +648,7 @@
                                    'ENTREGA_DIRECTO': 'Bien entregado (uso directo)', 'DIRECTO_EDITADO': 'Entrega corregida (uso directo)',
                                    'DEVUELTA': '↩ DEVUELTA A LOGÍSTICA por Almacén (hay un error)', 'DEVOLUCION_RESUELTA': '↪ Corregida: vuelve a Almacén',
                                    'ENTREGA_CORREGIDA': 'Se corrigió lo que llegó (entrega)', 'MOVILIDAD': '🚕 Planilla de movilidad',
-                                   'DUPLICADO_REVISADO': 'Revisado: no es duplicada', 'DUPLICADO': 'Se anuló una orden duplicada de esta',
+                                   'COMPARATIVO': 'Comparativo de cotizaciones', 'DUPLICADO_REVISADO': 'Revisado: no es duplicada', 'DUPLICADO': 'Se anuló una orden duplicada de esta',
                                    'REVERSION_PEDIDA': '↩ Almacén pidió revertir el ingreso al Kardex', 'REVERSION': '↩ Ingreso al Kardex REVERTIDO (stock descontado)',
                                    'REVERSION_NO': 'Reversión de ingreso rechazada / cancelada'}.get(ev.accion, ev.accion) }}</div>
                 <div class="s">{{ ev.fecha.strftime('%d/%m/%Y %H:%M') }} · <b>{{ ev.usuario.nombre_completo if ev.usuario else 'Sistema' }}</b></div>

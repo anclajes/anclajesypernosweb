@@ -33,6 +33,8 @@ modulos/
     ordenes.py           lista (con aprobación rápida), Excel, crear/editar (incluye cambiar de empresa),
                          detalle y flujo (enviar, aprobar, rechazar, anular, observación)
     reportes.py          REPORTES DE COMPRAS (/ordenes/reportes): tablero con Visión ejecutiva y Visión operativa, Excel
+    lector_cotizaciones.py  LEE los PDF de cotizaciones de proveedores (datos, ítems, medidas, calidad, peso teórico). No toca la base (v46)
+    comparador.py        COMPARATIVO DE COTIZACIONES (/ordenes/comparador): cuadro por ítem, Excel, PDF y paso a la OC (v46)
     mejores_precios.py   MEJORES PRECIOS (/ordenes/precios, también el menú "Mejores Precios"): por producto, por proveedor,
                          detalle, gráficos, ahorro potencial y Excel con gráficos (productos, insumos y servicios)
     en_camino.py         EN CAMINO (Gerencia, Logística y Almacén desde v35): en los inventarios de Anclajes, Import Bolts e Insumos, por producto,
@@ -493,6 +495,24 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
     recalcula estado con `_oc_etapa_por_entregas`; evento ENTREGA_CORREGIDA. No va a Gerencia.
   · "Listo, devolver a Almacén" (`oc_devolucion_resolver`, nota obligatoria) → `_oc_devolucion_cerrar(orden, 'LISTA', nota)`.
   Cerrar = `devuelta_almacen=False`, evento DEVOLUCION_RESUELTA y aviso OC_DEVOLUCION_LISTA a Almacén. Se conserva todo el historial.
+
+## Compras: COMPARATIVO DE COTIZACIONES (v46) · `modulos/compras/comparador.py` y `lector_cotizaciones.py`
+
+- Menú Órdenes de Compra → **Comparar cotizaciones**. Editan Gerencia y Logística; Administración solo mira.
+- Se suben hasta 6 PDF (de uno en uno por detrás, por el límite de 5 MB por envío). Un escaneo no se puede leer: se usa "Escribir a mano".
+- Tablas: `oc_comparativo` → `oc_comparativo_prov` (una cotización) → `oc_comparativo_item` (una línea) y `oc_comparativo_fila` (un producto
+  del cuadro, junta las líneas iguales). Se crean solas.
+- **Cálculo** (`_cmpq_calcular`, lo usan la pantalla, el Excel, el PDF y el detalle de la OC): siempre SIN IGV, en una moneda, y a la misma unidad
+  (kg ↔ pieza con el peso declarado o el teórico; ciento, millar, docena, metro). Lo que no se puede convertir no compite y se avisa.
+- **Misma medida pero distinta calidad, acabado o largo**: van en la misma fila como "por confirmar"; no hay ganador ni ahorro hasta pulsar
+  "Me sirven igual" (o separarlas). Si después entra algo distinto a esa fila, se vuelve a pedir la confirmación.
+- Interés mensual (opcional): trae los precios a crédito a su valor al contado. Solo sirve para elegir el mejor; los totales no cambian.
+- El tipo de cambio sale del PDF más reciente; se puede escribir otro. La primera cotización dirigida a una de nuestras empresas define quién compra.
+- Proveedor sin RUC en el PDF (ej. Aceros Arequipa): al guardar la OC se aprende y la próxima cotización de ese mismo dominio web ya lo trae.
+- **Crear OC**: `/ordenes/nueva?comparativo=<id de la cotización>` precarga lo elegido a ese proveedor con sus precios y moneda. Al guardar queda
+  enlazada (`orden_id`), se adjunta el PDF como documento COTIZACION y el detalle de la OC muestra el resumen (`_oc_comparativo_panel.html`).
+  Un comparativo con OC no se puede borrar.
+- Para que lea un formato nuevo de proveedor: `_cq_leer_pdf` (cabeceras de columnas y rótulos están al inicio del archivo).
 
 ## Compras: PLANILLA POR GASTO DE MOVILIDAD (v26) · `modulos/compras/movilidad.py`
 

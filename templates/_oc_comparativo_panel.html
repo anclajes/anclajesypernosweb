@@ -1,0 +1,15 @@
+{# Detalle de la OC: el comparativo del que salió (sustento para quien aprueba). Espera: orden #}
+{% set cq = oc_comparativo_de(orden) %}
+{% if cq %}{% set s = cq.r.simbolo %}
+<div class="mb-2" style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px; padding:10px 14px; font-size:.84rem; color:#0c4a6e;">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
+        <div><b><i class="bi bi-columns-gap"></i> Salió del comparativo {{ cmpq_codigo(cq.c) }}</b>, con {{ cq.r.provs|length }} cotizaciones.
+            {% if cq.prov.n_comparables %}Este proveedor tiene el mejor precio en {{ cq.prov.n_mejor }} de {{ cq.prov.n_comparables }} ítem(s) comparables.{% endif %}
+            {% for p in cq.r.provs %}<div class="small">{{ p.corto }}: {{ s }} {{ '{:,.2f}'.format(p.total) }} sin IGV por {{ p.cotiza }} de {{ cq.r.n }} ítem(s){{ '. ' ~ p.prov.condicion_pago if p.prov.condicion_pago }}</div>{% endfor %}
+            {% if cq.c.nota %}<div class="small"><b>Sustento:</b> {{ cq.c.nota }}</div>{% endif %}</div>
+        {% if session.get('role') in ['admin', 'logistica', 'administracion'] %}
+        <div class="d-flex gap-1"><a class="btn btn-sm btn-outline-primary fw-bold" href="{{ url_for('oc_comparador_ver', comp_id=cq.c.id) }}">Ver cuadro</a>
+            <a class="btn btn-sm btn-outline-danger fw-bold" target="_blank" href="{{ url_for('oc_comparador_pdf', comp_id=cq.c.id) }}">PDF</a></div>{% endif %}
+    </div>
+</div>
+{% endif %}

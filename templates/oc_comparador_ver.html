@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block title %}Comparativo {{ cmpq_codigo(c) }}{% endblock %}
+{% block subtitle %}{{ c.titulo or 'Cotizaciones lado a lado, sin IGV y en una sola moneda' }}{% endblock %}
+{% block content %}
+{% include '_oc_nav.html' %}
+{% macro px(v, d=2) %}{{ ('{:,.' ~ d ~ 'f}').format(v) }}{% endmacro %}
+{% set s = r.simbolo %}
+<style>
+    .cq-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+    .cq-cab { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .cq-cab .cod { font-size: 1.2rem; font-weight: 800; color: #0f172a; } .cq-cab .met { font-size: .78rem; color: #64748b; }
+    .cq-acc { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cq-aj { display: grid; grid-template-columns: 1.6fr .9fr 1fr .8fr 1.1fr 1.2fr; gap: 10px; }
+    .cq-aj label { font-size: .74rem; font-weight: 700; color: #475569; margin-bottom: 2px; }
+    .cq-con { list-style: none; margin: 0; padding: 0; } .cq-con li { display: flex; gap: 9px; font-size: .86rem; padding: 4px 0; color: #1e293b; line-height: 1.45; }
+    .cq-con li i { margin-top: 2px; } .cq-con .ok i { color: #16a34a; } .cq-con .alerta i { color: #d97706; } .cq-con .info i { color: #0B3D91; }
+    .cq-cif { display: flex; flex-wrap: wrap; gap: 8px 34px; margin-bottom: 8px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
+    .cq-cif .v { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f172a; line-height: 1.2; } .cq-cif .t { font-size: .76rem; color: #64748b; }
+    .cq-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; }
+    .cq-tabla th, .cq-tabla td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #eef2f7; padding: 10px; vertical-align: top; background: #fff; }
+    .cq-tabla thead th { background: #f8fafc; font-weight: 400; vertical-align: top; min-width: 190px; border-bottom: 2px solid #cbd5e1; }
+    .cq-tabla .c-prod { min-width: 270px; max-width: 340px; position: sticky; left: 0; z-index: 2; border-right: 1px solid #cbd5e1; } .cq-tabla .c-dec { min-width: 175px; }
+    .cq-pn { font-weight: 800; color: #0f172a; line-height: 1.25; } .cq-pm { font-size: .74rem; color: #475569; line-height: 1.5; }
+    .cq-pa { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; } .cq-pa .btn { font-size: .72rem; padding: 2px 8px; }
+    .cq-av { font-size: .72rem; line-height: 1.35; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 4px 8px; margin-top: 5px; }
+    .cq-desc { font-weight: 700; color: #0f172a; overflow-wrap: anywhere; line-height: 1.35; }
+    .cq-sub { font-size: .73rem; color: #64748b; line-height: 1.5; } .cq-cant { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: .78rem; }
+    .cq-cant input { width: 84px; height: 28px; font-size: .8rem; }
+    .cq-of { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 6px 9px; }
+    button.cq-of:hover { border-color: #94a3b8; } .cq-of:focus-visible { outline: 2px solid #0B3D91; outline-offset: 1px; }
+    .cq-of.mejor { background: #dcfce7; } .cq-of.peor { background: #fee2e2; } .cq-of.duda { background: #fef3c7; } .cq-of.elegida { border: 2px solid #16a34a; padding: 5px 8px; }
+    .cq-pr { font-size: 1.08rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f172a; } .cq-of.mejor .cq-pr { color: #14532d; } .cq-of.peor .cq-pr { color: #991b1b; }
+    .cq-pct { font-size: .74rem; font-weight: 700; color: #b91c1c; } .cq-of.mejor .cq-pct { color: #15803d; } .cq-of.duda .cq-pct { color: #78350f; }
+    .cq-orig { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .cq-nada { color: #94a3b8; font-size: .8rem; padding: 6px 9px; }
+    .cq-dif { font-size: .75rem; color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+    .cq-dif.conf { color: #475569; background: #f8fafc; border-color: #e2e8f0; } .cq-dif .btn { font-size: .74rem; }
+    tr.fuera td { background: #f8fafc; } tr.fuera .cq-desc, tr.fuera .cq-pr { color: #94a3b8; text-decoration: line-through; }
+    .cq-tabla tfoot td { background: #f8fafc; font-variant-numeric: tabular-nums; border-top: 2px solid #cbd5e1; }
+    .cq-ley { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .75rem; color: #475569; margin-bottom: 8px; } .cq-ley i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+    .cq-nom-m { display: none; }
+    #mProv .tb input { font-size: .82rem; } #mProv .tb td { padding: 3px; vertical-align: middle; } #mProv .tb th { font-size: .74rem; color: #475569; } #mProv tr.falta td { background: #f8fafc; }
+    @media (max-width: 1399.98px) { .cq-aj { grid-template-columns: repeat(5, 1fr); } .cq-aj .ancho { grid-column: 1 / -1; } }
+    @media (max-width: 991.98px) { .cq-aj { grid-template-columns: 1fr 1fr; } .cq-aj .ancho { grid-column: 1 / -1; } }
+    @media (max-width: 767.98px) {
+        .cq-tabla, .cq-tabla tbody, .cq-tabla tfoot, .cq-tabla tr, .cq-tabla td, .cq-tabla thead, .cq-tabla th { display: block; min-width: 0 !important; max-width: none !important; }
+        .cq-tabla thead th.c-prod, .cq-tabla thead th.c-dec { display: none; } .cq-tabla th, .cq-tabla td { border-right: 0; } .cq-tabla .c-prod { position: static; border-right: 0; }
+        .cq-tabla tbody tr { border: 1px solid #cbd5e1; border-radius: 12px; margin: 12px 0; overflow: hidden; } .cq-tabla tbody td { padding: 7px 10px; } .cq-tabla tbody td:last-child { border-bottom: 0; }
+        .cq-nom-m { display: block; font-size: .72rem; font-weight: 700; color: #475569; padding-left: 9px; } .cq-of .cq-pr { font-size: 1rem; }
+        .cq-tabla thead tr { display: grid; gap: 8px; } .cq-tabla thead th { border: 1px solid #e2e8f0 !important; border-radius: 12px; }
+    }
+</style>
+
+<div class="cq-cab">
+    <div><div class="cod">{{ cmpq_codigo(c) }}</div>
+        <div class="met">{{ c.fecha.strftime('%d/%m/%Y') if c.fecha }}{% if c.creado_por %}, {{ c.creado_por.nombre_completo }}{% endif %}{% if c.actualizado_por and c.fecha_actualizacion %}. Último cambio: {{ c.actualizado_por }}, {{ c.fecha_actualizacion.strftime('%d/%m %H:%M') }}{% endif %}</div></div>
+    <div class="cq-acc">
+        {% if puede and r.provs|length < max_prov %}
+        <button class="btn btn-sm btn-primary fw-bold" data-bs-toggle="collapse" data-bs-target="#cajaSubir"><i class="bi bi-file-earmark-plus"></i> Agregar PDF</button>
+        <button class="btn btn-sm btn-outline-primary fw-bold" onclick="abrirProv(0)"><i class="bi bi-pencil-square"></i> Escribir a mano</button>
+        {% endif %}
+        {% if r.filas %}
+        <a class="btn btn-sm btn-success fw-bold" href="{{ url_for('oc_comparador_excel', comp_id=c.id) }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+        <a class="btn btn-sm btn-danger fw-bold" target="_blank" href="{{ url_for('oc_comparador_pdf', comp_id=c.id) }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+        {% endif %}
+        {% if puede and puede_borrar %}
+        <form method="POST" action="{{ url_for('oc_comparador_borrar', comp_id=c.id) }}" id="fBorrar"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="borrarTodo()" title="Borrar este comparativo" aria-label="Borrar este comparativo"><i class="bi bi-trash"></i></button></form>
+        {% endif %}
+    </div>
+</div>
+
+{% if puede %}
+<div class="collapse {{ 'show' if r.provs|length < 2 }}" id="cajaSubir"><div class="cq-card">{% with comp_id = c.id %}{% include '_cmpq_subir.html' %}{% endwith %}</div></div>
+{% endif %}
+
+{% if r.provs %}
+<div class="cq-card">
+    <div class="cq-aj">
+        <div class="ancho"><label for="aTit">Qué se cotiza</label><input id="aTit" data-cfg="titulo" class="form-control form-control-sm" maxlength="150" value="{{ c.titulo or '' }}" placeholder="Ej: Redondos y ángulos, obra Lurín" {{ 'disabled' if not puede }}></div>
+        <div><label for="aEmp">Compra</label><select id="aEmp" data-cfg="empresa" class="form-select form-select-sm" {{ 'disabled' if not puede }}>{% for e, info in empresas_oc.items() %}<option value="{{ e }}" {{ 'selected' if e == c.empresa }}>{{ info.corto }}</option>{% endfor %}</select></div>
+        <div><label for="aMon">Comparar en</label><select id="aMon" data-cfg="moneda" class="form-select form-select-sm" {{ 'disabled' if not puede }}>{% for k, m in monedas.items() %}<option value="{{ k }}" {{ 'selected' if k == r.base }}>{{ m.nombre|capitalize }} ({{ m.simbolo }})</option>{% endfor %}</select></div>
+        <div><label for="aTc">Tipo de cambio</label><input id="aTc" data-cfg="tipo_cambio" inputmode="decimal" class="form-control form-control-sm {{ 'is-invalid' if r.falta_tc }}" value="{{ c.tipo_cambio or '' }}" placeholder="{{ ('%.3f'|format(r.tc) ~ ' (PDF)') if r.tc else 'Ej: 3.42' }}" {{ 'disabled' if not puede }}></div>
+        <div><label for="aModo">Mejor precio por</label><select id="aModo" data-cfg="modo" class="form-select form-select-sm" {{ 'disabled' if not puede }}><option value="UN">Unidad cotizada</option><option value="KG" {{ 'selected' if r.por_kilo }}>Kilo</option></select></div>
+        <div><label for="aTasa" title="Trae los precios a crédito a su valor de hoy, para compararlos con los de contado">Interés, % al mes</label><input id="aTasa" data-cfg="tasa_mensual" inputmode="decimal" class="form-control form-control-sm" value="{{ '%g'|format(r.tasa) if r.tasa else '' }}" placeholder="Ej: 1.5" {{ 'disabled' if not puede }}></div>
+    </div>
+</div>
+
+<div class="cq-card">
+    {% if r.provs|length > 1 %}
+    <div class="cq-cif">
+        <div><div class="v">{{ s }} {{ px(r.total_elegido) }}</div><div class="t">Total de lo elegido, sin IGV ({{ r.n_elegidas }} de {{ r.n }} ítems)</div></div>
+        {% if r.n_comparables %}<div><div class="v" style="color:#15803d;">{{ s }} {{ px(r.ahorro) }}</div><div class="t">Entre la oferta más cara y la más barata</div></div>{% endif %}
+        {% if r.por_decidir %}<div><div class="v" style="color:#b45309;">{{ r.por_decidir }}</div><div class="t">{{ 'ítem' if r.por_decidir == 1 else 'ítems' }} por decidir</div></div>{% endif %}
+        {% if r.kg_elegido %}<div><div class="v">{{ px(r.kg_elegido, 0) }} kg</div><div class="t">Peso aproximado de lo elegido</div></div>{% endif %}
+    </div>
+    {% endif %}
+    <ul class="cq-con">{% for tipo, t in r.conclusiones %}<li class="{{ tipo }}"><i class="bi {{ {'ok': 'bi-check-circle-fill', 'alerta': 'bi-exclamation-triangle-fill', 'info': 'bi-info-circle-fill'}[tipo] }}"></i><span>{{ t }}</span></li>{% endfor %}</ul>
+</div>
+
+<div class="cq-card">
+    <div class="cq-ley"><span><i style="background:#86efac;"></i>Mejor precio</span><span><i style="background:#fca5a5;"></i>Más caro</span><span><i style="background:#fcd34d;"></i>Por confirmar: no son iguales</span>
+        <span>Precios sin IGV en {{ monedas[r.base].nombre|lower }}{% if r.tc %}, tipo de cambio {{ '%.3f'|format(r.tc) }}{% endif %}</span>{% if puede %}<span>Haz clic en un precio para elegirlo</span>{% endif %}</div>
+    <div class="table-responsive"><table class="cq-tabla">
+        <thead><tr><th class="c-prod"><b>Producto</b></th>
+            {% for p in r.provs %}{% set v = p.prov %}
+            <th scope="col"><div class="cq-pn">{{ p.nombre }}</div>
+                <div class="cq-pm">{{ ('RUC ' ~ v.ruc) if v.ruc else 'RUC no figura en el PDF' }}<br>{{ v.numero or 'Sin número' }}{% if v.fecha %}, {{ v.fecha.strftime('%d/%m/%Y') }}{% endif %}<br>
+                    <b>{{ v.condicion_pago or 'Pago no indicado' }}</b>{% if v.entrega %}<br>Entrega: {{ v.entrega }}{% endif %}<br>Cotizó en {{ monedas[v.moneda or 'PEN'].nombre|lower }}</div>
+                {% for tp, t in p.avisos if tp == 'alerta' %}<div class="cq-av"><i class="bi bi-exclamation-triangle-fill"></i> {{ t }}</div>{% endfor %}
+                {% for tp, t in p.avisos if tp == 'info' %}<div class="cq-pm">{{ t }}</div>{% endfor %}
+                <div class="cq-pa">
+                    {% if v.s3_key %}<a class="btn btn-outline-secondary" target="_blank" href="{{ url_for('oc_comparador_original', prov_id=v.id) }}"><i class="bi bi-eye"></i> Ver PDF</a>{% endif %}
+                    {% if puede %}<button class="btn btn-outline-secondary" onclick="abrirProv({{ v.id }})"><i class="bi bi-pencil"></i> Corregir</button>
+                    {% if not p.orden %}<button class="btn btn-outline-secondary" onclick="quitarProv({{ v.id }})" aria-label="Quitar esta cotización" title="Quitar esta cotización"><i class="bi bi-x-lg"></i></button>{% endif %}{% endif %}
+                </div></th>
+            {% endfor %}
+            <th class="c-dec"><b>Se elige</b></th></tr></thead>
+        <tbody>
+        {% for x in r.filas %}{% set f = x.fila %}
+        <tr class="{{ 'fuera' if x.estado == 'EXCLUIDA' }}">
+            <td class="c-prod"><div class="cq-desc">{{ x.n }}. {{ x.descripcion }}</div>
+                <div class="cq-sub">{% if x.peso %}{{ px(x.peso) }} kg por pieza{% if not x.ofertas.values()|selectattr('item.peso_unitario')|list %} (por medida){% endif %}{% endif %}</div>
+                <div class="cq-cant"><label for="q{{ f.id }}">Cantidad</label><input id="q{{ f.id }}" class="form-control form-control-sm" inputmode="decimal" value="{{ x.cantidad|cant }}" onchange="fila({{ f.id }}, 'cantidad', this.value)" {{ 'disabled' if not puede }}> {{ x.um }}</div>
+                {% if x.cant_distinta %}<div class="cq-sub">Cotizaron cantidades distintas: {% for q in x.cotizadas %}{{ q|cant }}{{ ' y ' if not loop.last }}{% endfor %}</div>{% endif %}
+                {% if x.ultima %}<div class="cq-sub">Última compra: <b>{{ s }} {{ cmpq_px(x.ultima.precio) }}</b>{% if x.ultima.pct is not none and x.ultima.pct|abs > 0.05 %} (hoy {{ '%+.1f'|format(x.ultima.pct) }}%){% endif %}, <a href="{{ url_for('oc_detalle', orden_id=x.ultima.orden.id) }}">{{ oc_codigo(x.ultima.orden) }}</a> {{ x.ultima.orden.fecha.strftime('%d/%m/%Y') }}</div>{% endif %}
+                {% if x.difs and x.ofertas|length > 1 %}
+                <div class="cq-dif {{ 'conf' if f.equivalentes }}">{% if f.equivalentes %}Confirmado como equivalente: {% else %}<b>No son iguales.</b> {% endif %}{{ x.difs|join('; ') }}
+                    {% if puede %}<div class="d-flex gap-1 mt-1 flex-wrap">
+                        {% if not f.equivalentes %}<button class="btn btn-sm btn-warning fw-bold" onclick="fila({{ f.id }}, 'equivalentes', 1)">Me sirven igual</button>{% else %}<button class="btn btn-sm btn-outline-secondary" onclick="fila({{ f.id }}, 'equivalentes', 0)">Deshacer</button>{% endif %}
+                        <button class="btn btn-sm btn-outline-secondary" onclick="separar({{ f.id }})">Separar</button></div>{% endif %}</div>
+                {% endif %}
+            </td>
+            {% for p in r.provs %}{% set o = x.ofertas.get(p.prov.id) %}
+            <td><span class="cq-nom-m">{{ p.corto }}</span>
+                {% if not o %}<div class="cq-nada">No cotiza</div>
+                {% else %}
+                {% set color = 'duda' if x.revisar and o is sameas x.mejor and x.peor else ('' if x.revisar or not x.peor or x.estado == 'EXCLUIDA' else ('mejor' if o is sameas x.mejor else ('peor' if o is sameas x.peor else ''))) %}
+                <{{ 'button type="button"'|safe if puede and o.precio is not none else 'div' }} class="cq-of {{ color }} {{ 'elegida' if o is sameas x.elegido }}" {% if puede and o.precio is not none %}onclick="fila({{ f.id }}, 'elegir', {{ o.item.id }})" aria-pressed="{{ 'true' if o is sameas x.elegido else 'false' }}"{% endif %}>
+                    {% if o.precio is none %}<div class="cq-sub">{{ o.motivo }}</div>
+                    {% else %}
+                    <div class="cq-pr">{{ s }} {{ cmpq_px(o.precio) }}{% if o is sameas x.elegido %} <i class="bi bi-check-circle-fill text-success" style="font-size:.85rem;" title="Elegido"></i>{% endif %}</div>
+                    {% if x.ofertas|length > 1 %}<div class="cq-pct">{% if x.mejor is sameas o %}{% if x.peor %}{{ 'Más barato' if x.revisar else 'Mejor precio' }}{% endif %}{% elif o.pct %}+{{ '%g'|format(o.pct) }}%{% else %}Mismo precio{% endif %}</div>{% endif %}
+                    <div class="cq-sub">{% if o.por_kg %}{{ s }} {{ px(o.por_kg, 3) }} por kg<br>{% endif %}Total {{ s }} {{ px(o.total) }}{% if r.tasa and o.contado != o.precio %}<br>Al contado equivale a {{ s }} {{ cmpq_px(o.contado) }}{% endif %}</div>
+                    {% endif %}
+                    {% if o.convertido or p.prov.incluye_igv or p.prov.moneda != r.base %}<div class="cq-sub">Cotizó {{ monedas[p.prov.moneda or 'PEN'].simbolo }} {{ cmpq_px(o.item.precio_unitario) }} por {{ o.item.um }}{{ ' con IGV' if p.prov.incluye_igv }}</div>{% endif %}
+                    {% if o.item.descripcion != x.descripcion %}<div class="cq-sub cq-orig" title="{{ o.item.descripcion }}">{{ o.item.descripcion }}</div>{% endif %}
+                </{{ 'button' if puede and o.precio is not none else 'div' }}>
+                {% endif %}</td>
+            {% endfor %}
+            <td class="c-dec">
+                {% if x.estado == 'EXCLUIDA' %}<div class="cq-sub">No se compra</div>
+                {% elif x.elegido %}<div class="fw-bold">{{ x.elegido.prov.razon_social or 'Sin nombre' }}</div><div class="num">{{ s }} {{ px(x.elegido.total) }}</div>
+                    {% if x.a_mano and x.elegido is not sameas x.mejor %}<div class="cq-sub">Elegido a mano. {% if puede %}<a href="#" onclick="fila({{ f.id }}, 'automatico', ''); return false;">Volver al más barato</a>{% endif %}</div>{% elif x.estado == 'UNICA' %}<div class="cq-sub">Única oferta</div>{% endif %}
+                {% elif x.estado == 'NOCOMP' %}<div class="text-warning-emphasis fw-bold">No comparable</div><div class="cq-sub">Completa lo que falta o elige un precio.</div>
+                {% else %}<div class="text-warning-emphasis fw-bold">Por confirmar</div><div class="cq-sub">Di si te sirven igual, o elige un precio.</div>{% endif %}
+                {% if puede %}<div class="dropdown mt-1"><button class="btn btn-sm btn-link p-0 dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' style="font-size:.76rem;">Más opciones</button>
+                    <ul class="dropdown-menu" style="font-size:.84rem;">
+                        {% if x.estado == 'EXCLUIDA' %}<li><button class="dropdown-item" onclick="fila({{ f.id }}, 'excluir', 0)">Sí comprar este ítem</button></li>
+                        {% else %}<li><button class="dropdown-item" onclick="fila({{ f.id }}, 'excluir', 1)">No comprar este ítem</button></li>{% endif %}
+                        {% if x.ofertas|length > 1 %}<li><button class="dropdown-item" onclick="separar({{ f.id }})">Separar: no es el mismo producto</button></li>{% endif %}
+                        {% if r.filas|length > 1 and r.provs|length > 1 %}<li><button class="dropdown-item" onclick="juntar({{ f.id }})">Juntar con otro ítem</button></li>{% endif %}
+                    </ul></div>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr><td class="c-prod"><b>Total cotizado</b><div class="cq-sub">Solo se compara de igual a igual si cotizaron los mismos ítems</div></td>
+            {% for p in r.provs %}<td><span class="cq-nom-m">{{ p.corto }}</span><b>{{ s }} {{ px(p.total) }}</b><div class="cq-sub">{{ p.cotiza }} de {{ r.n }} ítems{% if r.n_comunes and r.n_comunes < r.n %}<br>En los {{ r.n_comunes }} que todos cotizan: {{ s }} {{ px(p.total_comun) }}{% endif %}</div>
+                {% if p.orden %}<a class="btn btn-sm btn-outline-success fw-bold mt-1" href="{{ url_for('oc_detalle', orden_id=p.orden.id) }}"><i class="bi bi-check2"></i> {{ oc_codigo(p.orden) }}</a>
+                {% elif puede and p.n_elegidos %}<a class="btn btn-sm btn-success fw-bold mt-1" href="{{ url_for('oc_nueva', comparativo=p.prov.id) }}"><i class="bi bi-cart-plus"></i> Crear OC ({{ p.n_elegidos }} {{ 'ítem' if p.n_elegidos == 1 else 'ítems' }})</a>{% endif %}</td>{% endfor %}
+            <td class="c-dec"><b>{{ s }} {{ px(r.total_elegido) }}</b><div class="cq-sub">Con IGV: {{ s }} {{ px(r.total_elegido * 1.18) }}</div></td></tr></tfoot>
+    </table></div>
+</div>
+
+<div class="cq-card"><label class="small fw-bold" for="aNota">Sustento de la decisión <span class="fw-normal text-muted">(sale en el PDF y el Excel)</span></label>
+    <textarea id="aNota" data-cfg="nota" class="form-control" rows="2" maxlength="1000" placeholder="Ej: se elige al más caro en el ítem 3 porque entrega mañana" {{ 'disabled' if not puede }}>{{ c.nota or '' }}</textarea></div>
+{% endif %}
+
+{% if puede %}
+<div class="modal fade" id="mProv" tabindex="-1" aria-labelledby="mProvT"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title fw-bold" id="mProvT">Cotización</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body">
+        <div class="row g-2 mb-3">
+            {% for k, t, col, extra in [('razon_social', 'Proveedor *', 5, 'maxlength=200'), ('ruc', 'RUC', 2, 'maxlength=11 inputmode=numeric'), ('numero', 'N° de cotización', 3, 'maxlength=60'), ('fecha', 'Fecha', 2, 'type=date'),
+                                        ('condicion_pago', 'Condición de pago', 3, 'maxlength=120 placeholder="Contado, crédito 30 días…"'), ('dias_pago', 'Días de crédito', 2, 'inputmode=numeric maxlength=3'), ('entrega', 'Entrega', 3, 'maxlength=120'), ('valido_hasta', 'Válida hasta', 2, 'type=date')] %}
+            <div class="col-6 col-md-{{ col }}"><label class="small fw-bold" for="p_{{ k }}">{{ t }}</label><input id="p_{{ k }}" data-d="{{ k }}" class="form-control form-control-sm" {{ extra|safe }}></div>
+            {% endfor %}
+            <div class="col-6 col-md-2"><label class="small fw-bold" for="p_moneda">Moneda</label><select id="p_moneda" data-d="moneda" class="form-select form-select-sm">{% for k, m in monedas.items() %}<option value="{{ k }}">{{ m.nombre|capitalize }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-md-3"><label class="small fw-bold" for="p_contacto">Contacto</label><input id="p_contacto" data-d="contacto" class="form-control form-control-sm" maxlength="120"></div>
+            <div class="col-6 col-md-2"><label class="small fw-bold" for="p_telefono">Teléfono</label><input id="p_telefono" data-d="telefono" class="form-control form-control-sm" maxlength="40"></div>
+            <div class="col-6 col-md-3"><label class="small fw-bold" for="p_email">Correo</label><input id="p_email" data-d="email" class="form-control form-control-sm" maxlength="120"></div>
+            <div class="col-12 col-md-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="p_igv"><label class="form-check-label small fw-bold" for="p_igv">Los precios ya incluyen IGV</label></div></div>
+        </div>
+        <div class="small text-muted mb-1">Deja sin precio lo que este proveedor no cotiza.</div>
+        <div class="table-responsive"><table class="table tb mb-2" style="min-width: 760px;"><thead><tr><th style="width:44%;">Descripción</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th><th>Kg por unidad</th><th></th></tr></thead><tbody id="pItems"></tbody></table></div>
+        <button class="btn btn-sm btn-outline-primary" onclick="linea({}, true)"><i class="bi bi-plus-lg"></i> Agregar ítem</button>
+        <datalist id="cqUms">{% for u in ['UN', 'KG', 'TN', 'MT', 'VAR', 'PL', 'CTO', 'MIL', 'DOC', 'PAR', 'JGO', 'CJA'] %}<option value="{{ u }}">{% endfor %}</datalist>
+    </div>
+    <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary fw-bold" id="pGuardar" onclick="guardarProv()">Guardar cotización</button></div>
+</div></div></div>
+<script>
+const EDICION = {{ edicion|tojson }}, FILAS = {{ filas_js|tojson }}, NOMBRES = { {% for p in r.provs %}{{ p.prov.id }}: {{ p.corto|tojson }}, {% endfor %} };
+async function mandar(url, cuerpo, esJson) {
+    try {
+        const r = await fetch(url, esJson ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : { method: 'POST', body: cuerpo });
+        const j = await r.json();
+        if (j.status === 'success') { location.reload(); return true; }
+        Swal.fire('No se pudo guardar', j.msg || 'Intenta otra vez.', 'warning');
+    } catch (e) { Swal.fire('Sin conexión', 'No se guardó el cambio. Revisa tu internet e intenta otra vez.', 'error'); }
+    return false;
+}
+function forma(o) { const fd = new FormData(); for (const k in o) fd.append(k, o[k]); return fd; }
+function fila(id, accion, valor, destino) { return mandar("{{ url_for('oc_comparador_fila', fila_id=0) }}".replace(/0$/, id), forma({ accion, valor, ...(destino ? { destino } : {}) })); }
+document.querySelectorAll('[data-cfg]').forEach(e => e.addEventListener('change', () => mandar("{{ url_for('oc_comparador_config', comp_id=c.id) }}", forma({ [e.dataset.cfg]: e.value }))));
+function ofertasDe(filaId) { const r = {}; for (const pid in EDICION) EDICION[pid].items.filter(i => i.fila_id === filaId).forEach(i => r[i.id] = NOMBRES[pid] + ': ' + i.descripcion); return r; }
+async function separar(id) {
+    const o = ofertasDe(id), ks = Object.keys(o);
+    let sel = ks.length === 2 ? ks[1] : null;
+    if (!sel) { const x = await Swal.fire({ title: '¿Cuál separas?', text: 'Pasa a su propia fila.', input: 'select', inputOptions: o, showCancelButton: true, confirmButtonText: 'Separar', cancelButtonText: 'Cancelar' }); if (!x.isConfirmed) return; sel = x.value; }
+    fila(id, 'mover', sel);
+}
+async function juntar(id) {
+    const mia = FILAS.find(f => f.id === id), o = ofertasDe(id), ks = Object.keys(o);
+    let sel = ks[0];
+    if (ks.length > 1) { const x = await Swal.fire({ title: '¿Qué precio mueves?', input: 'select', inputOptions: o, showCancelButton: true, confirmButtonText: 'Seguir', cancelButtonText: 'Cancelar' }); if (!x.isConfirmed) return; sel = x.value; }
+    let prov = null; for (const pid in EDICION) if (EDICION[pid].items.some(i => i.id == sel)) prov = +pid;
+    const dest = new Map(FILAS.filter(f => f.id !== id && !f.provs.includes(prov)).map(f => [String(f.id), f.n + '. ' + f.descripcion]));
+    if (!dest.size) { Swal.fire('No hay con qué juntarlo', NOMBRES[prov] + ' ya tiene precio en todos los demás ítems.', 'info'); return; }
+    const y = await Swal.fire({ title: '¿Con cuál es el mismo producto?', text: mia.descripcion, input: 'select', inputOptions: dest, showCancelButton: true, confirmButtonText: 'Juntar', cancelButtonText: 'Cancelar' });
+    if (y.isConfirmed) fila(id, 'mover', sel, y.value);
+}
+async function quitarProv(id) {
+    const x = await Swal.fire({ title: '¿Quitar la cotización de ' + NOMBRES[id] + '?', text: 'Se borran sus precios y su PDF de este comparativo.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626' });
+    if (x.isConfirmed) mandar("{{ url_for('oc_comparador_prov_quitar', prov_id=0) }}".replace('/0/', '/' + id + '/'), forma({}));
+}
+async function borrarTodo() {
+    const x = await Swal.fire({ title: '¿Borrar este comparativo?', text: 'Se borran las cotizaciones y sus PDF. No se puede deshacer.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Borrar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626' });
+    if (x.isConfirmed) document.getElementById('fBorrar').submit();
+}
+let provActual = 0;
+function linea(i, foco) {
+    const tr = document.createElement('tr');
+    tr.dataset.id = i.id || ''; tr.dataset.fila = i.fila_id || ''; tr.dataset.codigo = i.codigo || '';
+    if (i.falta) tr.className = 'falta';
+    tr.innerHTML = '<td><input class="form-control form-control-sm" data-i="descripcion" maxlength="400" aria-label="Descripción"></td><td><input class="form-control form-control-sm" data-i="cantidad" inputmode="decimal" aria-label="Cantidad"></td>'
+        + '<td><input class="form-control form-control-sm" data-i="um" list="cqUms" maxlength="30" aria-label="Unidad"></td><td><input class="form-control form-control-sm fw-bold" data-i="precio" inputmode="decimal" aria-label="Precio unitario"></td>'
+        + '<td><input class="form-control form-control-sm" data-i="peso" inputmode="decimal" aria-label="Kilos por unidad"></td><td><button class="btn btn-sm btn-link text-danger" title="Quitar línea" aria-label="Quitar línea"><i class="bi bi-x-lg"></i></button></td>';
+    tr.querySelectorAll('[data-i]').forEach(e => { const v = i[e.dataset.i]; e.value = v === undefined || v === null ? (e.dataset.i === 'um' ? 'UN' : '') : v; });
+    tr.querySelector('button').onclick = () => tr.remove();
+    document.getElementById('pItems').appendChild(tr);
+    if (foco) tr.querySelector('input').focus();
+}
+function abrirProv(id) {
+    provActual = id;
+    const e = EDICION[id] || { datos: { moneda: {{ r.base|tojson }} }, items: [] };
+    document.getElementById('mProvT').textContent = id ? 'Corregir la cotización de ' + NOMBRES[id] : 'Escribir una cotización a mano';
+    document.querySelectorAll('#mProv [data-d]').forEach(x => x.value = e.datos[x.dataset.d] ?? '');
+    document.getElementById('p_igv').checked = !!e.datos.incluye_igv;
+    document.getElementById('pItems').innerHTML = '';
+    e.items.forEach(i => linea(i));
+    const tengo = new Set(e.items.map(i => i.fila_id));
+    FILAS.filter(f => !tengo.has(f.id)).forEach(f => linea({ fila_id: f.id, descripcion: f.descripcion, cantidad: f.cantidad, um: f.um, falta: true }));
+    if (!e.items.length && !FILAS.length) linea({});
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('mProv')).show();
+}
+async function guardarProv() {
+    const b = document.getElementById('pGuardar'), datos = { incluye_igv: document.getElementById('p_igv').checked };
+    document.querySelectorAll('#mProv [data-d]').forEach(x => datos[x.dataset.d] = x.value);
+    const items = [...document.querySelectorAll('#pItems tr')].map(tr => { const o = { id: +tr.dataset.id || null, fila_id: +tr.dataset.fila || null, codigo: tr.dataset.codigo }; tr.querySelectorAll('[data-i]').forEach(e => o[e.dataset.i] = e.value); return o; });
+    b.disabled = true;
+    if (!await mandar("{{ url_for('oc_comparador_prov', comp_id=c.id) }}", { id: provActual || null, datos, items }, true)) b.disabled = false;
+}
+if (location.hash === '#mano') { history.replaceState(null, '', location.pathname); window.addEventListener('load', () => abrirProv(0)); }
+</script>
+{% endif %}
+{% endblock %}

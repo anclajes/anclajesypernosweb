@@ -1,0 +1,78 @@
+{# Zona para soltar / elegir cotizaciones en PDF. Espera: max_mb, max_prov, empresas_oc, empresa_def y comp_id (0 = crea un comparativo nuevo) #}
+<style>
+    .cq-zona { border: 2px dashed #94a3b8; border-radius: 14px; background: #f8fafc; padding: 26px 16px; text-align: center; cursor: pointer; transition: background .15s, border-color .15s; display: block; }
+    .cq-zona:hover, .cq-zona.sobre, .cq-zona:focus-within { border-color: #0B3D91; background: #eff6ff; }
+    .cq-zona .ic { font-size: 2rem; color: #0B3D91; line-height: 1; }
+    .cq-zona .t { font-weight: 800; color: #0f172a; margin-top: 6px; }
+    .cq-zona .s { font-size: .8rem; color: #475569; }
+    .cq-arch { list-style: none; padding: 0; margin: 10px 0 0; }
+    .cq-arch li { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; font-size: .84rem; }
+    .cq-arch .nom { font-weight: 700; color: #0f172a; overflow-wrap: anywhere; } .cq-arch .res { color: #475569; }
+    .cq-arch li.ok { border-color: #86efac; background: #f0fdf4; } .cq-arch li.mal { border-color: #fca5a5; background: #fef2f2; } .cq-arch li.mal .res { color: #991b1b; }
+</style>
+<label class="cq-zona" id="cqZona">
+    <input type="file" id="cqArchivos" accept="application/pdf,.pdf" multiple class="visually-hidden">
+    <div class="ic"><i class="bi bi-file-earmark-pdf"></i></div>
+    <div class="t">Suelta aquí las cotizaciones en PDF o haz clic para elegirlas</div>
+    <div class="s">{{ 'Puedes elegir dos o más a la vez.' if not comp_id else 'Se suman a este comparativo.' }} Hasta {{ max_prov }} por comparativo, {{ max_mb }} MB cada una.</div>
+</label>
+<ul class="cq-arch" id="cqLista" aria-live="polite"></ul>
+<div id="cqFin" class="d-none"></div>
+<script>
+(function () {
+    const zona = document.getElementById('cqZona'), entrada = document.getElementById('cqArchivos'), lista = document.getElementById('cqLista'), fin = document.getElementById('cqFin');
+    let compId = {{ comp_id or 0 }}, urlVer = compId ? "{{ url_for('oc_comparador_ver', comp_id=comp_id or 0) }}" : '', ocupado = false;
+    const MAX = {{ max_mb }} * 1048576;
+    ['dragenter', 'dragover'].forEach(e => zona.addEventListener(e, ev => { ev.preventDefault(); zona.classList.add('sobre'); }));
+    ['dragleave', 'drop'].forEach(e => zona.addEventListener(e, ev => { ev.preventDefault(); zona.classList.remove('sobre'); }));
+    zona.addEventListener('drop', ev => subir([...ev.dataTransfer.files]));
+    entrada.addEventListener('change', () => { const f = [...entrada.files]; entrada.value = ''; subir(f); });
+
+    async function crear() {
+        const fd = new FormData();
+        fd.append('empresa', (document.getElementById('cqEmpresa') || {}).value || 'ANCLAJES');
+        fd.append('titulo', (document.getElementById('cqTitulo') || {}).value || '');
+        const r = await fetch("{{ url_for('oc_comparador_nuevo') }}", { method: 'POST', body: fd });
+        const j = await r.json();
+        if (j.status !== 'success') throw new Error(j.msg || 'No se pudo crear el comparativo');
+        compId = j.id; urlVer = j.url;
+    }
+    function renglon(nombre) {
+        const li = document.createElement('li');
+        li.innerHTML = '<span class="spinner-border spinner-border-sm mt-1 text-primary" aria-hidden="true"></span><div><div class="nom"></div><div class="res">En espera…</div></div>';
+        li.querySelector('.nom').textContent = nombre;
+        lista.appendChild(li);
+        return (clase, texto) => {
+            li.className = clase; li.querySelector('.res').textContent = texto;
+            if (clase) li.firstElementChild.outerHTML = '<i class="bi ' + (clase === 'ok' ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger') + ' mt-1" aria-hidden="true"></i>';
+        };
+    }
+    async function subir(archivos) {
+        if (ocupado || !archivos.length) return;
+        ocupado = true; lista.innerHTML = ''; fin.className = 'd-none';
+        let bien = 0, mal = 0;
+        const tareas = archivos.map(a => [a, renglon(a.name)]);
+        for (const [a, pinta] of tareas) {
+            if (!/\.pdf$/i.test(a.name)) { pinta('mal', 'No es un PDF. Si la cotización es una foto, usa "Escribir a mano".'); mal++; continue; }
+            if (a.size > MAX - 20000) { pinta('mal', 'Pesa más de {{ max_mb }} MB.'); mal++; continue; }
+            pinta('', 'Leyendo los precios…');
+            try {
+                if (!compId) await crear();
+                const fd = new FormData(); fd.append('archivo', a);
+                const r = await fetch("{{ url_for('oc_comparador_subir', comp_id=0) }}".replace('/0/', '/' + compId + '/'), { method: 'POST', body: fd });
+                const j = await r.json().catch(() => ({ msg: 'El servidor no respondió bien. Intenta otra vez.' }));
+                if (j.status === 'success') { pinta('ok', j.proveedor + ': ' + j.items + ' ítem(s) leídos'); bien++; }
+                else { pinta('mal', j.msg || 'No se pudo leer.'); mal++; }
+            } catch (e) { pinta('mal', e.message || 'Sin conexión.'); mal++; }
+        }
+        ocupado = false;
+        if (bien && !mal) { location.href = urlVer; return; }
+        if (compId) {
+            fin.className = 'mt-2';
+            fin.innerHTML = '<a class="btn btn-primary btn-sm fw-bold"></a>';
+            const a = fin.firstElementChild; a.href = urlVer;
+            a.textContent = bien ? 'Ver el comparativo con las que sí se leyeron' : 'Abrir el comparativo y escribir los precios a mano';
+        }
+    }
+})();
+</script>

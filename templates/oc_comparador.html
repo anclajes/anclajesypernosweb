@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Comparar cotizaciones{% endblock %}
+{% block subtitle %}Sube las cotizaciones de tus proveedores y mira quién tiene el mejor precio en cada ítem{% endblock %}
+{% block content %}
+{% include '_oc_nav.html' %}
+<style>
+    .cq-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .cq-tabla { font-size: .84rem; margin: 0; } .cq-tabla th { font-size: .7rem; color: #64748b; font-weight: 700; background: #f8fafc; white-space: nowrap; }
+    .cq-tabla td { vertical-align: middle; } .cq-provs { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cq-provs span { font-size: .74rem; font-weight: 600; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 7px; padding: 1px 8px; color: #334155; }
+    .cq-provs span.con { background: #dcfce7; border-color: #86efac; color: #166534; }
+</style>
+{% if puede %}
+<div class="cq-card">
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-7"><label class="small fw-bold" for="cqTitulo">¿Qué estás cotizando? <span class="fw-normal text-muted">(opcional)</span></label>
+            <input id="cqTitulo" class="form-control" maxlength="150" placeholder="Ej: Redondos y ángulos para pernos de anclaje, obra Lurín"></div>
+        <div class="col-12 col-md-5"><label class="small fw-bold" for="cqEmpresa">Empresa que compra</label>
+            <select id="cqEmpresa" class="form-select">{% for e, info in empresas_oc.items() %}<option value="{{ e }}" {{ 'selected' if e == empresa_def }}>{{ info.corto }}</option>{% endfor %}</select></div>
+    </div>
+    {% with comp_id = 0 %}{% include '_cmpq_subir.html' %}{% endwith %}
+    <div class="small text-muted mt-2">¿Te cotizaron por WhatsApp o en foto? <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="cqMano">Empieza escribiendo los precios a mano</button> y suma los PDF después.</div>
+</div>
+{% endif %}
+
+<div class="cq-card">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+        <div class="fw-bold">Comparativos guardados</div>
+        <form method="GET" class="d-flex gap-2" role="search"><input name="q" value="{{ q }}" class="form-control form-control-sm" style="width: 240px; max-width: 60vw;" placeholder="Proveedor, producto o código" aria-label="Buscar comparativos">
+            <button class="btn btn-sm btn-outline-secondary">Buscar</button></form>
+    </div>
+    {% if lista %}
+    <div class="table-responsive"><table class="table table-hover cq-tabla">
+        <thead><tr><th>Código</th><th>Qué se cotizó</th><th>Proveedores</th><th class="text-end">Ítems</th><th>Fecha</th></tr></thead>
+        <tbody>{% for c in lista %}
+        <tr><td><a class="oc-num" href="{{ url_for('oc_comparador_ver', comp_id=c.id) }}">{{ cmpq_codigo(c) }}</a><div class="text-muted" style="font-size:.7rem;">{{ empresas_oc.get(c.empresa, {}).get('corto', c.empresa) }}</div></td>
+            <td>{{ c.titulo or (c.filas[0]['items'][0].descripcion if c.filas and c.filas[0]['items'] else 'Sin título') }}</td>
+            <td><div class="cq-provs">{% for p in c.proveedores %}<span class="{{ 'con' if p.orden_id }}" {% if p.orden_id %}title="Ya tiene orden de compra"{% endif %}>{% if p.orden_id %}<i class="bi bi-check2"></i> {% endif %}{{ (p.razon_social or 'Sin nombre')|truncate(34) }}</span>{% endfor %}</div></td>
+            <td class="text-end num">{{ c.filas|length }}</td>
+            <td class="text-nowrap">{{ c.fecha.strftime('%d/%m/%Y') if c.fecha }}<div class="text-muted" style="font-size:.7rem;">{{ c.creado_por.nombre_completo if c.creado_por }}</div></td></tr>
+        {% endfor %}</tbody></table></div>
+    {% else %}
+    <div class="text-muted small py-4 text-center">{{ 'Ningún comparativo coincide con "' ~ q ~ '".' if q else 'Todavía no hay comparativos. Sube dos cotizaciones para hacer el primero.' }}</div>
+    {% endif %}
+</div>
+{% if puede %}
+<script>
+document.getElementById('cqMano').addEventListener('click', async () => {
+    const fd = new FormData();
+    fd.append('empresa', document.getElementById('cqEmpresa').value); fd.append('titulo', document.getElementById('cqTitulo').value);
+    const j = await (await fetch("{{ url_for('oc_comparador_nuevo') }}", { method: 'POST', body: fd })).json();
+    if (j.status === 'success') location.href = j.url + '#mano'; else Swal.fire('No se pudo', j.msg || '', 'error');
+});
+</script>
+{% endif %}
+{% endblock %}

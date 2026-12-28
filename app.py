@@ -15862,6 +15862,8 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/compras/pdf_proveedores_config.py',
     'modulos/compras/vista_previa.py',
     'modulos/compras/requerimientos.py',
+    'modulos/compras/lector_cotizaciones.py',  # v46: lee cotizaciones de proveedores en PDF
+    'modulos/compras/comparador.py',           # v46: COMPARATIVO DE COTIZACIONES (cuadro por ítem, Excel, PDF y OC)
     'modulos/compras/vaciar_menu.py',
     'modulos/kardex/venta_servicio.py',
     'modulos/kardex/eliminar.py',

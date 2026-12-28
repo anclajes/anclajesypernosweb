@@ -441,6 +441,16 @@ def oc_nueva():
             for it in previo['items']:      # la copia no vuelve a atender los requerimientos de la original
                 it['req_item'], it['req_txt'] = '', ''
         # (al corregir un RECHAZO, la original ya no atiende sus requerimientos: la copia los conserva)
+    elif request.args.get('comparativo', type=int):       # v46: lo elegido a un proveedor en el comparativo de cotizaciones
+        prov = OCComparativoProv.query.get_or_404(request.args.get('comparativo', type=int))
+        ya = OrdenCompra.query.get(prov.orden_id) if prov.orden_id else None
+        if ya:
+            flash(f'De esa cotización ya salió la {_oc_codigo(ya)}.')
+            return redirect(url_for('oc_detalle', orden_id=ya.id))
+        previo = _cmpq_previo_oc(prov)
+        if not previo['items']:
+            flash('⛔ Primero elige en el comparativo qué ítems le compras a este proveedor.')
+            return redirect(url_for('oc_comparador_ver', comp_id=prov.comparativo_id))
     else:
         previo = {'tipo': request.args.get('tipo', 'OC') if request.args.get('tipo') in TIPOS_OC else 'OC',
                   'empresa': request.args.get('empresa') if request.args.get('empresa') in EMPRESAS_OC else session.get('oc_empresa', 'ANCLAJES')}
@@ -546,7 +556,7 @@ def _previo_desde_form(f, datos, motivo_edicion=''):
                              f.getlist('kgs_mpcs[]') + [''] * 99, f.getlist('precio_mil[]') + [''] * 99,
                              f.getlist('detalle[]') + [''] * 99, f.getlist('piezas[]') + [''] * 99,
                              f.getlist('directo_cat_item[]') + [''] * 99, f.getlist('directo_ubi_item[]') + [''] * 99) if (d or c or pu)],
-                  duplicada_de=f.get('duplicada_de'), entrega_dias=f.get('entrega_dias'), fecha_entrega=f.get('fecha_entrega'),
+                  duplicada_de=f.get('duplicada_de'), comparativo_prov=f.get('comparativo_prov'), entrega_dias=f.get('entrega_dias'), fecha_entrega=f.get('fecha_entrega'),
                   solicitante=f.get('solicitante', ''), cliente_ruc=f.get('cliente_ruc', ''), cliente_razon=f.get('cliente_razon', ''),
                   motivo_edicion=motivo_edicion)
     return previo
@@ -651,6 +661,7 @@ def _oc_guardar_datos(f, orden, datos, items, reaprobacion, motivo_edicion, volv
                 _notif_orden_enviada(orden, reaprobacion)
             _req_avisar_orden(orden, reqs_antes)
             vinculados_kardex = _vs_vincular_desde_form(orden, f)     # OS: movimientos del Kardex ya registrados (venta tras servicio)
+            _cmpq_vincular_desde_form(orden, f)                       # v46: la OC salió de un comparativo de cotizaciones
             registrar_log(f"{'Envió a Gerencia' if enviar else 'Guardó'} la {TIPOS_OC[orden.tipo]} {_oc_codigo(orden)} "
                           f"({orden.razon_social}, {MONEDAS_OC[orden.moneda]['simbolo']} {orden.total:,.2f})", 'bi-cart-check', 'text-primary')
             db.session.commit()

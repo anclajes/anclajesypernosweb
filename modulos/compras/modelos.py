@@ -2,7 +2,8 @@
 Se importan al final de models.py: "from models import X" sigue funcionando igual. Ver MAPA.md."""
 from models import db, hora_peru
 
-__all__ = ['OCProveedor', 'OCContacto', 'OCMotivoRechazo', 'OrdenCompra', 'OrdenCompraItem', 'OrdenCompraEntrega', 'OrdenCompraEntregaItem', 'OrdenCompraEvento', 'OrdenCompraDocumento', 'OCCuentaBancaria', 'OCMotivoCompra', 'RequerimientoCompra', 'RequerimientoItem', 'RequerimientoDocumento', 'RequerimientoVisto', 'RequerimientoEvento', 'OCConfig', 'OrdenCompraMovilidad', 'OCMovilidadTrabajador', 'OCReversionKardex']
+__all__ = ['OCProveedor', 'OCContacto', 'OCMotivoRechazo', 'OrdenCompra', 'OrdenCompraItem', 'OrdenCompraEntrega', 'OrdenCompraEntregaItem', 'OrdenCompraEvento', 'OrdenCompraDocumento', 'OCCuentaBancaria', 'OCMotivoCompra', 'RequerimientoCompra', 'RequerimientoItem', 'RequerimientoDocumento', 'RequerimientoVisto', 'RequerimientoEvento', 'OCConfig', 'OrdenCompraMovilidad', 'OCMovilidadTrabajador', 'OCReversionKardex',
+           'OCComparativo', 'OCComparativoProv', 'OCComparativoFila', 'OCComparativoItem']
 
 
 # =====================================================================================
@@ -559,3 +560,89 @@ class OCReversionKardex(db.Model):
     original = db.relationship('OrdenCompra', foreign_keys=[original_id])
     solicitado_por = db.relationship('User', foreign_keys=[solicitado_por_id])
     resuelto_por = db.relationship('User', foreign_keys=[resuelto_por_id])
+
+
+class OCComparativo(db.Model):
+    """v46 · COMPARATIVO DE COTIZACIONES: varias cotizaciones (PDF) de distintos proveedores puestas lado a lado, ítem por ítem,
+    sin IGV y en una sola moneda. De aquí sale el Excel / PDF y la orden de compra de cada proveedor elegido."""
+    __tablename__ = 'oc_comparativo'
+    id = db.Column(db.Integer, primary_key=True)
+    titulo = db.Column(db.String(150))
+    empresa = db.Column(db.String(15), default='ANCLAJES')          # la empresa que compra
+    fecha = db.Column(db.DateTime, default=hora_peru)
+    moneda = db.Column(db.String(3))                                # moneda en la que se compara (vacío = la de la primera cotización)
+    tipo_cambio = db.Column(db.Float)                               # soles por dólar (sale de los PDF; se puede cambiar)
+    modo = db.Column(db.String(2), default='UN')                    # UN = precio por unidad / KG = precio por kilo
+    tasa_mensual = db.Column(db.Float, default=0)                   # % mensual del dinero: compara crédito contra contado (0 = no se usa)
+    nota = db.Column(db.String(1000))                               # sustento de la decisión (sale en el PDF / Excel)
+    creado_por_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    actualizado_por = db.Column(db.String(100))
+    fecha_actualizacion = db.Column(db.DateTime)
+
+    creado_por = db.relationship('User', foreign_keys=[creado_por_id])
+    proveedores = db.relationship('OCComparativoProv', backref='comparativo', order_by='OCComparativoProv.id', cascade='all, delete-orphan')
+    filas = db.relationship('OCComparativoFila', backref='comparativo', order_by='OCComparativoFila.orden, OCComparativoFila.id',
+                            cascade='all, delete-orphan')
+
+
+class OCComparativoProv(db.Model):
+    """Una cotización dentro del comparativo (leída de un PDF o escrita a mano)."""
+    __tablename__ = 'oc_comparativo_prov'
+    id = db.Column(db.Integer, primary_key=True)
+    comparativo_id = db.Column(db.Integer, db.ForeignKey('oc_comparativo.id'), nullable=False, index=True)
+    oc_proveedor_id = db.Column(db.Integer, nullable=True)
+    ruc = db.Column(db.String(20))
+    razon_social = db.Column(db.String(200))
+    numero = db.Column(db.String(60))                               # N° de la cotización
+    fecha = db.Column(db.Date)
+    valido_hasta = db.Column(db.Date)
+    moneda = db.Column(db.String(3), default='PEN')
+    tipo_cambio = db.Column(db.Float)                               # el que trae el PDF
+    incluye_igv = db.Column(db.Boolean, default=False)              # los precios cotizados ya traen IGV
+    condicion_pago = db.Column(db.String(120))
+    dias_pago = db.Column(db.Integer)
+    entrega = db.Column(db.String(120))
+    contacto = db.Column(db.String(120))
+    telefono = db.Column(db.String(40))
+    email = db.Column(db.String(120))
+    web = db.Column(db.String(80), index=True)                      # dominio: reconoce al proveedor cuando el PDF no trae RUC
+    cliente = db.Column(db.String(200))                             # a nombre de quién salió la cotización
+    total_pdf = db.Column(db.Float)
+    avisos = db.Column(db.Text)                                     # JSON: lo que no cuadró al leer el PDF
+    s3_key = db.Column(db.String(300))
+    nombre_archivo = db.Column(db.String(200))
+    huella = db.Column(db.String(40))                               # sha1 del PDF: evita subir dos veces el mismo
+    orden_id = db.Column(db.Integer, nullable=True, index=True)     # OC creada desde aquí
+    creado_por = db.Column(db.String(100))
+    fecha_registro = db.Column(db.DateTime, default=hora_peru)
+
+    items = db.relationship('OCComparativoItem', backref='prov', order_by='OCComparativoItem.id', cascade='all, delete-orphan')
+
+
+class OCComparativoFila(db.Model):
+    """Un producto del cuadro (una fila): junta el mismo producto cotizado por cada proveedor."""
+    __tablename__ = 'oc_comparativo_fila'
+    id = db.Column(db.Integer, primary_key=True)
+    comparativo_id = db.Column(db.Integer, db.ForeignKey('oc_comparativo.id'), nullable=False, index=True)
+    orden = db.Column(db.Integer, default=0)
+    cantidad = db.Column(db.Float)                                  # cuánto se quiere comprar (vacío = lo cotizado)
+    equivalentes = db.Column(db.Boolean, default=False)             # el usuario confirmó que las diferencias (calidad, largo...) no importan
+    excluida = db.Column(db.Boolean, default=False)                 # no se va a comprar: no suma
+    elegido_item_id = db.Column(db.Integer)                         # oferta elegida a mano (vacío = la más barata)
+    nota = db.Column(db.String(300))
+
+
+class OCComparativoItem(db.Model):
+    """Una línea de una cotización, tal como la escribió el proveedor."""
+    __tablename__ = 'oc_comparativo_item'
+    id = db.Column(db.Integer, primary_key=True)
+    prov_id = db.Column(db.Integer, db.ForeignKey('oc_comparativo_prov.id'), nullable=False, index=True)
+    fila_id = db.Column(db.Integer, db.ForeignKey('oc_comparativo_fila.id'), nullable=True, index=True)
+    codigo = db.Column(db.String(60))                               # código del PROVEEDOR
+    descripcion = db.Column(db.String(400), nullable=False)
+    um = db.Column(db.String(30))
+    cantidad = db.Column(db.Float, default=1)
+    precio_unitario = db.Column(db.Float, nullable=False)           # como está en el PDF (con o sin IGV según la cotización)
+    peso_unitario = db.Column(db.Float)                             # kg por unidad
+
+    fila = db.relationship('OCComparativoFila', backref=db.backref('items', order_by='OCComparativoItem.id'))
