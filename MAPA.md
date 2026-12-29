@@ -1227,6 +1227,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Bootstrap con strategy fixed: flota, no agranda la fila. El General también muestra si falta pasar. Etiquetas cortas: "ACTUALIZADO" o "FALTA PASAR: …".
 - v48.3.1 · `.imp-res` (línea del proveedor): ya no ensancha la Descripción; el Stock queda a la vista sin desplazar la tabla. No usar
   max-width con % dentro de una celda: la tabla lo ignora al calcular el ancho.
+- v48.4 · MATERIAL NO CONFORME: el buscador del reporte busca a la vez en el picking y en el INVENTARIO (`nc_api_inventario`, las dos empresas, uno
+  por código; trae fotos y paletas de bultos verificados sin packing). Si la importación no está registrada: opción "No está en la lista" →
+  Nº / proveedor / llegada escritos a mano (`doc_id=sin`, NCReporte.doc_id vacío); después se puede editar y elegir la importación real.
 
 ## Pruebas (en el entorno de Claude)
 

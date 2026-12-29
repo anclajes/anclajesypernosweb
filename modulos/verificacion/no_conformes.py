@@ -7,6 +7,8 @@
 # los ítems observados, escribe qué decía el packing y qué llegó, adjunta fotos y sale un PDF con el membrete de la empresa.
 #   · Los productos salen solos de lo que el sistema ya sabe de esa importación (VerifDoc): packing de la OC (OCPacking),
 #     bultos verificados (VerifBulto, con sus fotos) y stock por paleta (StockPaleta).
+#   · v48.4: también se elige cualquier producto del INVENTARIO (el packing puede no estar cargado o no tener ese ítem) y, si la
+#     importación no está registrada, se escriben sus datos (doc_id queda vacío).
 #   · Es un DOCUMENTO: no cambia el stock, el Kardex, el packing ni la verificación.
 #   · Los datos de la importación se guardan COPIADOS en el reporte: si después se corrige el packing, el reporte no cambia.
 # Este archivo NO se importa: app.py lo carga con exec (MODULOS_EN_ARCHIVOS), DESPUÉS de compras/packing_interno.py.
@@ -345,6 +347,47 @@ def nc_api_importacion(did):
             'reportes': [{'id': x.id, 'codigo': x.codigo, 'url': url_for('nc_ver', rid=x.id), 'items': [i.codigo or i.descripcion[:40] for i in x.items]} for x in otros]}
 
 
+@app.route('/inventario/no-conformes/api/inventario')
+@_nc_ruta
+def nc_api_inventario():
+    """Productos del inventario (Anclajes e Import Bolts, uno por código) para los que no salen en el picking. Si se verificaron
+    en un bulto SIN packing, trae sus paletas, lo contado y sus fotos."""
+    q = _nc_txt(request.args.get('q'), 80)
+    if len(q) < 2:
+        return {'ok': True, 'productos': [], 'mas': False}
+    tope, res, mas = 40, {}, False
+    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        M = _verif_modelo(emp)
+        filas = _verif_q_productos(emp).filter(_filtro_busqueda_flexible(q, M.sku, M.nombre, M.categoria, M.calidad)).order_by(M.sku).limit(tope + 1).all()
+        mas = mas or len(filas) > tope
+        for x in filas:
+            p = res.setdefault(_verif_norm(x.sku) or _verif_norm(x.nombre), {
+                'codigo': x.sku or '', 'descripcion': x.nombre or '', 'empresa': emp, 'calidad': x.calidad or '', 'familia': x.categoria or '', 'um': '',
+                'packing': 0, 'contado': 0, 'paletas': [], 'fotos': [], 'stock': []})
+            p['stock'].append({'empresa': EMPRESAS_OC[emp]['corto'], 'stock': int(x.stock_actual or 0)})
+    exacto = _verif_norm(q)
+    claves = sorted(res, key=lambda k: (k != exacto, not k.startswith(exacto), k))
+    mas = mas or len(claves) > tope
+    res = {k: res[k] for k in claves[:tope]}
+    codigos = [p['codigo'].upper() for p in res.values() if p['codigo']]
+    bultos = (VerifBulto.query.filter(VerifBulto.packing_doc_id.is_(None), VerifBulto.anulado.is_(False), func.upper(VerifBulto.sku).in_(codigos))
+              .order_by(VerifBulto.id).all()) if codigos else []
+    for b in bultos:
+        p = res.get(_verif_norm(b.sku))
+        if not p:
+            continue
+        p['contado'] += b.cantidad_total or 0
+        txt = b.paleta_txt if b.tipo == 'PALETA' else ('Suelto ' + b.paleta_txt).strip()
+        if txt and txt not in p['paletas']:
+            p['paletas'].append(txt)
+        p['fotos'] += [{'id': ft.id, 'url': url_for('verif_foto', fid=ft.id), 'txt': b.numero + (' · ' + b.paleta_txt if b.paleta_txt else '')} for ft in b.fotos]
+    for p in res.values():
+        p['paletas'] = _pki_rangos(p['paletas'])
+        cal = p['calidad'].strip()
+        p['segun'] = p['descripcion'] + (f' · {cal}' if cal and _verif_norm(cal) not in _verif_norm(p['descripcion']) else '')
+    return {'ok': True, 'productos': list(res.values()), 'mas': mas}
+
+
 @app.route('/inventario/no-conformes/foto/<int:fid>')
 @_nc_ruta
 def nc_foto(fid):
@@ -457,8 +500,9 @@ def nc_guardar():
     r = db.session.get(NCReporte, rid) if rid else None
     if rid and (not r or r.anulado):
         return error('El reporte ya no se puede editar.')
-    d = db.session.get(VerifDoc, f.get('doc_id', type=int) or 0)
-    if not d and not (r and r.doc_id == f.get('doc_id', type=int)):
+    sin = f.get('doc_id') == 'sin'                     # v48.4: la importación no está registrada, sus datos se escriben
+    d = None if sin else db.session.get(VerifDoc, f.get('doc_id', type=int) or 0)
+    if not sin and not d and not (r and r.doc_id == f.get('doc_id', type=int)):
         return error('Elige la importación (packing list).')
     try:
         items, errores = _nc_leer_items(json.loads(f.get('datos') or '[]'))
@@ -474,6 +518,17 @@ def nc_guardar():
     detectado = _nc_txt(f.get('detectado_por'), 150)
     if len(detectado) < 3:
         errores.append('Escribe quién lo detectó.')
+    imp = {'numero': re.sub(r'^(IMP\S*\s+)?(N[º°O]?\.?\s*)?(?=\d)', '', _nc_txt(f.get('imp_numero'), 50), flags=re.I), 'proveedor': _nc_txt(f.get('imp_proveedor'), 200), 'llegada': None}
+    if sin:
+        if not imp['numero'] and len(imp['proveedor']) < 3:
+            errores.append('Escribe el Nº de importación o el proveedor.')
+        if f.get('imp_llegada'):
+            try:
+                imp['llegada'] = datetime.strptime(f['imp_llegada'], '%Y-%m-%d').date()
+                if imp['llegada'] > hora_peru().date():
+                    errores.append('La fecha de llegada no puede ser futura.')
+            except ValueError:
+                errores.append('La fecha de llegada no es válida.')
     accion = f.get('accion') if f.get('accion') in NC_ACCIONES else None
     if errores:
         return error('\n'.join(errores))
@@ -491,6 +546,9 @@ def nc_guardar():
         if d and (nuevo or r.doc_id != d.id or f.get('refrescar') == '1'):       # al editar, los datos copiados no cambian solos
             r.doc_id, r.imp_numero, r.imp_proveedor, r.imp_llegada = d.id, d.numero_importacion, d.proveedor, d.fecha_llegada
             r.imp_titulo, r.imp_ordenes = (d.titulo or d.nombre or '')[:200], ', '.join(_oc_codigo(o) for o in _nc_ordenes(d.id))[:300] or None
+        if sin:
+            r.doc_id, r.imp_titulo, r.imp_ordenes = None, None, None
+            r.imp_numero, r.imp_proveedor, r.imp_llegada = imp['numero'] or None, imp['proveedor'] or None, imp['llegada']
         r.fecha_deteccion, r.detectado_por = fecha, detectado
         r.explicacion = _nc_parrafo(f.get('explicacion'), 4000) or None
         r.accion, r.accion_detalle = accion, _nc_parrafo(f.get('accion_detalle'), 2000) or None

@@ -13,6 +13,7 @@
   .nc-datos span { color: #64748b; }
   .nc-prods { max-height: 330px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
   .nc-prod { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #f1f5f9; font-size: .86rem; }
+  .nc-grupo { position: sticky; top: 0; z-index: 1; background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 6px 12px; font-size: .76rem; font-weight: 700; color: #475569; }
   .nc-prod:last-child { border-bottom: 0; } .nc-prod > div { flex: 1; min-width: 0; } .nc-prod small { color: #64748b; display: block; }
   .nc-item { border: 1px solid #cbd5e1; border-radius: 12px; margin-top: 14px; overflow: hidden; }
   .nc-item > header { display: flex; align-items: center; gap: 8px; background: #0f172a; color: #fff; padding: 9px 14px; font-weight: 600; font-size: .9rem; }
@@ -35,17 +36,25 @@
 <div class="nc">
   <div class="caja">
     <h2>1. ¿De qué importación (picking) es?</h2>
-    <select id="ncDoc" aria-label="Importación"><option value=""></option>{% for d in importaciones %}<option value="{{ d.id }}" {{ 'selected' if d.id == doc_id }}>{{ d.txt }}</option>{% endfor %}
+    <select id="ncDoc" aria-label="Importación"><option value=""></option><option value="sin" {{ 'selected' if r and not r.doc_id }}>No está en la lista: escribir los datos de la importación</option>{% for d in importaciones %}<option value="{{ d.id }}" {{ 'selected' if d.id == doc_id }}>{{ d.txt }}</option>{% endfor %}
       {% if r and r.doc_id and r.doc_id not in importaciones|map(attribute='id')|list %}<option value="{{ r.doc_id }}" selected>{{ r.imp_txt }}{{ (' · ' ~ r.imp_proveedor) if r.imp_proveedor }}</option>{% endif %}</select>
     <div id="ncDocInfo"></div>
+    <div id="ncSin" class="d-none mt-3">
+      <div class="row g-2">
+        <div class="col-5 col-md-3"><label for="ncImpNum">Nº de importación</label><input id="ncImpNum" class="form-control" maxlength="50" inputmode="numeric" value="{{ (r.imp_numero or '') if r and not r.doc_id }}" placeholder="Ej: 31"></div>
+        <div class="col-7 col-md-6"><label for="ncImpProv">Proveedor</label><input id="ncImpProv" class="form-control" maxlength="200" value="{{ (r.imp_proveedor or '') if r and not r.doc_id }}"></div>
+        <div class="col-7 col-md-3"><label for="ncImpFecha">Llegó el <span class="op">(opcional)</span></label><input type="date" id="ncImpFecha" class="form-control" max="{{ hoy.isoformat() }}" value="{{ r.imp_llegada.isoformat() if r and not r.doc_id and r.imp_llegada }}"></div>
+      </div>
+      <div class="small mt-2" id="ncYaEsta"></div>
+    </div>
   </div>
 
   <div class="caja d-none" id="ncPaso2">
     <h2>2. ¿Qué material llegó mal?</h2>
     <div id="ncBuscador">
-      <input id="ncFiltro" class="form-control mb-2" placeholder="Buscar en este picking: código, medida, calidad…" aria-label="Buscar producto del picking">
+      <input id="ncFiltro" class="form-control mb-2" type="search" autocomplete="off" placeholder="Código, medida o calidad…" aria-label="Buscar en el picking y en el inventario">
       <div class="nc-prods" id="ncProds"></div>
-      <button type="button" class="btn btn-link btn-sm px-0 mt-1" id="ncMano">No está en la lista: escribirlo a mano</button>
+      <button type="button" class="btn btn-link btn-sm px-0 mt-1" id="ncMano">No está en el picking ni en el inventario: escribirlo a mano</button>
     </div>
     <div id="ncItems"></div>
   </div>
@@ -74,7 +83,8 @@
 <script>
 (function () {
   var $ = function (i) { return document.getElementById(i); }, PROBLEMAS = {{ problemas|tojson }}, DATOS = {{ datos|tojson }}, RID = {{ (r.id if r else None)|tojson }};
-  var MAX_FOTOS = {{ max_fotos }}, MAX_TOTAL = {{ max_total }}, MAX_ITEMS = {{ max_items }}, URL_IMP = {{ url_for('nc_api_importacion', did=0)|tojson }};
+  var MAX_FOTOS = {{ max_fotos }}, MAX_TOTAL = {{ max_total }}, MAX_ITEMS = {{ max_items }}, URL_IMP = {{ url_for('nc_api_importacion', did=0)|tojson }}, URL_INV = {{ url_for('nc_api_inventario')|tojson }};
+  var inv = { q: '', lista: [], estado: '', mas: false }, turnoInv = 0, esperaInv = null;      // lo encontrado en el inventario
   var productos = [], tarjetas = [], docActual = '', sucio = false, enviando = false, sec = 0, pedido = 0;
   var fmt = function (n) { return Number(n || 0).toLocaleString('en-US'); };
   var norm = function (t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); };
@@ -95,8 +105,11 @@
   function icono(c) { return el('i', { cls: 'bi ' + c, 'aria-hidden': 'true' }); }
 
   // ---------- 1. importación
+  function abrirPasos() { $('ncPaso2').classList.remove('d-none'); $('ncPaso3').classList.remove('d-none'); $('ncGuardar').disabled = false; pintarProductos(); tarjetas.forEach(function (t) { t.fotosVerif(); }); resumen(); }
   function cargarDoc(id, primera) {
     var turno = ++pedido; docActual = id;
+    $('ncSin').classList.toggle('d-none', id !== 'sin');
+    if (id === 'sin') { productos = []; $('ncDocInfo').textContent = ''; abrirPasos(); if (!primera) $('ncImpNum').focus(); return Promise.resolve(); }
     $('ncDocInfo').textContent = 'Buscando los productos…'; $('ncGuardar').disabled = true;
     return fetch(URL_IMP.replace(/0$/, id), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
       if (turno !== pedido) return;
@@ -108,8 +121,7 @@
       var otros = d.reportes.filter(function (x) { return x.id !== RID; });
       if (otros.length) info.appendChild(el('div', { cls: 'alert alert-warning small py-2 mt-2 mb-0' }, ['Esta importación ya tiene reporte: '].concat(otros.map(function (x, i) { return el('span', {}, [i ? ', ' : '', el('a', { href: x.url, target: '_blank', text: x.codigo }), ' (' + x.items.join(', ') + ')']); }))));
       if (!(primera && RID)) $('ncEmpresa').value = d.empresa;
-      $('ncPaso2').classList.remove('d-none'); $('ncPaso3').classList.remove('d-none'); $('ncGuardar').disabled = false;
-      pintarProductos(); tarjetas.forEach(function (t) { t.fotosVerif(); }); resumen();
+      abrirPasos();
     }).catch(function (e) {
       if (turno !== pedido) return;
       $('ncDocInfo').textContent = '';
@@ -118,20 +130,41 @@
   }
   function pintarProductos() {
     var q = norm($('ncFiltro').value).split(/\s+/).filter(Boolean), caja = $('ncProds'); caja.textContent = '';
-    $('ncFiltro').classList.toggle('d-none', !productos.length);
     var usados = tarjetas.map(function (t) { return t.clave; });
     var lista = productos.filter(function (p) { var t = norm([p.codigo, p.descripcion, p.calidad, p.familia, p.paletas].join(' ')); return q.every(function (x) { return t.indexOf(x) >= 0; }); });
-    lista.forEach(function (p) {
-      var ya = usados.indexOf(clave(p)) >= 0, det = [p.calidad, p.packing ? 'packing ' + fmt(p.packing) : '', p.contado ? 'contado ' + fmt(p.contado) : '', p.paletas ? 'en ' + p.paletas : '', p.fotos.length ? p.fotos.length + ' foto(s) de la verificación' : ''].filter(Boolean).join(' · ');
+    var enPicking = productos.map(clave), deInv = q.length ? inv.lista : [];
+    deInv.forEach(function (p) { var k = enPicking.indexOf(clave(p)); if (k >= 0 && lista.indexOf(productos[k]) < 0) lista.push(productos[k]); });      // el inventario busca más flexible
+    deInv = deInv.filter(function (p) { return enPicking.indexOf(clave(p)) < 0; });
+    var grupo = function (t) { caja.appendChild(el('div', { cls: 'nc-grupo', text: t })); }, nota = function (t) { caja.appendChild(el('div', { cls: 'p-3 small text-muted', text: t })); };
+    function fila(p) {
+      var ya = usados.indexOf(clave(p)) >= 0, det = [p.calidad, p.packing ? 'packing ' + fmt(p.packing) : '', p.contado ? 'contado ' + fmt(p.contado) : '', p.paletas ? 'en ' + p.paletas : '', p.stock ? p.stock.map(function (s) { return 'stock ' + s.empresa + ' ' + fmt(s.stock); }).join(', ') : '', p.fotos.length ? p.fotos.length + ' foto(s) de la verificación' : ''].filter(Boolean).join(' · ');
       caja.appendChild(el('div', { cls: 'nc-prod' }, [el('div', {}, [el('b', { text: p.codigo ? p.codigo + ' ' : '' }), p.descripcion, el('small', { text: det })]),
         el('button', { type: 'button', cls: 'btn btn-sm ' + (ya ? 'btn-light border' : 'btn-outline-danger'), disabled: ya, text: ya ? 'Agregado' : 'Llegó mal', 'aria-label': (ya ? 'Agregado: ' : 'Llegó mal: ') + (p.codigo || p.descripcion), on: { click: function () { agregar(p, true); } } })]));
-    });
-    if (!lista.length) caja.appendChild(el('div', { cls: 'p-3 small text-muted', text: productos.length ? 'Ningún producto de este picking coincide.' : 'El sistema todavía no tiene los productos de este picking (no se cargó su packing ni se verificó por bulto). Escribe el material a mano.' }));
+    }
+    if (productos.length && (lista.length || q.length)) { grupo('En este picking'); lista.forEach(fila); if (!lista.length) nota('Ningún producto de este picking coincide.'); }
+    if (!q.length) { nota(productos.length ? '¿No está aquí? Escribe su código o medida y también se busca en el inventario.' : (docActual === 'sin' ? '' : 'Este picking todavía no tiene sus productos cargados. ') + 'Escribe el código o la medida para elegir el material del inventario.'); return; }
+    grupo(productos.length ? 'En el inventario (no figura en este picking)' : 'En el inventario');
+    deInv.forEach(fila);
+    if (inv.estado === 'corto') nota('Escribe al menos 2 letras o números.');
+    else if (inv.estado === 'error') caja.appendChild(el('div', { cls: 'p-3 small text-danger' }, ['No se pudo buscar en el inventario. ', el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'Intentar otra vez', on: { click: buscarInv } })]));
+    else if (inv.estado === 'buscando') { if (!deInv.length) nota('Buscando en el inventario…'); }
+    else if (!deInv.length) nota('Ningún otro producto del inventario coincide.');
+    else if (inv.mas) nota('Hay más resultados: escribe algo más para acotar.');
+  }
+  function buscarInv() {
+    var q = $('ncFiltro').value.trim(), turno = ++turnoInv;
+    if (q.length < 2) { inv = { q: q, lista: [], estado: q ? 'corto' : '', mas: false }; pintarProductos(); return; }
+    inv.estado = 'buscando'; pintarProductos();
+    fetch(URL_INV + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
+      if (turno !== turnoInv) return; if (!d.ok) throw new Error(d.msg);
+      inv = { q: q, lista: d.productos, estado: 'listo', mas: d.mas }; pintarProductos();
+    }).catch(function () { if (turno === turnoInv) { inv = { q: q, lista: [], estado: 'error', mas: false }; pintarProductos(); } });
   }
   function clave(p) { return norm(p.codigo) || norm(p.descripcion); }
 
   // ---------- 2. materiales
   function agregar(p, ir) {
+    if (ir && docActual === 'sin' && !tarjetas.length && p.empresa) $('ncEmpresa').value = p.empresa;
     if (tarjetas.length >= MAX_ITEMS) { Swal.fire({ icon: 'info', text: 'Máximo ' + MAX_ITEMS + ' materiales por reporte.' }); return; }
     var t = { id: p.id || null, fotos: [], clave: clave(p), calidad: p.calidad || '' }, mano = !p.codigo;
     var titulo = el('span'), cuenta = el('span', { cls: 'op' }), cajaFotos = el('div', { cls: 'nc-fotos' }), cajaVerif = el('div'), medidas = el('div');
@@ -169,7 +202,7 @@
     };
     t.fotosVerif = function () {
       cajaVerif.textContent = '';
-      var pr = productos.find(function (x) { return clave(x) === t.clave; }); if (!pr || !pr.fotos.length) return;
+      var pr = productos.find(function (x) { return clave(x) === t.clave; }) || (p.stock ? p : null); if (!pr || !pr.fotos.length) return;
       cajaVerif.appendChild(el('div', { cls: 'small mt-2 text-muted', text: 'Fotos que almacén ya tomó en la verificación por bulto. Toca una para usarla:' }));
       cajaVerif.appendChild(el('div', { cls: 'nc-verif' }, pr.fotos.map(function (v) {
         return el('button', { type: 'button', title: v.txt, 'aria-label': 'Usar la foto de ' + v.txt, disabled: t.fotos.some(function (x) { return x.verif === v.id; }), on: { click: function () { if (cabe(t, 1)) { t.fotos.push({ verif: v.id, url: v.url, leyenda: '' }); sucio = true; t.pintarFotos(); t.fotosVerif(); resumen(); } } } }, [el('img', { src: v.url, alt: '', loading: 'lazy' })]);
@@ -200,6 +233,7 @@
           campo('Qué problema tiene', i.problema, 'col-12 col-md-6'), campo('En qué paletas está', i.paletas, 'col-12 col-md-6', true),
           campo('Según el packing', i.segun, 'col-12 col-md-6'), campo('Lo que llegó en realidad', i.recibido, 'col-12 col-md-6 nc-mal'),
           campo('Cantidad con el problema', i.afectada, 'col-6 col-md-3'), campo('Cantidad en el packing', i.packing, 'col-6 col-md-3', true), campo('Cantidad revisada', i.revisada, 'col-6 col-md-3', true), campo('Unidad', i.um, 'col-6 col-md-3', true)]),
+        p.stock ? el('div', { cls: 'small mt-2', style: 'color:#92400e' }, ['Este material se eligió del inventario: revisa que «Según el packing» diga lo mismo que el documento del proveedor.']) : null,
         el('div', { cls: 'mt-3' }, [el('div', { cls: 'rot' }, ['Medidas comparadas', el('span', { cls: 'op', text: ' (opcional, sirve de prueba)' })]), medidas,
           el('button', { type: 'button', cls: 'btn btn-light border btn-sm', text: 'Agregar medida', on: { click: function () { if (t.medidas.length < 12) medida({}).que.focus(); } } })]),
         el('div', { cls: 'mt-3' }, [el('div', { cls: 'rot' }, ['Fotos', cuenta]), zona]),
@@ -238,6 +272,7 @@
   function guardar(sinPreguntar) {
     if (enviando) return;
     var faltan = [], avisos = [];
+    if (docActual === 'sin' && !$('ncImpNum').value.trim() && $('ncImpProv').value.trim().length < 3) faltan.push('Escribe el Nº de importación o el proveedor.');
     if (!tarjetas.length) faltan.push('Marca al menos un material que llegó mal.');
     tarjetas.forEach(function (t, n) {
       var c = t.campos, q = 'Material ' + (n + 1) + ': ';
@@ -263,6 +298,7 @@
       return x;
     });
     fd.append('datos', JSON.stringify(datos)); if (RID) fd.append('id', RID);
+    if (docActual === 'sin') [['imp_numero', 'ncImpNum'], ['imp_proveedor', 'ncImpProv'], ['imp_llegada', 'ncImpFecha']].forEach(function (p) { fd.append(p[0], $(p[1]).value); });
     [['doc_id', docActual], ['empresa', $('ncEmpresa').value], ['fecha_deteccion', $('ncFecha').value], ['detectado_por', $('ncQuien').value], ['explicacion', $('ncExplica').value], ['accion', $('ncAccion').value], ['accion_detalle', $('ncAccionDet').value]].forEach(function (p) { fd.append(p[0], p[1]); });
     enviando = true; var b = $('ncGuardar'); b.disabled = true; b.textContent = nf ? 'Subiendo ' + nf + ' foto(s)…' : 'Guardando…';
     var fin = function (m) { enviando = false; b.disabled = false; b.textContent = 'Guardar y ver PDF'; var d = el('div', { text: m, style: 'white-space: pre-line' }); Swal.fire({ icon: 'error', title: 'No se guardó', html: d }); };
@@ -272,19 +308,24 @@
   }
 
   // ---------- arranque
-  $('ncFiltro').addEventListener('input', pintarProductos);
+  $('ncFiltro').addEventListener('input', function () { turnoInv++; inv.estado = this.value.trim().length < 2 ? (this.value.trim() ? 'corto' : '') : 'buscando'; inv.lista = []; clearTimeout(esperaInv); esperaInv = setTimeout(buscarInv, 300); pintarProductos(); });
+  $('ncImpNum').addEventListener('input', function () {      // ¿ese número ya está registrado? mejor usarlo
+    var n = norm(this.value).replace(/^(Nº|N°|NO\.?)?\s*/, '').trim(), av = $('ncYaEsta'); av.textContent = '';
+    var o = n && Array.prototype.find.call($('ncDoc').options, function (x) { return norm(x.text).indexOf('Nº ' + n + ' ') === 0; });
+    if (o) { av.appendChild(document.createTextNode('La importación Nº ' + n + ' ya está registrada. ')); av.appendChild(el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'Usarla', on: { click: function () { av.textContent = ''; jQuery('#ncDoc').val(o.value).trigger('change'); } } })); }
+  });
   $('ncMano').addEventListener('click', function () { agregar({}, true); });
   $('ncGuardar').addEventListener('click', function () { guardar(false); });
   document.querySelector('.nc').addEventListener('input', function (e) { if (e.target.id !== 'ncFiltro') sucio = true; });
   window.addEventListener('beforeunload', function (e) { if (sucio) { e.preventDefault(); e.returnValue = ''; } });
   // al escribir "28", la importación Nº 28 va primero (y no las que llegaron un día 28)
   var primeroElNumero = function (ops) {
-    var c = document.querySelector('.select2-search__field'), q = norm(c ? c.value : '').replace(/^(IMP\S*\s*)?(Nº|N°|NO\.?)?\s*/, '').trim(), es = function (o) { return norm(o.text).indexOf('Nº ' + q + ' ') === 0 ? 0 : 1; };
+    var c = document.querySelector('.select2-search__field'), q = norm(c ? c.value : '').replace(/^(IMP\S*\s*)?(Nº|N°|NO\.?)?\s*/, '').trim(), es = function (o) { return o.id === 'sin' ? 2 : norm(o.text).indexOf('Nº ' + q + ' ') === 0 ? 0 : 1; };
     return q ? ops.slice().sort(function (x, y) { return es(x) - es(y); }) : ops;
   };
-  jQuery('#ncDoc').select2({ sorter: primeroElNumero, placeholder: 'Escribe el Nº de importación o el proveedor', language: { noResults: function () { return 'Ninguna importación coincide'; } } }).on('change', function () {
+  jQuery('#ncDoc').select2({ sorter: primeroElNumero, matcher: function (b, o) { return o.id === 'sin' ? o : jQuery.fn.select2.defaults.defaults.matcher(b, o); }, placeholder: 'Escribe el Nº de importación o el proveedor', language: { noResults: function () { return 'Ninguna importación coincide'; } } }).on('change', function () {
     var v = this.value; if (!v || v === docActual) return;
-    if (!tarjetas.length) { cargarDoc(v); return; }
+    if (!tarjetas.length || docActual === 'sin' || v === 'sin') { cargarDoc(v); return; }      // lo elegido del inventario se conserva
     Swal.fire({ icon: 'question', text: 'Al cambiar de importación se quitan los materiales que ya agregaste.', showCancelButton: true, confirmButtonText: 'Cambiar', cancelButtonText: 'Cancelar' }).then(function (r) {
       if (!r.isConfirmed) { jQuery('#ncDoc').val(docActual).trigger('change'); return; }
       tarjetas.forEach(function (t) { t.nodo.remove(); }); tarjetas = []; sucio = true; cargarDoc(v);
