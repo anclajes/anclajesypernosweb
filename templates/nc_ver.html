@@ -31,7 +31,7 @@
       <div class="vs small"><div><div class="text-muted">Según el packing</div><b>{{ i.segun_packing or i.descripcion }}</b></div><div class="mal"><div class="text-danger">Lo que llegó</div><b>{{ i.recibido }}</b></div></div>
       <div class="small mt-2">{{ i.problema_txt }} · {{ '{:,}'.format(i.cant_afectada) }} {{ i.um or 'pzas' }}{% if i.paletas %} · {{ i.paletas }}{% endif %}</div>
       {% if i.fotos %}<div class="fotos">{% for f in i.fotos %}<a href="{{ url_for('nc_foto', fid=f.id) }}" target="_blank"><img loading="lazy" src="{{ url_for('nc_foto', fid=f.id) }}" alt="{{ f.texto or 'Foto ' ~ loop.index }}"></a>{% endfor %}</div>{% endif %}
-      {% for f in i.fotos if f.texto or f.medidas_lista %}<div class="small mt-2"><b>Foto {{ i.fotos.index(f) + 1 }}</b>{% for m in f.medidas_lista %}<div>{{ m.que }}: packing {{ m.segun or '-' }} · <span class="text-danger">llegó {{ m.real or '-' }}</span></div>{% endfor %}{% if f.texto %}<div style="white-space: pre-line;">{{ f.texto }}</div>{% endif %}</div>{% endfor %}
+      {% for f in i.fotos if f.texto or f.medidas_lista %}<div class="small mt-2"><b>Foto {{ i.fotos.index(f) + 1 }}</b>{% for m in f.medidas_lista %}<div>{{ m.que }}{% if m.segun or m.real %}: {% endif %}{% if m.segun %}packing {{ m.segun }}{% endif %}{% if m.segun and m.real %} · {% endif %}{% if m.real %}<span{% if m.segun and m.segun != m.real %} class="text-danger"{% endif %}>llegó {{ m.real }}</span>{% endif %}</div>{% endfor %}{% if f.texto %}<div style="white-space: pre-line;">{{ f.texto }}</div>{% endif %}</div>{% endfor %}
     </div>
     {% endfor %}
   </div>

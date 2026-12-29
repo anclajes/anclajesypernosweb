@@ -361,7 +361,7 @@
       if (!t.fotos.length) avisos.push(q + 'no tiene fotos.');
       t.fotos.forEach(function (f, k) {
         var con = (f.medidas || []).filter(function (m) { return (m.que || '').trim() || (m.segun || '').trim() || (m.real || '').trim(); }), foto = q + 'foto ' + (k + 1);
-        con.forEach(function (m) { if (!(m.que || '').trim()) faltan.push(foto + ': escribe qué se midió.'); else if (!(m.segun || '').trim() && !(m.real || '').trim()) faltan.push(foto + ': escribe el valor de «' + m.que.trim() + '».'); });
+        con.forEach(function (m) { if (!(m.que || '').trim()) faltan.push(foto + ': escribe qué se midió.'); });
         if (!con.length && !(f.observacion || '').trim()) avisos.push(foto + ' sale sin medidas ni observación.');
       });
       if (c.problema.value !== 'SOBRANTE' && Number(num(c.packing.value)) && Number(num(c.afectada.value)) > Number(num(c.packing.value))) avisos.push(q + 'la cantidad con problema es mayor que la del packing.');

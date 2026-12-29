@@ -1234,6 +1234,7 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   familia o calidad). Las medidas y la observación van en cada FOTO (`NCFoto.medidas/observacion`; las del ítem quedan solo para reportes viejos).
   Packing list dentro del PDF (`NCReporte.anexo`): COMPLETO = hojas originales al final (pypdf), CAPTURAS = imágenes (pypdfium2, con candado porque no
   admite dos usos a la vez); se eligen las hojas y se guarda una copia del archivo con el reporte. Si algo falla, el PDF sale igual y lo dice.
+- v48.5.1 · Medidas por foto: basta con «qué se midió»; los dos valores son opcionales y la columna que nadie llenó no sale en el PDF.
 
 ## Pruebas (en el entorno de Claude)
 

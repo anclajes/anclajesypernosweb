@@ -574,12 +574,10 @@ def _nc_leer_items(crudos):
             buenas = []
             for m in (crudas if isinstance(crudas, list) else [])[:tope]:
                 m = {k: _nc_txt(m.get(k), 80) for k in ('que', 'segun', 'real')} if isinstance(m, dict) else {}
-                if m.get('segun') or m.get('real'):
+                if any(m.values()):                    # basta con qué se midió: los dos valores son opcionales
                     if not m['que']:
                         errores.append(f'{donde}: escribe qué se midió.')
                     buenas.append(m)
-                elif m.get('que'):
-                    errores.append(f"{donde}: escribe el valor de «{m['que']}» según el packing o en lo que llegó.")
             return buenas
         it['medidas'] = medidas(x.get('medidas'), 12, quien)
         for k, ft in enumerate(x.get('fotos') or [], start=1):
@@ -832,11 +830,12 @@ def _nc_pdf(r):
         partes += [Paragraph('Materiales observados', T), Table(filas, colWidths=[fijo[0], fijo[1], libre, libre, fijo[2], fijo[3]], repeatRows=1, style=[('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('BACKGROUND', (0, 0), (-1, 0), color),
                    ('LINEBELOW', (0, 0), (-1, -1), 0.4, linea), ('BOX', (0, 0), (-1, -1), 0.6, linea), ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)]), Spacer(1, 12)]
     def medidas_pdf(lista, w):
-        filas = [[Paragraph('Qué se midió', B), Paragraph('Según packing', CB), Paragraph('En lo que llegó', CB)]]
+        cols = [(k, t) for k, t in (('segun', 'Según packing'), ('real', 'En lo que llegó')) if any(m.get(k) for m in lista)]      # la columna que nadie llenó no sale
+        filas = [[Paragraph('Qué se midió', B)] + [Paragraph(t, CB) for _k, t in cols]]
         for m in lista:
-            distinto = _verif_norm(m.get('segun')) != _verif_norm(m.get('real'))
-            filas.append([Paragraph(e(m.get('que')), N), Paragraph(e(m.get('segun')), C), Paragraph(f"<font color='#b91c1c'><b>{e(m.get('real'))}</b></font>" if distinto else e(m.get('real')), C)])
-        return Table(filas, colWidths=[w * .38, w * .31, w * .31], style=[('GRID', (0, 0), (-1, -1), 0.4, linea), ('BACKGROUND', (0, 0), (-1, 0), gris), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            distinto = m.get('segun') and m.get('real') and _verif_norm(m['segun']) != _verif_norm(m['real'])
+            filas.append([Paragraph(e(m.get('que')), N)] + [Paragraph(f"<font color='#b91c1c'><b>{e(m[k])}</b></font>" if distinto and k == 'real' else e(m.get(k)), C) for k, _t in cols])
+        return Table(filas, colWidths=[w - w * .31 * len(cols)] + [w * .31] * len(cols), style=[('GRID', (0, 0), (-1, -1), 0.4, linea), ('BACKGROUND', (0, 0), (-1, 0), gris), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
                      ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)])
     # --- un bloque por material
     for i in r.items:
