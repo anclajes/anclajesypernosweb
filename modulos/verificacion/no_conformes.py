@@ -9,16 +9,23 @@
 #     bultos verificados (VerifBulto, con sus fotos) y stock por paleta (StockPaleta).
 #   · v48.4: también se elige cualquier producto del INVENTARIO (el packing puede no estar cargado o no tener ese ítem) y, si la
 #     importación no está registrada, se escriben sus datos (doc_id queda vacío).
+#   · v48.5: filtros del inventario al elegir; cada FOTO lleva sus medidas y su observación (NCFoto); y el packing list de la
+#     importación puede ir dentro del PDF, completo o como capturas (se guarda una copia del archivo con el reporte).
 #   · Es un DOCUMENTO: no cambia el stock, el Kardex, el packing ni la verificación.
 #   · Los datos de la importación se guardan COPIADOS en el reporte: si después se corrige el packing, el reporte no cambia.
 # Este archivo NO se importa: app.py lo carga con exec (MODULOS_EN_ARCHIVOS), DESPUÉS de compras/packing_interno.py.
 # =====================================================================================
+
+import threading
 
 NC_ROLES = ('admin',)                          # solo Gerencia
 NC_MAX_ITEMS = 30
 NC_MAX_FOTOS = 8                               # por ítem
 NC_MAX_FOTOS_TOTAL = 40                        # por reporte
 NC_LIMITE_BYTES = 60 * 1024 * 1024             # el navegador achica cada foto a 1600 px antes de subirla
+NC_MAX_MEDIDAS = 6                             # por foto
+NC_MAX_HOJAS = 40                              # páginas del packing que se muestran para elegir y que entran al PDF
+NC_ANEXOS = ('COMPLETO', 'CAPTURAS')
 NC_PROBLEMAS = {
     'TIPO': 'Otro tipo o norma (ej. estándar en vez de pesada)',
     'MEDIDA': 'Medida distinta',
@@ -71,6 +78,11 @@ class NCReporte(db.Model):
     accion_detalle = db.Column(db.Text)
     anulado = db.Column(db.Boolean, nullable=False, default=False)
     motivo_anulacion = db.Column(db.String(300))
+    # v48.5: packing list dentro del PDF. anexo = COMPLETO (hojas originales al final) / CAPTURAS (imágenes) / vacío
+    anexo = db.Column(db.String(10))
+    anexo_paginas = db.Column(db.String(200))          # '1,3,4'; vacío = todas
+    anexo_key = db.Column(db.String(500))              # copia propia del reporte: no cambia si después se reemplaza el packing
+    anexo_origen = db.Column(db.String(500))           # s3_key del VerifDoc del que se copió
     creado_por = db.Column(db.String(100))
     fecha_creacion = db.Column(db.DateTime, default=hora_peru)
     actualizado_por = db.Column(db.String(100))
@@ -113,15 +125,19 @@ class NCItem(db.Model):
     fotos = db.relationship('NCFoto', backref='item', cascade='all, delete-orphan', order_by='NCFoto.orden')
 
     @property
-    def medidas_lista(self):
-        try:
-            return json.loads(self.medidas or '[]')
-        except ValueError:
-            return []
+    def medidas_lista(self):                           # desde v48.5 las medidas van en cada foto; aquí quedan las de antes
+        return _nc_medidas_json(self.medidas)
 
     @property
     def problema_txt(self):
         return NC_PROBLEMAS_PDF.get(self.problema, self.problema)
+
+
+def _nc_medidas_json(txt):
+    try:
+        return json.loads(txt or '[]')
+    except ValueError:
+        return []
 
 
 class NCFoto(db.Model):
@@ -131,7 +147,17 @@ class NCFoto(db.Model):
     item_id = db.Column(db.Integer, db.ForeignKey('nc_item.id'), nullable=False, index=True)
     orden = db.Column(db.Integer, nullable=False, default=1)
     s3_key = db.Column(db.String(500), nullable=False)
-    leyenda = db.Column(db.String(200))
+    leyenda = db.Column(db.String(200))                # hasta v48.4; ahora se usa observacion
+    observacion = db.Column(db.Text)
+    medidas = db.Column(db.Text)                       # JSON [{'que', 'segun', 'real'}]
+
+    @property
+    def medidas_lista(self):
+        return _nc_medidas_json(self.medidas)
+
+    @property
+    def texto(self):
+        return self.observacion or self.leyenda or ''
 
 
 _nc_listo = False
@@ -144,6 +170,8 @@ def _nc_asegurar():
     try:
         for modelo in (NCReporte, NCItem, NCFoto):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
+        _agregar_columnas_si_faltan('nc_reporte', [('anexo', 'VARCHAR(10)'), ('anexo_paginas', 'VARCHAR(200)'), ('anexo_key', 'VARCHAR(500)'), ('anexo_origen', 'VARCHAR(500)')])
+        _agregar_columnas_si_faltan('nc_foto', [('observacion', 'TEXT'), ('medidas', 'TEXT')])
         _nc_listo = True
     except Exception:
         db.session.rollback()
@@ -280,6 +308,74 @@ def _nc_importaciones(incluir=None):
     return [{'id': d.id, 'txt': _verif_doc_etiqueta(d) + (f' · {len(n[d.id])} producto(s)' if n.get(d.id) else '')} for d in docs]
 
 
+# ------------------------------------------------------------------ packing list dentro del PDF
+_NC_PDFIUM = threading.Lock()                          # pdfium no admite dos usos a la vez
+
+
+def _nc_tipo_packing(key):
+    ext = key.rsplit('.', 1)[-1].lower() if key and '.' in key else ''
+    return '' if not key else 'pdf' if ext == 'pdf' else 'imagen' if ext in ('jpg', 'jpeg', 'png', 'webp') else 'otro'
+
+
+def _nc_hojas(datos, ext, cuales, lado, calidad):
+    """(total de hojas, [(número, jpg en memoria, ancho, alto)]): las hojas del packing como imagen, de una en una para no gastar
+    memoria. cuales: números de hoja o None = todas (hasta NC_MAX_HOJAS)."""
+    from PIL import Image as _Img, ImageOps as _Ops
+
+    def jpg(im):
+        im = im.convert('RGB')
+        im.thumbnail((lado, lado))
+        b = io.BytesIO()
+        im.save(b, 'JPEG', quality=calidad)
+        b.seek(0)
+        return b, im.width, im.height
+    if ext != 'pdf':
+        return 1, [(1, *jpg(_Ops.exif_transpose(_Img.open(io.BytesIO(datos)))))]
+    import pypdfium2
+    with _NC_PDFIUM:
+        doc = pypdfium2.PdfDocument(datos)
+        try:
+            total, salida = len(doc), []
+            for n in ([x for x in cuales if 1 <= x <= total] if cuales else range(1, total + 1))[:NC_MAX_HOJAS]:
+                hoja = doc[n - 1]
+                mapa = hoja.render(scale=min(lado / max(hoja.get_size()), 4))
+                salida.append((n, *jpg(mapa.to_pil())))
+                mapa.close()
+                hoja.close()
+            return total, salida
+        finally:
+            doc.close()
+
+
+def _nc_anexo(r):
+    """Lo que se agrega al PDF: None, {'pdf': bytes, 'n': hojas}, {'imagenes': [...], 'n': hojas} o {'error': True}."""
+    if r.anexo not in NC_ANEXOS or not r.anexo_key:
+        return None
+    try:
+        datos, ext = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=r.anexo_key)['Body'].read(), r.anexo_key.rsplit('.', 1)[-1].lower()
+        cuales = [int(x) for x in (r.anexo_paginas or '').split(',') if x] or None
+        if r.anexo == 'COMPLETO' and ext == 'pdf':
+            try:
+                from pypdf import PdfReader, PdfWriter
+                lee, sale, b = PdfReader(io.BytesIO(datos)), PdfWriter(), io.BytesIO()
+                if lee.is_encrypted and not lee.decrypt(''):
+                    raise ValueError('con contraseña')
+                total = len(lee.pages)
+                elegidas = [x for x in (cuales or range(1, total + 1)) if 1 <= x <= total][:NC_MAX_HOJAS]
+                for x in elegidas:
+                    sale.add_page(lee.pages[x - 1])
+                sale.write(b)
+                if elegidas:
+                    return {'pdf': b.getvalue(), 'n': len(elegidas)}
+            except Exception:                          # PDF raro o protegido: va como imágenes
+                app.logger.warning('Material no conforme: el packing de %s no se pudo unir, va como imagen', r.codigo)
+        total, hojas = _nc_hojas(datos, ext, cuales, 1700, 80)
+        return {'imagenes': hojas, 'n': len(hojas), 'total': total} if hojas else {'error': True}
+    except Exception:
+        app.logger.exception('Material no conforme: no se pudo adjuntar el packing de %s', r.codigo)
+        return {'error': True}
+
+
 # ------------------------------------------------------------------ páginas
 @app.route('/inventario/no-conformes')
 @_nc_ruta
@@ -304,10 +400,11 @@ def _nc_form(r=None):
             datos['items'].append({'id': i.id, 'codigo': i.codigo or '', 'descripcion': i.descripcion, 'calidad': i.calidad or '', 'problema': i.problema, 'segun': i.segun_packing or '',
                                    'recibido': i.recibido, 'paletas': i.paletas or '', 'packing': i.cant_packing, 'revisada': i.cant_revisada, 'afectada': i.cant_afectada, 'um': i.um or '',
                                    'medidas': i.medidas_lista, 'observacion': i.observacion or '',
-                                   'fotos': [{'id': f.id, 'url': url_for('nc_foto', fid=f.id), 'leyenda': f.leyenda or ''} for f in i.fotos]})
+                                   'fotos': [{'id': f.id, 'url': url_for('nc_foto', fid=f.id), 'observacion': f.texto, 'medidas': f.medidas_lista} for f in i.fotos]})
     personas = [u.nombre_completo for u in User.query.filter(User.role.in_(('almacen', 'auditor_stock'))).all() if u.nombre_completo]
     return render_template('nc_form.html', r=r, doc_id=doc_id, importaciones=_nc_importaciones(doc_id), datos=datos, problemas=NC_PROBLEMAS, acciones=NC_ACCIONES, personas=sorted(set(personas)),
-                           hoy=hora_peru().date(), max_fotos=NC_MAX_FOTOS, max_total=NC_MAX_FOTOS_TOTAL, max_items=NC_MAX_ITEMS)
+                           hoy=hora_peru().date(), max_fotos=NC_MAX_FOTOS, max_total=NC_MAX_FOTOS_TOTAL, max_items=NC_MAX_ITEMS,
+                           familias=_verif_familias(), max_medidas=NC_MAX_MEDIDAS)
 
 
 @app.route('/inventario/no-conformes/nuevo')
@@ -343,31 +440,62 @@ def nc_api_importacion(did):
     otros = NCReporte.query.filter_by(doc_id=did, anulado=False).order_by(NCReporte.id).all()
     return {'ok': True, 'numero': d.numero_importacion or '', 'proveedor': d.proveedor or '', 'llegada': d.fecha_llegada.strftime('%d/%m/%Y') if d.fecha_llegada else '',
             'titulo': d.titulo or d.nombre or '', 'pdf': url_for('verif_doc', did=d.id) if d.s3_key else '', 'ordenes': [_oc_codigo(o) for o in ordenes],
-            'empresa': _nc_empresa(d, ordenes, productos), 'productos': productos,
+            'packing': _nc_tipo_packing(d.s3_key), 'empresa': _nc_empresa(d, ordenes, productos), 'productos': productos,
             'reportes': [{'id': x.id, 'codigo': x.codigo, 'url': url_for('nc_ver', rid=x.id), 'items': [i.codigo or i.descripcion[:40] for i in x.items]} for x in otros]}
+
+
+@app.route('/inventario/no-conformes/api/packing/<int:did>')
+@_nc_ruta
+def nc_api_packing(did):
+    """Miniaturas de las hojas del packing list, para elegir cuáles van en el PDF."""
+    d = db.session.get(VerifDoc, did)
+    if not d or _nc_tipo_packing(d.s3_key) not in ('pdf', 'imagen'):
+        return {'ok': False, 'msg': 'Esta importación no tiene un PDF que se pueda incluir.'}, 404
+    try:
+        total, hojas = _nc_hojas(s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=d.s3_key)['Body'].read(), d.ext, None, 420, 60)
+    except Exception:
+        app.logger.exception('Material no conforme: no se pudo leer el packing %s', d.s3_key)
+        return {'ok': False, 'msg': 'No se pudo leer el packing list.'}, 500
+    return {'ok': True, 'total': total, 'hojas': [{'n': n, 'img': 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()} for n, b, _w, _h in hojas]}
 
 
 @app.route('/inventario/no-conformes/api/inventario')
 @_nc_ruta
 def nc_api_inventario():
-    """Productos del inventario (Anclajes e Import Bolts, uno por código) para los que no salen en el picking. Si se verificaron
-    en un bulto SIN packing, trae sus paletas, lo contado y sus fotos."""
-    q = _nc_txt(request.args.get('q'), 80)
+    """Productos del inventario (uno por código) con los filtros de la Vista General: texto, inventario, familia, calidad y orden.
+    Si se verificaron en un bulto SIN packing, trae sus paletas, lo contado y sus fotos."""
+    a = request.args
+    q, familia, calidad, orden = _nc_txt(a.get('q'), 80), _nc_txt(a.get('familia'), 150), _nc_txt(a.get('calidad'), 200), a.get('orden')
     if len(q) < 2:
-        return {'ok': True, 'productos': [], 'mas': False}
-    tope, res, mas = 40, {}, False
-    for emp in ('ANCLAJES', 'IMPORTBOLTS'):
+        q = ''
+    if not (q or familia or calidad):
+        return {'ok': True, 'productos': [], 'total': 0}
+    tope, res = min(max(a.get('n', 40, type=int), 1), 400), {}
+    empresas = [a.get('emp')] if a.get('emp') in EMPRESAS_OC else ['ANCLAJES', 'IMPORTBOLTS']
+
+    def como(col, valor, existe):                      # igual que el inventario: exacto si está en la lista, si no por parte del texto
+        limpio = func.upper(func.trim(col))
+        return limpio == valor.upper() if existe else col.ilike(f'%{valor}%')
+    mapa = _verif_familias() if familia or calidad else {}
+    hay_f, hay_c = familia.upper() in {x.upper() for x in mapa}, calidad.upper() in {c.upper() for v in mapa.values() for c in v}
+    for emp in empresas:
         M = _verif_modelo(emp)
-        filas = _verif_q_productos(emp).filter(_filtro_busqueda_flexible(q, M.sku, M.nombre, M.categoria, M.calidad)).order_by(M.sku).limit(tope + 1).all()
-        mas = mas or len(filas) > tope
-        for x in filas:
-            p = res.setdefault(_verif_norm(x.sku) or _verif_norm(x.nombre), {
-                'codigo': x.sku or '', 'descripcion': x.nombre or '', 'empresa': emp, 'calidad': x.calidad or '', 'familia': x.categoria or '', 'um': '',
+        con = _verif_q_productos(emp).with_entities(M.sku, M.nombre, M.categoria, M.calidad, M.stock_actual)
+        if q:
+            con = con.filter(_filtro_busqueda_flexible(q, M.sku, M.nombre, M.categoria, M.calidad))
+        if familia:
+            con = con.filter(como(M.categoria, familia, hay_f))
+        if calidad:
+            con = con.filter(como(M.calidad, calidad, hay_c))
+        for sku, nombre, cat, cal, stock in con.order_by(M.sku).all():
+            p = res.setdefault(_verif_norm(sku) or _verif_norm(nombre), {
+                'codigo': sku or '', 'descripcion': nombre or '', 'empresa': emp, 'calidad': cal or '', 'familia': cat or '', 'um': '',
                 'packing': 0, 'contado': 0, 'paletas': [], 'fotos': [], 'stock': []})
-            p['stock'].append({'empresa': EMPRESAS_OC[emp]['corto'], 'stock': int(x.stock_actual or 0)})
-    exacto = _verif_norm(q)
-    claves = sorted(res, key=lambda k: (k != exacto, not k.startswith(exacto), k))
-    mas = mas or len(claves) > tope
+            p['stock'].append({'empresa': EMPRESAS_OC[emp]['corto'], 'stock': int(stock or 0)})
+    exacto, suma = _verif_norm(q), lambda k: sum(x['stock'] for x in res[k]['stock'])
+    orden_de = {'nombre': lambda k: (_verif_norm(res[k]['descripcion']), k), 'stock_asc': lambda k: (suma(k), k), 'stock_desc': lambda k: (-suma(k), k)}
+    claves = sorted(res, key=orden_de.get(orden) or (lambda k: (k != exacto, not (exacto and k.startswith(exacto)), k)))
+    total = len(claves)
     res = {k: res[k] for k in claves[:tope]}
     codigos = [p['codigo'].upper() for p in res.values() if p['codigo']]
     bultos = (VerifBulto.query.filter(VerifBulto.packing_doc_id.is_(None), VerifBulto.anulado.is_(False), func.upper(VerifBulto.sku).in_(codigos))
@@ -385,7 +513,7 @@ def nc_api_inventario():
         p['paletas'] = _pki_rangos(p['paletas'])
         cal = p['calidad'].strip()
         p['segun'] = p['descripcion'] + (f' · {cal}' if cal and _verif_norm(cal) not in _verif_norm(p['descripcion']) else '')
-    return {'ok': True, 'productos': list(res.values()), 'mas': mas}
+    return {'ok': True, 'productos': list(res.values()), 'total': total}
 
 
 @app.route('/inventario/no-conformes/foto/<int:fid>')
@@ -442,15 +570,22 @@ def _nc_leer_items(crudos):
             else:
                 if campo == 'afectada' and not it['cant_afectada']:
                     errores.append(f'{quien}: escribe cuántas piezas tienen el problema.')
-        for m in (x.get('medidas') or [])[:12]:
-            m = {k: _nc_txt(m.get(k), 80) for k in ('que', 'segun', 'real')} if isinstance(m, dict) else {}
-            if m.get('segun') or m.get('real'):
-                if not m['que']:
-                    errores.append(f'{quien}: en la tabla de medidas falta decir qué se midió.')
-                it['medidas'].append(m)
-        for ft in x.get('fotos') or []:
+        def medidas(crudas, tope, donde):
+            buenas = []
+            for m in (crudas if isinstance(crudas, list) else [])[:tope]:
+                m = {k: _nc_txt(m.get(k), 80) for k in ('que', 'segun', 'real')} if isinstance(m, dict) else {}
+                if m.get('segun') or m.get('real'):
+                    if not m['que']:
+                        errores.append(f'{donde}: escribe qué se midió.')
+                    buenas.append(m)
+                elif m.get('que'):
+                    errores.append(f"{donde}: escribe el valor de «{m['que']}» según el packing o en lo que llegó.")
+            return buenas
+        it['medidas'] = medidas(x.get('medidas'), 12, quien)
+        for k, ft in enumerate(x.get('fotos') or [], start=1):
             if isinstance(ft, dict):
-                it['fotos'].append({'id': ft.get('id'), 'verif': ft.get('verif'), 'archivo': ft.get('archivo'), 'leyenda': _nc_txt(ft.get('leyenda'), 200)})
+                it['fotos'].append({'id': ft.get('id'), 'verif': ft.get('verif'), 'archivo': ft.get('archivo'), 'observacion': _nc_parrafo(ft.get('observacion'), 600),
+                                    'medidas': medidas(ft.get('medidas'), NC_MAX_MEDIDAS, f'{quien}, foto {k}')})
         if len(it['fotos']) > NC_MAX_FOTOS:
             errores.append(f'{quien}: máximo {NC_MAX_FOTOS} fotos.')
         items.append(it)
@@ -483,7 +618,8 @@ def _nc_guardar_fotos(r, item, nuevas, claves):
             s3_client.upload_fileobj(a.stream, S3_BUCKET_NAME, key, ExtraArgs={'ContentType': VERIF_DOC_EXT[ext]})
             claves.append(key)
             ft = NCFoto(s3_key=key)
-        ft.orden, ft.leyenda = n, x['leyenda'] or None
+        ft.orden, ft.leyenda, ft.observacion = n, None, x['observacion'] or None
+        ft.medidas = json.dumps(x['medidas'], ensure_ascii=False) if x['medidas'] else None
         quedan.append(ft)
     item.fotos = quedan
 
@@ -530,6 +666,11 @@ def nc_guardar():
             except ValueError:
                 errores.append('La fecha de llegada no es válida.')
     accion = f.get('accion') if f.get('accion') in NC_ACCIONES else None
+    anexo, hojas = f.get('anexo') if f.get('anexo') in NC_ANEXOS else None, sorted({int(x) for x in re.findall(r'\d{1,4}', f.get('anexo_paginas') or '')} - {0})[:NC_MAX_HOJAS]
+    if anexo:
+        propio = r and r.anexo_key and not sin and r.doc_id == f.get('doc_id', type=int)      # ya tiene su copia
+        if not (d and _nc_tipo_packing(d.s3_key) in ('pdf', 'imagen')) and not propio:
+            errores.append('Esta importación no tiene un PDF del packing list para incluirlo en el reporte.')
     if errores:
         return error('\n'.join(errores))
     quien, nuevo = session.get('nombre') or session.get('username') or '', r is None
@@ -553,6 +694,15 @@ def nc_guardar():
         r.explicacion = _nc_parrafo(f.get('explicacion'), 4000) or None
         r.accion, r.accion_detalle = accion, _nc_parrafo(f.get('accion_detalle'), 2000) or None
         db.session.flush()
+        antes = r.anexo_key
+        if not anexo:
+            r.anexo_key = r.anexo_origen = None
+        elif d and _nc_tipo_packing(d.s3_key) in ('pdf', 'imagen') and (not r.anexo_key or r.anexo_origen != d.s3_key):
+            r.anexo_key, r.anexo_origen = _verif_copiar_s3(d.s3_key, f'no_conformes/{r.id}'), d.s3_key
+            claves.append(r.anexo_key)
+        r.anexo, r.anexo_paginas = anexo, ','.join(map(str, hojas)) or None if anexo else None
+        if antes:
+            viejas.append(antes)
         tenia, quedan = {i.id: i for i in r.items}, []
         for n, x in enumerate(items, start=1):
             i = tenia.get(x['id']) or NCItem()
@@ -564,7 +714,7 @@ def nc_guardar():
             quedan.append(i)
         r.items = quedan
         db.session.flush()
-        siguen = {x.s3_key for i in quedan for x in i.fotos}
+        siguen = {x.s3_key for i in quedan for x in i.fotos} | {r.anexo_key}
         registrar_log(f"{'Creó' if nuevo else 'Editó'} el reporte de material no conforme {r.codigo} ({r.imp_txt}: {', '.join(i.codigo or i.descripcion[:30] for i in quedan)})",
                       'bi-exclamation-octagon', 'text-danger')
         db.session.commit()
@@ -624,7 +774,7 @@ def _nc_pdf(r):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfgen.canvas import Canvas
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image, KeepTogether
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image, KeepTogether, PageBreak
     emp, cfg = EMPRESAS_OC[r.empresa], _oc_cfg(r.empresa)
     color = colors.HexColor(TEMAS_PDF_OC[r.empresa]['azul'])
     linea, gris, tenue, rojo, rosa = (colors.HexColor(x) for x in ('#cbd5e1', '#f1f5f9', '#475569', '#b91c1c', '#fef2f2'))
@@ -663,7 +813,11 @@ def _nc_pdf(r):
     pares = [('Importación Nº', r.imp_numero), ('Fecha de llegada', fecha(r.imp_llegada)), ('Proveedor', r.imp_proveedor), ('Orden de compra', r.imp_ordenes),
              ('Se detectó el', fecha(r.fecha_deteccion)), ('Detectado por', r.detectado_por)]
     filas = [[Paragraph(a, B), Paragraph(e(b), N), Paragraph(c, B), Paragraph(e(d), N)] for (a, b), (c, d) in zip(pares[::2], pares[1::2])]
-    filas.append([Paragraph('Packing list', B), Paragraph(e(r.imp_titulo), N), '', ''])
+    anexo = _nc_anexo(r)
+    nota = ''
+    if anexo:
+        nota = ' <b>(no se pudo adjuntar)</b>' if anexo.get('error') else f" <b>(se adjunta al final: {anexo['n']} página{'s' if anexo['n'] > 1 else ''})</b>"
+    filas.append([Paragraph('Packing list', B), Paragraph(e(r.imp_titulo) + nota, N), '', ''])
     partes += [Table(filas, colWidths=[92, ancho / 2 - 92, 92, ancho / 2 - 92], style=[('GRID', (0, 0), (-1, -1), 0.4, linea), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('BACKGROUND', (0, 0), (0, -1), gris),
                ('BACKGROUND', (2, 0), (2, -2), gris), ('SPAN', (1, -1), (3, -1)), ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)]), Spacer(1, 10)]
     if r.explicacion:
@@ -677,6 +831,13 @@ def _nc_pdf(r):
         libre = (ancho - sum(fijo)) / 2
         partes += [Paragraph('Materiales observados', T), Table(filas, colWidths=[fijo[0], fijo[1], libre, libre, fijo[2], fijo[3]], repeatRows=1, style=[('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('BACKGROUND', (0, 0), (-1, 0), color),
                    ('LINEBELOW', (0, 0), (-1, -1), 0.4, linea), ('BOX', (0, 0), (-1, -1), 0.6, linea), ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)]), Spacer(1, 12)]
+    def medidas_pdf(lista, w):
+        filas = [[Paragraph('Qué se midió', B), Paragraph('Según packing', CB), Paragraph('En lo que llegó', CB)]]
+        for m in lista:
+            distinto = _verif_norm(m.get('segun')) != _verif_norm(m.get('real'))
+            filas.append([Paragraph(e(m.get('que')), N), Paragraph(e(m.get('segun')), C), Paragraph(f"<font color='#b91c1c'><b>{e(m.get('real'))}</b></font>" if distinto else e(m.get('real')), C)])
+        return Table(filas, colWidths=[w * .38, w * .31, w * .31], style=[('GRID', (0, 0), (-1, -1), 0.4, linea), ('BACKGROUND', (0, 0), (-1, 0), gris), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                     ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)])
     # --- un bloque por material
     for i in r.items:
         cab = Table([[Paragraph((f'{i.orden}. ' if len(r.items) > 1 else '') + ' · '.join(e(x) for x in (i.codigo, i.descripcion) if x), est('ic', fontName='Helvetica-Bold', fontSize=9.5, leading=12, textColor=colors.white))]],
@@ -694,33 +855,40 @@ def _nc_pdf(r):
                       style=[('BOX', (0, 0), (-1, -1), 0.6, linea), ('LINEAFTER', (0, 0), (-2, -1), 0.4, linea), ('VALIGN', (0, 0), (-1, 0), 'BOTTOM'), ('VALIGN', (0, 1), (-1, 1), 'TOP'), ('BOTTOMPADDING', (0, 0), (-1, 0), 0), ('BOTTOMPADDING', (0, 1), (-1, 1), 6)])
         bloque = [cab, versus, datos]
         if i.medidas_lista:
-            filas = [[Paragraph('Qué se midió o comparó', B), Paragraph('Según el packing', CB), Paragraph('En el material que llegó', CB)]]
-            for m in i.medidas_lista:
-                distinto = _verif_norm(m.get('segun')) != _verif_norm(m.get('real'))
-                filas.append([Paragraph(e(m.get('que')), N), Paragraph(e(m.get('segun')), C), Paragraph(f"<font color='#b91c1c'><b>{e(m.get('real'))}</b></font>" if distinto else e(m.get('real')), C)])
-            bloque += [Spacer(1, 6), Table(filas, colWidths=[ancho * .4, ancho * .3, ancho * .3], style=[('GRID', (0, 0), (-1, -1), 0.4, linea), ('BACKGROUND', (0, 0), (-1, 0), gris), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')])]
+            bloque += [Spacer(1, 6), medidas_pdf(i.medidas_lista, ancho)]
         partes.append(KeepTogether(bloque))
         if i.observacion:
             partes += [Spacer(1, 6), Paragraph('<b>Observación:</b> ' + e(i.observacion), G)]
         partes.append(Spacer(1, 8))
-        # fotos de a dos; la última impar (o la única) va sola y más grande
-        lista = list(i.fotos)
-        for k in range(0, len(lista), 2):
-            par = lista[k:k + 2]
+        # fotos: con medidas o texto largo van una por fila, con su información al lado; las demás de a dos
+        def imagen(x, w, tope):
+            ft = fotos.get(x.s3_key)
+            if not ft:
+                return Paragraph('No se pudo cargar esta foto', est('nf', alignment=1, textColor=rojo))
+            esc = min(w / ft[1], tope / ft[2])
+            return Image(io.BytesIO(ft[0].getvalue()), width=ft[1] * esc, height=ft[2] * esc)
+        nombre = lambda n: f"<b>Foto {f'{i.orden}.{n}' if len(r.items) > 1 else n}</b>"
+        marco = [('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4), ('TOPPADDING', (0, 0), (-1, 0), 4)]
+        lista, k = list(enumerate(i.fotos, start=1)), 0
+        while k < len(lista):
+            n, x = lista[k]
+            con_info = lambda f: bool(f.medidas_lista) or len(f.texto) > 90 or '\n' in f.texto
+            if con_info(x):
+                info = [Paragraph(nombre(n), est('fn', fontSize=9.5, leading=13))]
+                if x.medidas_lista:
+                    info += [Spacer(1, 3), medidas_pdf(x.medidas_lista, ancho * .5 - 14)]
+                if x.texto:
+                    info += [Spacer(1, 5), Paragraph(e(x.texto), G)]
+                partes += [Table([[imagen(x, ancho * .5 - 8, 240), info]], colWidths=[ancho * .5] * 2, style=marco + [('BOX', (0, 0), (-1, -1), 0.6, linea), ('ALIGN', (0, 0), (0, 0), 'CENTER'), ('VALIGN', (0, 0), (0, 0), 'MIDDLE'),
+                                 ('VALIGN', (1, 0), (1, 0), 'TOP'), ('RIGHTPADDING', (1, 0), (1, 0), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)], splitByRow=0), Spacer(1, 8)]
+                k += 1
+                continue
+            par = [lista[k]] + ([lista[k + 1]] if k + 1 < len(lista) and not con_info(lista[k + 1][1]) else [])
+            k += len(par)
             w, tope = (ancho / 2, 200) if len(par) == 2 else (ancho * .72, 270)
-            fila_f, fila_t = [], []
-            for n, x in enumerate(par, start=k + 1):
-                ft = fotos.get(x.s3_key)
-                if ft:
-                    esc = min((w - 8) / ft[1], tope / ft[2])
-                    ft[0].seek(0)
-                    fila_f.append(Image(io.BytesIO(ft[0].getvalue()), width=ft[1] * esc, height=ft[2] * esc))
-                else:
-                    fila_f.append(Paragraph('No se pudo cargar esta foto', est('nf', alignment=1, textColor=rojo)))
-                fila_t.append(Paragraph(f"<b>Foto {f'{i.orden}.{n}' if len(r.items) > 1 else n}</b>" + (f' · {e(x.leyenda)}' if x.leyenda else ''), est('lf', fontSize=8, leading=10, alignment=1)))
-            partes += [Table([fila_f, fila_t], colWidths=[w] * len(par), hAlign='CENTER', style=[('BOX', (c, 0), (c, 1), 0.6, linea) for c in range(len(par))]
-                             + [('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'), ('VALIGN', (0, 1), (-1, 1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
-                                ('TOPPADDING', (0, 0), (-1, 0), 4), ('BOTTOMPADDING', (0, 1), (-1, 1), 5)], splitByRow=0), Spacer(1, 8)]
+            partes += [Table([[imagen(x, w - 8, tope) for _n, x in par], [Paragraph(nombre(n) + (f' · {e(x.texto)}' if x.texto else ''), est('lf', fontSize=8, leading=10, alignment=1)) for n, x in par]],
+                             colWidths=[w] * len(par), hAlign='CENTER', style=marco + [('BOX', (c, 0), (c, 1), 0.6, linea) for c in range(len(par))]
+                             + [('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'), ('VALIGN', (0, 1), (-1, 1), 'TOP'), ('BOTTOMPADDING', (0, 1), (-1, 1), 5)], splitByRow=0), Spacer(1, 8)]
         partes.append(Spacer(1, 6))
     if (r.accion and r.accion != 'INTERNO') or r.accion_detalle:
         partes += [KeepTogether([Paragraph('Qué se solicita', T)] + ([Paragraph(f'<b>{e(NC_ACCIONES[r.accion])}</b>', G)] if r.accion and r.accion != 'INTERNO' else [])
@@ -728,6 +896,12 @@ def _nc_pdf(r):
     firma = lambda t, n: [Paragraph(t, CB), Paragraph(e(n) if n else '&nbsp;', C)]
     partes.append(KeepTogether([Spacer(1, 46), Table([[firma('Detectado por', r.detectado_por), '', firma('Gerencia', r.creado_por)]], colWidths=[ancho * .38, ancho * .24, ancho * .38],
                                                      style=[('LINEABOVE', (0, 0), (0, 0), 0.7, colors.black), ('LINEABOVE', (2, 0), (2, 0), 0.7, colors.black)])]))
+
+    if anexo and anexo.get('imagenes'):
+        for k, (n, b, w_, h_) in enumerate(anexo['imagenes']):
+            esc = min(ancho / w_, 715 / h_)
+            partes += [PageBreak(), Paragraph('Packing list de la importación' + (f" · página {n} de {anexo['total']}" if anexo['total'] > 1 else ''), T), Spacer(1, 4),
+                       Table([[Image(b, width=w_ * esc, height=h_ * esc)]], hAlign='CENTER', style=[('BOX', (0, 0), (-1, -1), 0.6, linea)] + [(x, (0, 0), (-1, -1), 0) for x in ('LEFTPADDING', 'RIGHTPADDING', 'TOPPADDING', 'BOTTOMPADDING')])]
 
     pie = f"{r.codigo} · {r.imp_txt}" + (f' · {_pk_prov_corto(r.imp_proveedor)}' if r.imp_proveedor else '')
 
@@ -751,6 +925,12 @@ def _nc_pdf(r):
             super().save()
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=24, bottomMargin=34, title=f'{r.codigo} · Material no conforme · {r.imp_txt}', author=emp['nombre']).build(partes, canvasmaker=Numerado)
+    if anexo and anexo.get('pdf'):
+        from pypdf import PdfReader, PdfWriter
+        todo, sale = PdfWriter(clone_from=PdfReader(buf)), io.BytesIO()
+        todo.append(io.BytesIO(anexo['pdf']), import_outline=False)
+        todo.write(sale)
+        return sale.getvalue()
     return buf.getvalue()
 
 

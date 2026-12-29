@@ -1230,6 +1230,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
 - v48.4 · MATERIAL NO CONFORME: el buscador del reporte busca a la vez en el picking y en el INVENTARIO (`nc_api_inventario`, las dos empresas, uno
   por código; trae fotos y paletas de bultos verificados sin packing). Si la importación no está registrada: opción "No está en la lista" →
   Nº / proveedor / llegada escritos a mano (`doc_id=sin`, NCReporte.doc_id vacío); después se puede editar y elegir la importación real.
+- v48.5 · MATERIAL NO CONFORME: el paso 2 usa los filtros de la Vista General (texto, inventario, familia, calidad, orden; se puede elegir solo por
+  familia o calidad). Las medidas y la observación van en cada FOTO (`NCFoto.medidas/observacion`; las del ítem quedan solo para reportes viejos).
+  Packing list dentro del PDF (`NCReporte.anexo`): COMPLETO = hojas originales al final (pypdf), CAPTURAS = imágenes (pypdfium2, con candado porque no
+  admite dos usos a la vez); se eligen las hojas y se guarda una copia del archivo con el reporte. Si algo falla, el PDF sale igual y lo dice.
 
 ## Pruebas (en el entorno de Claude)
 

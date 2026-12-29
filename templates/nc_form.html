@@ -21,17 +21,22 @@
   .nc-item > .cuerpo { padding: 14px; }
   .nc-mal textarea { background: #fef2f2; border-color: #fca5a5; }
   .nc-med { display: grid; grid-template-columns: 1.4fr 1fr 1fr 36px; gap: 6px; margin-bottom: 6px; }
-  .nc-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-  .nc-foto { position: relative; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #fff; }
-  .nc-foto img { width: 100%; height: 120px; object-fit: cover; display: block; background: #f1f5f9; }
-  .nc-foto input { border: 0; border-top: 1px solid #e2e8f0; width: 100%; font-size: .78rem; padding: 6px 8px; }
-  .nc-foto button { position: absolute; top: 5px; right: 5px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(15,23,42,.78); color: #fff; }
+  .nc-fotos { display: grid; gap: 10px; }
+  .nc-foto { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; background: #fff; }
+  .nc-foto .img { position: relative; } .nc-foto img { width: 100%; height: 190px; object-fit: contain; display: block; background: #f1f5f9; border-radius: 8px; }
+  .nc-foto .img span { position: absolute; left: 6px; top: 6px; background: rgba(15,23,42,.78); color: #fff; border-radius: 6px; padding: 1px 8px; font-size: .76rem; font-weight: 600; }
+  .nc-foto .img button { position: absolute; top: 5px; right: 5px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(15,23,42,.78); color: #fff; }
+  .nc-filtros { display: grid; grid-template-columns: 2fr 1fr 1.5fr 1.3fr 1.2fr; gap: 8px; margin-bottom: 8px; } .nc-filtros > div { min-width: 0; }
+  .nc-hojas { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; max-height: 430px; overflow: auto; margin-top: 10px; }
+  .nc-hojas label { border: 2px solid #e2e8f0; border-radius: 10px; padding: 6px; margin: 0; cursor: pointer; font-weight: 400; } .nc-hojas label:has(:checked) { border-color: #2563eb; background: #eff6ff; }
+  .nc-hojas img { width: 100%; height: 130px; object-fit: contain; display: block; margin-bottom: 5px; background: #fff; }
   .nc-zona { border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 12px; margin-top: 10px; } .nc-zona.encima { border-color: #2563eb; background: #eff6ff; }
   .nc-verif { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .nc-verif button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: none; position: relative; }
   .nc-verif img { width: 64px; height: 64px; object-fit: cover; display: block; } .nc-verif button:hover { border-color: #2563eb; } .nc-verif button:disabled { opacity: .35; }
   .nc-barra { position: sticky; bottom: 0; z-index: 20; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; }
   .nc .select2-container { width: 100% !important; } .nc .select2-selection--single { height: 40px !important; padding: 5px 4px; border-color: #ced4da !important; } .nc .select2-selection__arrow { height: 38px !important; }
-  @media (max-width: 640px) { .nc-med { grid-template-columns: 1fr 1fr 36px; } .nc-med > :first-child { grid-column: 1 / -1; } }
+  @media (max-width: 800px) { .nc-filtros { grid-template-columns: 1fr 1fr; } .nc-filtros > :first-child { grid-column: 1 / -1; } .nc-foto { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) { .nc-med { grid-template-columns: calc(50% - 3px) 1fr 36px; margin-bottom: 12px; } .nc-med > :nth-child(1) { grid-area: 1 / 1 / 2 / 3; } .nc-med > :nth-child(2) { grid-area: 2 / 1; } .nc-med > :nth-child(3) { grid-area: 2 / 2 / 3 / 4; } .nc-med > :nth-child(4) { grid-area: 1 / 3; } }
 </style>
 <div class="nc">
   <div class="caja">
@@ -52,7 +57,14 @@
   <div class="caja d-none" id="ncPaso2">
     <h2>2. ¿Qué material llegó mal?</h2>
     <div id="ncBuscador">
-      <input id="ncFiltro" class="form-control mb-2" type="search" autocomplete="off" placeholder="Código, medida o calidad…" aria-label="Buscar en el picking y en el inventario">
+      <div class="nc-filtros">
+        <div><label for="ncFiltro">Buscar</label><input id="ncFiltro" class="form-control" type="search" autocomplete="off" placeholder="Código o descripción…"></div>
+        <div><label for="ncfEmp">Inventario</label><select id="ncfEmp" class="form-select"><option value="">Ambos</option>{% for k, v in oc_empresas.items() %}<option value="{{ k }}">Solo {{ v.corto }}</option>{% endfor %}</select></div>
+        <div><label for="ncfFam">Familia</label><select id="ncfFam" class="form-select"><option value=""></option></select></div>
+        <div><label for="ncfCal">Calidad</label><select id="ncfCal" class="form-select"><option value=""></option></select></div>
+        <div><label for="ncfOrd">Ordenar por</label><select id="ncfOrd" class="form-select"><option value="sku">Código</option><option value="nombre">Descripción (A-Z)</option><option value="stock_desc">Stock (mayor a menor)</option><option value="stock_asc">Stock (menor a mayor)</option></select></div>
+      </div>
+      <button type="button" class="btn btn-link btn-sm p-0 mb-2 d-none" id="ncLimpiar">Limpiar filtros</button>
       <div class="nc-prods" id="ncProds"></div>
       <button type="button" class="btn btn-link btn-sm px-0 mt-1" id="ncMano">No está en el picking ni en el inventario: escribirlo a mano</button>
     </div>
@@ -73,6 +85,19 @@
     </div>
   </div>
 
+  <div class="caja d-none" id="ncPaso4">
+    <h2>4. Packing list de la importación dentro del PDF</h2>
+    <div id="ncAnexoNo" class="small text-muted d-none"></div>
+    <div id="ncAnexoSi">
+      <div class="d-flex flex-column gap-1">
+        {% for k, t, x in [('COMPLETO', 'Hojas originales', 'se agregan al final del reporte, tal como las envió el proveedor'), ('CAPTURAS', 'Como capturas', 'cada hoja va como imagen dentro del reporte, con título y número de página'), ('', 'No incluirlo', '')] %}
+        <div class="form-check"><input class="form-check-input" type="radio" name="ncAnexo" id="ncAnexo{{ loop.index }}" value="{{ k }}"><label class="form-check-label" for="ncAnexo{{ loop.index }}">{{ t }}{% if x %}<span class="op">: {{ x }}</span>{% endif %}</label></div>
+        {% endfor %}
+      </div>
+      <div id="ncHojasCaja" class="mt-3"><div class="d-flex flex-wrap align-items-center gap-2"><span class="small" id="ncHojasTxt"></span><button type="button" class="btn btn-link btn-sm p-0 d-none" id="ncHojasTodas"></button></div><div class="nc-hojas" id="ncHojas"></div></div>
+    </div>
+  </div>
+
   <div class="nc-barra d-flex flex-wrap align-items-center gap-2 shadow-sm">
     <div class="me-auto small" id="ncResumen">Elige la importación para empezar.</div>
     <a class="btn btn-light border" href="{{ url_for('nc_ver', rid=r.id) if r else url_for('nc_lista') }}">Cancelar</a>
@@ -84,7 +109,8 @@
 (function () {
   var $ = function (i) { return document.getElementById(i); }, PROBLEMAS = {{ problemas|tojson }}, DATOS = {{ datos|tojson }}, RID = {{ (r.id if r else None)|tojson }};
   var MAX_FOTOS = {{ max_fotos }}, MAX_TOTAL = {{ max_total }}, MAX_ITEMS = {{ max_items }}, URL_IMP = {{ url_for('nc_api_importacion', did=0)|tojson }}, URL_INV = {{ url_for('nc_api_inventario')|tojson }};
-  var inv = { q: '', lista: [], estado: '', mas: false }, turnoInv = 0, esperaInv = null;      // lo encontrado en el inventario
+  var FAMILIAS = {{ familias|tojson }}, MAX_MED = {{ max_medidas }}, URL_PACK = {{ url_for('nc_api_packing', did=0)|tojson }}, ANEXO = {{ {'modo': r.anexo or '', 'hojas': r.anexo_paginas or '', 'nuevo': false} |tojson if r else {'modo': 'COMPLETO', 'hojas': '', 'nuevo': true}|tojson }};
+  var inv = { lista: [], estado: '', total: 0 }, tope = 40, turnoInv = 0, esperaInv = null;      // lo encontrado en el inventario
   var productos = [], tarjetas = [], docActual = '', sucio = false, enviando = false, sec = 0, pedido = 0;
   var fmt = function (n) { return Number(n || 0).toLocaleString('en-US'); };
   var norm = function (t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); };
@@ -105,11 +131,11 @@
   function icono(c) { return el('i', { cls: 'bi ' + c, 'aria-hidden': 'true' }); }
 
   // ---------- 1. importación
-  function abrirPasos() { $('ncPaso2').classList.remove('d-none'); $('ncPaso3').classList.remove('d-none'); $('ncGuardar').disabled = false; pintarProductos(); tarjetas.forEach(function (t) { t.fotosVerif(); }); resumen(); }
+  function abrirPasos() { $('ncPaso2').classList.remove('d-none'); $('ncPaso3').classList.remove('d-none'); $('ncPaso4').classList.remove('d-none'); $('ncGuardar').disabled = false; pintarProductos(); tarjetas.forEach(function (t) { t.fotosVerif(); }); resumen(); }
   function cargarDoc(id, primera) {
     var turno = ++pedido; docActual = id;
     $('ncSin').classList.toggle('d-none', id !== 'sin');
-    if (id === 'sin') { productos = []; $('ncDocInfo').textContent = ''; abrirPasos(); if (!primera) $('ncImpNum').focus(); return Promise.resolve(); }
+    if (id === 'sin') { productos = []; $('ncDocInfo').textContent = ''; anexoDe('sin'); abrirPasos(); if (!primera) $('ncImpNum').focus(); return Promise.resolve(); }
     $('ncDocInfo').textContent = 'Buscando los productos…'; $('ncGuardar').disabled = true;
     return fetch(URL_IMP.replace(/0$/, id), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
       if (turno !== pedido) return;
@@ -121,6 +147,7 @@
       var otros = d.reportes.filter(function (x) { return x.id !== RID; });
       if (otros.length) info.appendChild(el('div', { cls: 'alert alert-warning small py-2 mt-2 mb-0' }, ['Esta importación ya tiene reporte: '].concat(otros.map(function (x, i) { return el('span', {}, [i ? ', ' : '', el('a', { href: x.url, target: '_blank', text: x.codigo }), ' (' + x.items.join(', ') + ')']); }))));
       if (!(primera && RID)) $('ncEmpresa').value = d.empresa;
+      anexoDe(d.sin ? '' : d.packing, primera);
       abrirPasos();
     }).catch(function (e) {
       if (turno !== pedido) return;
@@ -128,11 +155,50 @@
       $('ncDocInfo').appendChild(el('div', { cls: 'text-danger small mt-2' }, ['No se pudieron cargar los productos. ', el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'Intentar otra vez', on: { click: function () { cargarDoc(id, primera); } } })]));
     });
   }
+  // ---------- 4. packing list dentro del PDF
+  var hojas = { doc: '', total: 0, sel: null, turno: 0 };
+  function modoAnexo() { var x = document.querySelector('[name=ncAnexo]:checked'); return hojas.hay && x ? x.value : ''; }
+  function anexoDe(tipo, primera) {
+    hojas.hay = tipo === 'pdf' || tipo === 'imagen'; hojas.doc = ''; hojas.total = 0; hojas.turno++; $('ncHojas').textContent = '';
+    hojas.sel = primera && ANEXO.hojas ? ANEXO.hojas.split(',').map(Number) : null;      // null = todas
+    $('ncAnexoSi').classList.toggle('d-none', !hojas.hay); $('ncAnexoNo').classList.toggle('d-none', hojas.hay);
+    $('ncAnexoNo').textContent = tipo === 'sin' ? 'Esta importación todavía no está registrada. Cuando la registres con su PDF, edita el reporte, elígela arriba y podrás incluirlo.' : tipo === 'otro' ? 'El packing de esta importación es un Excel y no se puede poner dentro del PDF. Súbelo como PDF para incluirlo.' : 'Esta importación todavía no tiene su PDF adjunto. Súbelo en la orden de compra, en «Packing y paletas», y edita el reporte para incluirlo.';
+    if (primera || !document.querySelector('[name=ncAnexo]:checked')) document.querySelectorAll('[name=ncAnexo]').forEach(function (x) { x.checked = x.value === ANEXO.modo; });
+    verHojas();
+  }
+  function verHojas() {
+    var m = modoAnexo(); $('ncHojasCaja').classList.toggle('d-none', !m); if (!m || hojas.doc === docActual) return;
+    var turno = ++hojas.turno, id = docActual; hojas.doc = id; $('ncHojasTxt').textContent = 'Cargando las hojas del packing…'; $('ncHojasTodas').classList.add('d-none'); $('ncHojas').textContent = '';
+    fetch(URL_PACK.replace(/0$/, id), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
+      if (turno !== hojas.turno) return; if (!d.ok) throw new Error(d.msg);
+      hojas.total = d.hojas.length;
+      d.hojas.forEach(function (h) {
+        $('ncHojas').appendChild(el('label', {}, [el('img', { src: h.img, alt: '' }), el('input', { type: 'checkbox', cls: 'form-check-input me-1', value: h.n, checked: !hojas.sel || hojas.sel.indexOf(h.n) >= 0, on: { change: contarHojas } }), 'Hoja ' + h.n]));
+      });
+      hojas.mas = d.total > d.hojas.length ? ' (el packing tiene ' + d.total + ' hojas; entran las primeras ' + d.hojas.length + ')' : ''; contarHojas();
+    }).catch(function () {
+      if (turno !== hojas.turno) return; hojas.doc = '';
+      $('ncHojasTxt').textContent = 'No se pudieron mostrar las hojas. '; $('ncHojasTxt').appendChild(el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'Intentar otra vez', on: { click: verHojas } }));
+    });
+  }
+  function elegidas() { return Array.prototype.map.call($('ncHojas').querySelectorAll(':checked'), function (x) { return Number(x.value); }); }
+  function contarHojas() {
+    var n = elegidas(); hojas.sel = n.length === hojas.total ? null : n;
+    $('ncHojasTxt').textContent = (hojas.total === 1 ? (n.length ? 'Se incluye la única hoja' : 'Ninguna hoja elegida') : 'Se incluyen ' + n.length + ' de ' + hojas.total + ' hojas') + (hojas.mas || '');
+    $('ncHojasTodas').classList.toggle('d-none', hojas.total < 2); $('ncHojasTodas').textContent = n.length === hojas.total ? 'Quitar todas' : 'Elegir todas';
+  }
+  $('ncHojasTodas').addEventListener('click', function () { var v = elegidas().length !== hojas.total; $('ncHojas').querySelectorAll('input').forEach(function (x) { x.checked = v; }); contarHojas(); sucio = true; });
+  document.querySelectorAll('[name=ncAnexo]').forEach(function (x) { x.addEventListener('change', function () { sucio = true; verHojas(); }); });
+
+  // ---------- 2. buscar con los filtros del inventario
+  function filtros() { return { q: $('ncFiltro').value.trim(), emp: $('ncfEmp').value, familia: $('ncfFam').value || '', calidad: $('ncfCal').value || '', orden: $('ncfOrd').value }; }
+  function pideInv(f) { return f.q.length > 1 || f.familia || f.calidad; }
   function pintarProductos() {
-    var q = norm($('ncFiltro').value).split(/\s+/).filter(Boolean), caja = $('ncProds'); caja.textContent = '';
+    var f = filtros(), q = norm(f.q).split(/\s+/).filter(Boolean), caja = $('ncProds'); caja.textContent = '';
     var usados = tarjetas.map(function (t) { return t.clave; });
-    var lista = productos.filter(function (p) { var t = norm([p.codigo, p.descripcion, p.calidad, p.familia, p.paletas].join(' ')); return q.every(function (x) { return t.indexOf(x) >= 0; }); });
-    var enPicking = productos.map(clave), deInv = q.length ? inv.lista : [];
+    var lista = productos.filter(function (p) { var t = norm([p.codigo, p.descripcion, p.calidad, p.familia, p.paletas].join(' ')); return q.every(function (x) { return t.indexOf(x) >= 0; }) && norm(p.familia).indexOf(norm(f.familia)) >= 0 && norm(p.calidad).indexOf(norm(f.calidad)) >= 0; });
+    var enPicking = productos.map(clave), deInv = pideInv(f) ? inv.lista : [], hay = q.length || f.familia || f.calidad;
+    $('ncLimpiar').classList.toggle('d-none', !(hay || f.emp || f.orden !== 'sku'));
     deInv.forEach(function (p) { var k = enPicking.indexOf(clave(p)); if (k >= 0 && lista.indexOf(productos[k]) < 0) lista.push(productos[k]); });      // el inventario busca más flexible
     deInv = deInv.filter(function (p) { return enPicking.indexOf(clave(p)) < 0; });
     var grupo = function (t) { caja.appendChild(el('div', { cls: 'nc-grupo', text: t })); }, nota = function (t) { caja.appendChild(el('div', { cls: 'p-3 small text-muted', text: t })); };
@@ -141,24 +207,26 @@
       caja.appendChild(el('div', { cls: 'nc-prod' }, [el('div', {}, [el('b', { text: p.codigo ? p.codigo + ' ' : '' }), p.descripcion, el('small', { text: det })]),
         el('button', { type: 'button', cls: 'btn btn-sm ' + (ya ? 'btn-light border' : 'btn-outline-danger'), disabled: ya, text: ya ? 'Agregado' : 'Llegó mal', 'aria-label': (ya ? 'Agregado: ' : 'Llegó mal: ') + (p.codigo || p.descripcion), on: { click: function () { agregar(p, true); } } })]));
     }
-    if (productos.length && (lista.length || q.length)) { grupo('En este picking'); lista.forEach(fila); if (!lista.length) nota('Ningún producto de este picking coincide.'); }
-    if (!q.length) { nota(productos.length ? '¿No está aquí? Escribe su código o medida y también se busca en el inventario.' : (docActual === 'sin' ? '' : 'Este picking todavía no tiene sus productos cargados. ') + 'Escribe el código o la medida para elegir el material del inventario.'); return; }
-    grupo(productos.length ? 'En el inventario (no figura en este picking)' : 'En el inventario');
+    if (productos.length && (lista.length || hay)) { grupo('En este picking'); lista.forEach(fila); if (!lista.length) nota('Ningún producto de este picking coincide.'); }
+    if (!hay) { nota(productos.length ? '¿No está aquí? Escribe su código o elige familia o calidad, y también se busca en el inventario.' : (docActual === 'sin' ? '' : 'Este picking todavía no tiene sus productos cargados. ') + 'Escribe el código o la medida, o elige familia o calidad, para ver los materiales del inventario.'); return; }
+    grupo((productos.length ? 'En el inventario (no figura en este picking)' : 'En el inventario') + (inv.estado === 'listo' && deInv.length ? ' · ' + (inv.lista.length < inv.total ? 'primeros ' + fmt(deInv.length) + ' de ' + fmt(inv.total) : fmt(deInv.length) + (deInv.length === 1 ? ' encontrado' : ' encontrados')) : ''));
     deInv.forEach(fila);
     if (inv.estado === 'corto') nota('Escribe al menos 2 letras o números.');
     else if (inv.estado === 'error') caja.appendChild(el('div', { cls: 'p-3 small text-danger' }, ['No se pudo buscar en el inventario. ', el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0 align-baseline', text: 'Intentar otra vez', on: { click: buscarInv } })]));
     else if (inv.estado === 'buscando') { if (!deInv.length) nota('Buscando en el inventario…'); }
     else if (!deInv.length) nota('Ningún otro producto del inventario coincide.');
-    else if (inv.mas) nota('Hay más resultados: escribe algo más para acotar.');
+    else if (inv.lista.length < inv.total && tope < 400) caja.appendChild(el('div', { cls: 'p-2 text-center' }, [el('button', { type: 'button', cls: 'btn btn-light border btn-sm', text: 'Ver más', on: { click: function () { tope = tope < 100 ? 100 : tope * 2; buscarInv(true); } } })]));
+    else if (inv.lista.length < inv.total) nota('Usa más filtros para ver el resto.');
   }
-  function buscarInv() {
-    var q = $('ncFiltro').value.trim(), turno = ++turnoInv;
-    if (q.length < 2) { inv = { q: q, lista: [], estado: q ? 'corto' : '', mas: false }; pintarProductos(); return; }
-    inv.estado = 'buscando'; pintarProductos();
-    fetch(URL_INV + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
+  function buscarInv(mas) {
+    var f = filtros(), turno = ++turnoInv; if (mas !== true) tope = 40;
+    if (!pideInv(f)) { inv = { lista: [], estado: f.q ? 'corto' : '', total: 0 }; pintarProductos(); return; }
+    var y = $('ncProds').scrollTop; inv.estado = 'buscando'; if (mas !== true) { inv.lista = []; pintarProductos(); }
+    f.n = Math.min(tope, 400);
+    fetch(URL_INV + '?' + new URLSearchParams(f), { headers: { 'Accept': 'application/json' } }).then(function (x) { return x.json(); }).then(function (d) {
       if (turno !== turnoInv) return; if (!d.ok) throw new Error(d.msg);
-      inv = { q: q, lista: d.productos, estado: 'listo', mas: d.mas }; pintarProductos();
-    }).catch(function () { if (turno === turnoInv) { inv = { q: q, lista: [], estado: 'error', mas: false }; pintarProductos(); } });
+      inv = { lista: d.productos, estado: 'listo', total: d.total }; pintarProductos(); if (mas === true) $('ncProds').scrollTop = y;
+    }).catch(function () { if (turno === turnoInv) { inv = { lista: [], estado: 'error', total: 0 }; pintarProductos(); } });
   }
   function clave(p) { return norm(p.codigo) || norm(p.descripcion); }
 
@@ -190,14 +258,23 @@
       var fila = el('div', { cls: 'nc-med' }, [f.que, f.segun, f.real, el('button', { type: 'button', cls: 'btn btn-sm btn-light border', 'aria-label': 'Quitar esta medida', on: { click: function () { t.medidas.splice(t.medidas.indexOf(f), 1); fila.remove(); sucio = true; } } }, [icono('bi-x-lg')])]);
       t.medidas.push(f); medidas.appendChild(fila); return f;
     }
-    (p.medidas || []).forEach(medida);
+    (p.medidas || []).forEach(medida);          // reportes hechos antes de la v48.5: las medidas y la observación eran del material
     // fotos
     t.pintarFotos = function () {
       cajaFotos.textContent = ''; cuenta.textContent = ' ' + t.fotos.length + ' de ' + MAX_FOTOS;
       t.fotos.forEach(function (ft, n) {
-        cajaFotos.appendChild(el('div', { cls: 'nc-foto' }, [el('a', { href: ft.url, target: '_blank' }, [el('img', { src: ft.url, alt: 'Foto ' + (n + 1) })]),
-          el('input', { maxlength: 200, placeholder: 'Qué se ve en la foto', 'aria-label': 'Qué se ve en la foto ' + (n + 1), value: ft.leyenda || '', on: { input: function () { ft.leyenda = this.value; sucio = true; } } }),
-          el('button', { type: 'button', 'aria-label': 'Quitar la foto ' + (n + 1), on: { click: function () { t.fotos.splice(t.fotos.indexOf(ft), 1); if (ft.archivo) URL.revokeObjectURL(ft.url); sucio = true; t.pintarFotos(); t.fotosVerif(); resumen(); } } }, [icono('bi-x-lg')])]));
+        ft.medidas = ft.medidas && ft.medidas.length ? ft.medidas : [{}];
+        var filas = el('div'), otra = el('button', { type: 'button', cls: 'btn btn-link btn-sm p-0', text: 'Agregar otra medida', on: { click: function () { var m = {}; ft.medidas.push(m); fila(m).focus(); } } });
+        function fila(m) {
+          var c = function (k, txt) { return el('input', { cls: 'form-control form-control-sm', maxlength: 80, placeholder: txt, 'aria-label': txt + ', foto ' + (n + 1), value: m[k] || '', on: { input: function () { m[k] = this.value; sucio = true; } } }); };
+          var a = c('que', 'Qué se midió (ej. entre caras)'), f = el('div', { cls: 'nc-med' }, [a, c('segun', 'Según packing'), c('real', 'En lo que llegó'), el('button', { type: 'button', cls: 'btn btn-sm btn-light border', 'aria-label': 'Quitar esta medida', on: { click: function () { ft.medidas.splice(ft.medidas.indexOf(m), 1); f.remove(); sucio = true; if (!ft.medidas.length) { var v = {}; ft.medidas.push(v); fila(v); } otra.classList.toggle('d-none', ft.medidas.length >= MAX_MED); } } }, [icono('bi-x-lg')])]);
+          filas.appendChild(f); otra.classList.toggle('d-none', ft.medidas.length >= MAX_MED); return a;
+        }
+        ft.medidas.forEach(fila);
+        cajaFotos.appendChild(el('div', { cls: 'nc-foto' }, [el('div', { cls: 'img' }, [el('a', { href: ft.url, target: '_blank' }, [el('img', { src: ft.url, alt: 'Foto ' + (n + 1) })]), el('span', { text: 'Foto ' + (n + 1) }),
+          el('button', { type: 'button', 'aria-label': 'Quitar la foto ' + (n + 1), on: { click: function () { t.fotos.splice(t.fotos.indexOf(ft), 1); if (ft.archivo) URL.revokeObjectURL(ft.url); sucio = true; t.pintarFotos(); t.fotosVerif(); resumen(); } } }, [icono('bi-x-lg')])]),
+          el('div', {}, [el('div', { cls: 'rot' }, ['Medidas comparadas', el('span', { cls: 'op', text: ' (opcional, sirve de prueba)' })]), filas, otra,
+            campo('Observación', el('textarea', { cls: 'form-control form-control-sm', rows: 2, maxlength: 600, placeholder: 'Qué demuestra esta foto', value: ft.observacion || '', on: { input: function () { ft.observacion = this.value; sucio = true; } } }), 'mt-2', true)])]));
       });
     };
     t.fotosVerif = function () {
@@ -205,7 +282,7 @@
       var pr = productos.find(function (x) { return clave(x) === t.clave; }) || (p.stock ? p : null); if (!pr || !pr.fotos.length) return;
       cajaVerif.appendChild(el('div', { cls: 'small mt-2 text-muted', text: 'Fotos que almacén ya tomó en la verificación por bulto. Toca una para usarla:' }));
       cajaVerif.appendChild(el('div', { cls: 'nc-verif' }, pr.fotos.map(function (v) {
-        return el('button', { type: 'button', title: v.txt, 'aria-label': 'Usar la foto de ' + v.txt, disabled: t.fotos.some(function (x) { return x.verif === v.id; }), on: { click: function () { if (cabe(t, 1)) { t.fotos.push({ verif: v.id, url: v.url, leyenda: '' }); sucio = true; t.pintarFotos(); t.fotosVerif(); resumen(); } } } }, [el('img', { src: v.url, alt: '', loading: 'lazy' })]);
+        return el('button', { type: 'button', title: v.txt, 'aria-label': 'Usar la foto de ' + v.txt, disabled: t.fotos.some(function (x) { return x.verif === v.id; }), on: { click: function () { if (cabe(t, 1)) { t.fotos.push({ verif: v.id, url: v.url }); sucio = true; t.pintarFotos(); t.fotosVerif(); resumen(); } } } }, [el('img', { src: v.url, alt: '', loading: 'lazy' })]);
       })));
     };
     function sumar(archivos) {
@@ -213,7 +290,7 @@
       imgs.slice(0, n).reduce(function (antes, f) {          // una tras otra: quedan en el orden en que se eligieron
         return antes.then(function () { return achicar(f); }).then(function (b) {
           if (!b) { Swal.fire({ icon: 'warning', text: '«' + f.name + '» no se pudo leer. Usa una foto JPG o PNG.' }); return; }
-          t.fotos.push({ archivo: b, url: URL.createObjectURL(b), leyenda: '' }); sucio = true; t.pintarFotos(); resumen();
+          t.fotos.push({ archivo: b, url: URL.createObjectURL(b) }); sucio = true; t.pintarFotos(); resumen();
         });
       }, Promise.resolve());
     }
@@ -234,11 +311,11 @@
           campo('Según el packing', i.segun, 'col-12 col-md-6'), campo('Lo que llegó en realidad', i.recibido, 'col-12 col-md-6 nc-mal'),
           campo('Cantidad con el problema', i.afectada, 'col-6 col-md-3'), campo('Cantidad en el packing', i.packing, 'col-6 col-md-3', true), campo('Cantidad revisada', i.revisada, 'col-6 col-md-3', true), campo('Unidad', i.um, 'col-6 col-md-3', true)]),
         p.stock ? el('div', { cls: 'small mt-2', style: 'color:#92400e' }, ['Este material se eligió del inventario: revisa que «Según el packing» diga lo mismo que el documento del proveedor.']) : null,
-        el('div', { cls: 'mt-3' }, [el('div', { cls: 'rot' }, ['Medidas comparadas', el('span', { cls: 'op', text: ' (opcional, sirve de prueba)' })]), medidas,
-          el('button', { type: 'button', cls: 'btn btn-light border btn-sm', text: 'Agregar medida', on: { click: function () { if (t.medidas.length < 12) medida({}).que.focus(); } } })]),
+        t.medidas.length ? el('div', { cls: 'mt-3' }, [el('div', { cls: 'rot', text: 'Medidas del material' }), medidas,
+          el('button', { type: 'button', cls: 'btn btn-light border btn-sm', text: 'Agregar medida', on: { click: function () { if (t.medidas.length < 12) medida({}).que.focus(); } } })]) : null,
         el('div', { cls: 'mt-3' }, [el('div', { cls: 'rot' }, ['Fotos', cuenta]), zona]),
-        campo('Observación', i.observacion, 'mt-3', true)])]);
-    t.fotos = (p.guardadas || []).map(function (x) { return { id: x.id, url: x.url, leyenda: x.leyenda }; });
+        p.observacion ? campo('Observación del material', i.observacion, 'mt-3', true) : null])]);
+    t.fotos = (p.guardadas || []).map(function (x) { return { id: x.id, url: x.url, observacion: x.observacion, medidas: x.medidas }; });
     tarjetas.push(t); $('ncItems').appendChild(t.nodo); pintarTitulo(); t.pintarFotos(); t.fotosVerif();
     if (ir) { sucio = true; pintarProductos(); resumen(); t.nodo.scrollIntoView({ behavior: 'smooth', block: 'start' }); (mano ? i.codigo : i.problema).focus({ preventScroll: true }); }
   }
@@ -282,9 +359,15 @@
       ['afectada', 'packing', 'revisada'].forEach(function (k) { if (num(c[k].value) && !/^\d+$/.test(num(c[k].value))) faltan.push(q + 'las cantidades deben ser números enteros.'); });
       if (!Number(num(c.afectada.value))) faltan.push(q + 'escribe cuántas piezas tienen el problema.');
       if (!t.fotos.length) avisos.push(q + 'no tiene fotos.');
+      t.fotos.forEach(function (f, k) {
+        var con = (f.medidas || []).filter(function (m) { return (m.que || '').trim() || (m.segun || '').trim() || (m.real || '').trim(); }), foto = q + 'foto ' + (k + 1);
+        con.forEach(function (m) { if (!(m.que || '').trim()) faltan.push(foto + ': escribe qué se midió.'); else if (!(m.segun || '').trim() && !(m.real || '').trim()) faltan.push(foto + ': escribe el valor de «' + m.que.trim() + '».'); });
+        if (!con.length && !(f.observacion || '').trim()) avisos.push(foto + ' sale sin medidas ni observación.');
+      });
       if (c.problema.value !== 'SOBRANTE' && Number(num(c.packing.value)) && Number(num(c.afectada.value)) > Number(num(c.packing.value))) avisos.push(q + 'la cantidad con problema es mayor que la del packing.');
     });
     if ($('ncQuien').value.trim().length < 3) faltan.push('Escribe quién lo detectó.');
+    if (modoAnexo() && hojas.total && !elegidas().length) faltan.push('Elige al menos una hoja del packing o marca «No incluirlo».');
     if (!$('ncFecha').value) faltan.push('Escribe la fecha en que se detectó.');
     var lista = function (a) { return el('ul', { cls: 'text-start small mb-0' }, a.filter(function (x, i) { return a.indexOf(x) === i; }).map(function (x) { return el('li', { text: x }); })); };
     if (faltan.length) { Swal.fire({ icon: 'warning', title: 'Falta completar', html: lista(faltan) }); return; }
@@ -294,9 +377,10 @@
       var c = t.campos, x = { id: t.id, calidad: t.calidad };
       Object.keys(c).forEach(function (k) { x[k] = c[k].value; });
       x.medidas = t.medidas.map(function (m) { return { que: m.que.value, segun: m.segun.value, real: m.real.value }; });
-      x.fotos = t.fotos.map(function (f) { var y = { id: f.id, verif: f.verif, leyenda: f.leyenda }; if (f.archivo) { y.archivo = 'foto_' + (++nf); fd.append(y.archivo, f.archivo, y.archivo + ({ 'image/png': '.png', 'image/webp': '.webp' }[f.archivo.type] || '.jpg')); } return y; });
+      x.fotos = t.fotos.map(function (f) { var y = { id: f.id, verif: f.verif, observacion: f.observacion, medidas: f.medidas }; if (f.archivo) { y.archivo = 'foto_' + (++nf); fd.append(y.archivo, f.archivo, y.archivo + ({ 'image/png': '.png', 'image/webp': '.webp' }[f.archivo.type] || '.jpg')); } return y; });
       return x;
     });
+    fd.append('anexo', modoAnexo()); fd.append('anexo_paginas', hojas.sel ? hojas.sel.join(',') : '');
     fd.append('datos', JSON.stringify(datos)); if (RID) fd.append('id', RID);
     if (docActual === 'sin') [['imp_numero', 'ncImpNum'], ['imp_proveedor', 'ncImpProv'], ['imp_llegada', 'ncImpFecha']].forEach(function (p) { fd.append(p[0], $(p[1]).value); });
     [['doc_id', docActual], ['empresa', $('ncEmpresa').value], ['fecha_deteccion', $('ncFecha').value], ['detectado_por', $('ncQuien').value], ['explicacion', $('ncExplica').value], ['accion', $('ncAccion').value], ['accion_detalle', $('ncAccionDet').value]].forEach(function (p) { fd.append(p[0], p[1]); });
@@ -308,7 +392,28 @@
   }
 
   // ---------- arranque
-  $('ncFiltro').addEventListener('input', function () { turnoInv++; inv.estado = this.value.trim().length < 2 ? (this.value.trim() ? 'corto' : '') : 'buscando'; inv.lista = []; clearTimeout(esperaInv); esperaInv = setTimeout(buscarInv, 300); pintarProductos(); });
+  $('ncFiltro').addEventListener('input', function () { turnoInv++; var f = filtros(); inv.estado = pideInv(f) ? 'buscando' : (f.q ? 'corto' : ''); inv.lista = []; clearTimeout(esperaInv); esperaInv = setTimeout(buscarInv, 300); pintarProductos(); });
+  // familia y calidad se limitan entre sí, como en el inventario; también se puede escribir una parte del nombre
+  function opciones() {
+    var fam = $('ncfFam').value, cal = $('ncfCal').value, cals = {};
+    Object.keys(FAMILIAS).forEach(function (f) { if (!FAMILIAS[fam] || f === fam) FAMILIAS[f].forEach(function (c) { cals[c] = 1; }); });
+    var todas = Object.keys(cals).sort(), fams = Object.keys(FAMILIAS).filter(function (f) { return !cal || f === fam || FAMILIAS[f].indexOf(cal) >= 0; });
+    if (!fams.length) fams = Object.keys(FAMILIAS);
+    [['ncfFam', fams, fam], ['ncfCal', todas, cal]].forEach(function (x) {
+      var s = $(x[0]); s.textContent = ''; s.appendChild(el('option', { value: '' }));
+      (x[2] && x[1].indexOf(x[2]) < 0 ? [x[2]] : []).concat(x[1]).forEach(function (v) { s.appendChild(el('option', { value: v, text: v })); });
+      s.value = x[2] || '';
+    });
+  }
+  opciones();
+  ['ncfFam', 'ncfCal'].forEach(function (id) {
+    jQuery('#' + id).select2({ width: '100%', allowClear: true, placeholder: 'Todas', tags: true, language: { noResults: function () { return 'Sin coincidencias'; } },
+      createTag: function (p) { var t = (p.term || '').replace(/\s+/g, ' ').trim().toUpperCase(); return t ? { id: t, text: t, newTag: true } : null; }, insertTag: function (d, t) { t.text = 'Buscar "' + t.id + '"'; d.push(t); } })
+      .on('select2:select select2:clear', function (e) { if (e.type === 'select2:clear') this.value = ''; setTimeout(function () { opciones(); buscarInv(); }, 0); })
+      .on('select2:open', function () { setTimeout(function () { var c = document.querySelector('.select2-container--open .select2-search__field'); if (c) c.focus(); }, 0); });
+  });
+  ['ncfEmp', 'ncfOrd'].forEach(function (id) { $(id).addEventListener('change', buscarInv); });
+  $('ncLimpiar').addEventListener('click', function () { ['ncFiltro', 'ncfEmp', 'ncfFam', 'ncfCal'].forEach(function (id) { $(id).value = ''; }); $('ncfOrd').value = 'sku'; opciones(); buscarInv(); $('ncFiltro').focus(); });
   $('ncImpNum').addEventListener('input', function () {      // ¿ese número ya está registrado? mejor usarlo
     var n = norm(this.value).replace(/^(Nº|N°|NO\.?)?\s*/, '').trim(), av = $('ncYaEsta'); av.textContent = '';
     var o = n && Array.prototype.find.call($('ncDoc').options, function (x) { return norm(x.text).indexOf('Nº ' + n + ' ') === 0; });
@@ -316,7 +421,7 @@
   });
   $('ncMano').addEventListener('click', function () { agregar({}, true); });
   $('ncGuardar').addEventListener('click', function () { guardar(false); });
-  document.querySelector('.nc').addEventListener('input', function (e) { if (e.target.id !== 'ncFiltro') sucio = true; });
+  document.querySelector('.nc').addEventListener('input', function (e) { if (!e.target.closest('.nc-filtros')) sucio = true; });
   window.addEventListener('beforeunload', function (e) { if (sucio) { e.preventDefault(); e.returnValue = ''; } });
   // al escribir "28", la importación Nº 28 va primero (y no las que llegaron un día 28)
   var primeroElNumero = function (ops) {
