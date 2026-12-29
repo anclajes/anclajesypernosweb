@@ -279,7 +279,7 @@
 {{ camino.panel(ec_ib, 'Import Bolts') }}
 <div class="card shadow-sm border-0">
     <div class="card-body p-0 table-responsive">
-        <table class="table table-hover align-middle mb-0 small text-nowrap">
+        <table class="table table-hover align-middle mb-0 small text-nowrap tabla-inv-gral">
             <thead class="table-dark">
                 <tr>
                     <th class="ps-3">Origen</th>
@@ -317,7 +317,7 @@
                         {%- set _vh = verif_historial_url(p.origen, p.id) if verif_historial_url is defined else None %}
                         {%- set _vi = verif_importacion_info(p.origen, p.id) if verif_importacion_info is defined else None %}
                         {% if _imp or _vh or _vi %}
-                            <span class="d-inline-flex flex-wrap align-items-center gap-1 ms-1" onclick="event.stopPropagation()">
+                            <span class="d-inline-flex flex-wrap align-items-center gap-1 ms-1{{ ' imp-tags' if _vi }}" onclick="event.stopPropagation()">
                                 {% if _vi %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;"><i class="bi bi-box-seam"></i> IMPORTACIÓN{% for x in _vi.docs %}{{ ' ·' if not loop.first }} <a href="{{ url_for('inventario_general', importacion=x.id) }}" class="text-white text-decoration-none" title="Ver solo los productos de esta importación · {{ x.info }}">{{ ('Nº ' ~ x.numero) if x.numero else x.tag }}</a>{% endfor %} <i class="bi bi-funnel-fill" style="font-size:.6rem;"></i></span>
                         {% elif _imp %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto"><i class="bi bi-box-seam"></i> IMPORTACIÓN</span>{% endif %}
                                 {{ celda.verificado(p.origen, p.id, _vh) }}
@@ -337,10 +337,10 @@
                         </span>
                         {% endif %}
                         {% if _vi and _vi.resumen %}
-                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="d-inline-block text-truncate align-middle text-decoration-none ms-1" style="font-size:.72rem;color:#5b21b6;max-width:min(330px,100%);" title="{{ _vi.resumen }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ _vi.resumen }}</a>
+                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="imp-res" title="{{ _vi.resumen }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ _vi.resumen }}</a>
                         {% endif %}
                     </td>
-                    <td><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>
+                    <td class="c-fam"><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>
                     <td>{{ p.calidad or '-' }}</td>
                     <td class="celda-ubic">{{ celda.ubicacion(p.origen, p.id, p.sku, p.ubicacion, p.stock) }}</td>
                     <td class="text-center">{{ "%.3f"|format(p.peso_kg) if p.peso_kg else '-' }}</td>

@@ -2179,8 +2179,9 @@ app.add_template_global(verif_ubic_links, 'verif_ubic_links')
 
 def verif_ubic_corta(texto):
     """Para la celda del inventario (el texto completo queda en el detalle): 'ALMACEN 2 · PALETAS #1 (17-09), #3 (17-09)' →
-    'Alm. 2 · #1, #3 (17-09)'."""
+    'Alm. 2 · #1, #3 (17-09)'; 'ANAQUEL #8 CASILLERO A3' → 'Anaq. #8 · A3'."""
     t = re.sub(r'\bALMAC[EÉ]N\s+(?=\d)', 'Alm. ', str(texto or ''), flags=re.I)
+    t = re.sub(r'\bANAQUEL\s+(#?\w+)\s+CASILLERO\s+(?=\w)', r'Anaq. \1 · ', t, flags=re.I)
     t = re.sub(r'\bPALETAS?\s+(?=#)', '', t, flags=re.I)
     antes = None
     while antes != t:                                                      # la misma llegada seguida se escribe una sola vez

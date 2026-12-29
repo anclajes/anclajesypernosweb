@@ -1225,6 +1225,8 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
 - v48.3 · UBICACIÓN COMPACTA en los 3 inventarios: `templates/_inv_celdas.html` (macros `ubicacion` y `verificado`, un solo lugar para los tres) +
   `.ubx*` en enterprise.css. Una línea por lugar en corto (`verif_ubic_corta`) y botón con el N° de paletas; el detalle es un desplegable de
   Bootstrap con strategy fixed: flota, no agranda la fila. El General también muestra si falta pasar. Etiquetas cortas: "ACTUALIZADO" o "FALTA PASAR: …".
+- v48.3.1 · `.imp-res` (línea del proveedor): ya no ensancha la Descripción; el Stock queda a la vista sin desplazar la tabla. No usar
+  max-width con % dentro de una celda: la tabla lo ignora al calcular el ancho.
 
 ## Pruebas (en el entorno de Claude)
 

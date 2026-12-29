@@ -427,7 +427,7 @@
                         {%- set _vi = verif_importacion_info('ANCLAJES', p.id) if verif_importacion_info is defined else None %}
                         {% if _imp or _vh or _vi %}
                             <br>
-                            <span class="d-inline-flex flex-wrap align-items-center gap-1 mt-1" onclick="event.stopPropagation()">
+                            <span class="d-inline-flex flex-wrap align-items-center gap-1 mt-1{{ ' imp-tags' if _vi }}" onclick="event.stopPropagation()">
                                 {% if _vi %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;"><i class="bi bi-box-seam"></i> IMPORTACIÓN{% for x in _vi.docs %}{{ ' ·' if not loop.first }} <a href="{{ url_for('inventario', importacion=x.id) }}" class="text-white text-decoration-none" title="Ver solo los productos de esta importación · {{ x.info }}">{{ ('Nº ' ~ x.numero) if x.numero else x.tag }}</a>{% endfor %} <i class="bi bi-funnel-fill" style="font-size:.6rem;"></i></span>
                         {% elif _imp %}<span class="badge text-white" style="font-size:.68rem;background:#6f42c1;" title="Marcado como importación desde la Verificación por bulto"><i class="bi bi-box-seam"></i> IMPORTACIÓN</span>{% endif %}
                                 {{ celda.verificado('ANCLAJES', p.id, _vh) }}
@@ -447,8 +447,7 @@
                         </span>
                         {% endif %}
                         {% if _vi and _vi.resumen %}
-                                <br>
-                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="d-inline-block text-truncate align-middle text-decoration-none" style="font-size:.72rem;color:#5b21b6;max-width:min(330px,100%);" title="{{ _vi.resumen }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ _vi.resumen }}</a>
+                                <a href="{{ _vi.ver }}" target="_blank" onclick="event.stopPropagation()" class="imp-res" title="{{ _vi.resumen }} — abrir «{{ _vi.titulo }}»"><i class="bi bi-globe2"></i> {{ _vi.resumen }}</a>
                         {% endif %}
                     </td>
                     <td><span class="badge bg-light text-dark border">{{ p.categoria }}</span></td>

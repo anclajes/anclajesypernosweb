@@ -343,13 +343,21 @@ select.filtro-s2 + .select2-container .select2-selection__placeholder { color: #
 
 /* --- Ubicación (una o varias, separadas por " + "): se muestra una por línea y no se corta --- */
 td.celda-ubic, td.celda-ubic * { white-space: normal !important; }
-td.celda-ubic { min-width: 268px; max-width: 290px; font-size: .8rem; line-height: 1.2; }
+td.celda-ubic { min-width: 110px; max-width: 290px; font-size: .8rem; line-height: 1.2; }
 td.celda-ubic .ubic-item { display: flex; gap: 4px; align-items: baseline; margin: 1px 0; word-break: break-word; }
 td.celda-ubic .ubic-item .bi { flex: 0 0 auto; }
 /* v48.3 · ubicación compacta (templates/_inv_celdas.html): una línea por lugar y el detalle de paletas flotando */
+/* línea del proveedor bajo el nombre: width 0 + min-width 100% = usa el ancho de la celda sin ensanchar la columna */
+.imp-res { display: block; width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem;
+           color: #5b21b6; text-decoration: none; margin-top: 2px; }
+/* las etiquetas (importación, estado, PDF) entran en una sola línea */
+.imp-tags { min-width: 315px; }
+.imp-res:hover { text-decoration: underline; }
+.tabla-inv-gral thead th { white-space: normal; word-break: keep-all; overflow-wrap: normal; }
+@media (max-width: 1700px) { .tabla-inv-gral td.c-fam .badge { white-space: normal; max-width: 112px; text-align: left; line-height: 1.2; } }
 .ubx { display: flex; align-items: center; gap: 6px; }
-.ubx-l { min-width: 0; flex: 1 1 auto; }
-.ubx-i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
+.ubx-l { flex: 0 0 auto; }
+.ubx-i { width: max-content; max-width: 185px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 .ubx-i.ubx-1 { -webkit-line-clamp: 1; }
 .ubx-i > .bi { font-size: .85em; }
 td.celda-ubic .ubx-i a, td.celda-ubic .ubx-b { white-space: nowrap !important; }
