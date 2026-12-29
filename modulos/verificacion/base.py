@@ -2177,6 +2177,20 @@ def verif_ubic_links(texto, origen, pid):
 app.add_template_global(verif_ubic_links, 'verif_ubic_links')
 
 
+def verif_ubic_corta(texto):
+    """Para la celda del inventario (el texto completo queda en el detalle): 'ALMACEN 2 · PALETAS #1 (17-09), #3 (17-09)' →
+    'Alm. 2 · #1, #3 (17-09)'."""
+    t = re.sub(r'\bALMAC[EÉ]N\s+(?=\d)', 'Alm. ', str(texto or ''), flags=re.I)
+    t = re.sub(r'\bPALETAS?\s+(?=#)', '', t, flags=re.I)
+    antes = None
+    while antes != t:                                                      # la misma llegada seguida se escribe una sola vez
+        antes, t = t, re.sub(r' (\([^()]{2,20}\))(, #[^,()]+ \1)', r'\2', t, count=1)
+    return t
+
+
+app.add_template_global(verif_ubic_corta, 'verif_ubic_corta')
+
+
 
 # ------------------------------------------------ v43.18 · paleta SIN packing: ¿es la #15 de qué importación? → unir ------------------------------------------------
 def _verif_pal_otros_picking(b):

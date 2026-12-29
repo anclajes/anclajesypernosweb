@@ -343,6 +343,28 @@ select.filtro-s2 + .select2-container .select2-selection__placeholder { color: #
 
 /* --- Ubicación (una o varias, separadas por " + "): se muestra una por línea y no se corta --- */
 td.celda-ubic, td.celda-ubic * { white-space: normal !important; }
-td.celda-ubic { min-width: 130px; max-width: 240px; font-size: .8rem; line-height: 1.2; }
+td.celda-ubic { min-width: 268px; max-width: 290px; font-size: .8rem; line-height: 1.2; }
 td.celda-ubic .ubic-item { display: flex; gap: 4px; align-items: baseline; margin: 1px 0; word-break: break-word; }
 td.celda-ubic .ubic-item .bi { flex: 0 0 auto; }
+/* v48.3 · ubicación compacta (templates/_inv_celdas.html): una línea por lugar y el detalle de paletas flotando */
+.ubx { display: flex; align-items: center; gap: 6px; }
+.ubx-l { min-width: 0; flex: 1 1 auto; }
+.ubx-i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
+.ubx-i.ubx-1 { -webkit-line-clamp: 1; }
+.ubx-i > .bi { font-size: .85em; }
+td.celda-ubic .ubx-i a, td.celda-ubic .ubx-b { white-space: nowrap !important; }
+.ubx .dropdown { flex: 0 0 auto; }
+.ubx-b { border: 1px solid #d0d5dd; background: #fff; color: #344054; border-radius: 6px; font-size: .72rem; line-height: 1; padding: 5px 7px;
+         display: inline-flex; align-items: center; gap: 4px; }
+.ubx-b:hover, .ubx-b.show { background: #eef4ff; border-color: #84adff; color: #0b3d91; }
+.ubx-b:focus-visible { outline: 2px solid #0b3d91; outline-offset: 2px; }
+.ubx-b .bi-chevron-down { font-size: .6rem; }
+.ubx-b.ubx-am { background: #fffbeb; border-color: #fbbf24; color: #92400e; }
+.ubx-p { padding: 10px 12px; font-size: .8rem; line-height: 1.35; width: 250px; max-width: calc(100vw - 24px); max-height: 60vh; overflow: auto;
+         box-shadow: 0 8px 24px rgba(16, 24, 40, .18); z-index: 1060; }
+.ubx-p table { width: 100%; margin-top: 6px; }
+.ubx-p table th, .ubx-p table td { padding: 3px 0; background: none; color: #344054; font-size: .8rem; text-transform: none; }
+.ubx-p thead th { font-weight: 600; color: #667085; border-bottom: 1px solid #eaecf0; }
+.ubx-p tfoot td { border-top: 1px solid #eaecf0; }
+.ubx-av { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: #fffbeb; color: #92400e; font-size: .75rem; }
+@media (pointer: coarse) { .ubx-b { min-height: 36px; padding: 5px 10px; } }

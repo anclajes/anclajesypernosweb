@@ -1222,6 +1222,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   Comparar) o "VERIFICADO Y ACTUALIZADO" (`verif_al_dia` / `_verif_falta_productos`, una vez por página en g). En el bulto, tarjeta #vEstado
   "SÍ está" / "TODAVÍA NO está" con el botón "Pasar todo al inventario" (solo admin): `_verif_paquete` arma los mismos campos que Comparar trae
   marcados y los envía a verif_actualizar con `desde_bulto` y `visto` (si algo cambió con la página abierta, no guarda y avisa). Completar también deja el packing list en el historial (`_verif_packing_historial`).
+- v48.3 · UBICACIÓN COMPACTA en los 3 inventarios: `templates/_inv_celdas.html` (macros `ubicacion` y `verificado`, un solo lugar para los tres) +
+  `.ubx*` en enterprise.css. Una línea por lugar en corto (`verif_ubic_corta`) y botón con el N° de paletas; el detalle es un desplegable de
+  Bootstrap con strategy fixed: flota, no agranda la fila. El General también muestra si falta pasar. Etiquetas cortas: "ACTUALIZADO" o "FALTA PASAR: …".
 
 ## Pruebas (en el entorno de Claude)
 
