@@ -204,9 +204,11 @@ def _pk_num_imp(v):
     return _pk_txt(v).lstrip('Nº°').strip()[:50]
 
 
-def _pk_doc_datos(d, orden, numero=None, fecha=None, proveedor=None):
+def _pk_doc_datos(d, orden, numero=None, fecha=None, proveedor=None, titulo=None):
+    if titulo:
+        d.titulo = titulo[:150]
     if numero:
-        if not d.titulo or d.titulo.startswith('Importación Nº') or d.titulo.startswith('Packing '):
+        if not titulo and not _pk_titulo_propio(d):   # el nombre que le puso el usuario se respeta
             d.titulo = f'Importación Nº {numero}'
         d.numero_importacion = numero
     if fecha:
@@ -227,23 +229,110 @@ def _pk_doc_nuevo(orden):
     return d
 
 
-def _pk_desde_oc_form(orden, f):
-    """Desde el formulario de la OC (importación): guarda el Nº de importación. Vacío = no toca lo que ya había."""
-    if 'imp_numero' not in f or not _pk_aplica(orden) or not orden.es_importacion:
-        return
-    numero = _pk_num_imp(f.get('imp_numero'))
-    if not numero or not _pk_asegurar():
-        return
-    pk = OCPacking.query.filter_by(orden_id=orden.id).order_by(OCPacking.id).first()
-    if pk and pk.doc and pk.doc.numero_importacion == numero:
-        return
-    if not pk:
-        pk = OCPacking(orden_id=orden.id, almacen='ALMACEN 2', creado_por=_pal_quien())
-        db.session.add(pk)
-    if pk.doc is None:
-        pk.doc = _pk_doc_nuevo(orden)
-    _pk_doc_datos(pk.doc, orden, numero=numero)
-    _oc_evento(orden, 'PACKING', f'Importación Nº {numero}')
+def _pk_abrir_limites():
+    """El formulario de la OC con PDF: más peso y más campos que el límite general (una orden de 40 ítems pasa de 1000 campos)."""
+    request.max_content_length = PK_LIMITE_BYTES
+    request.max_form_parts = 20000
+    request.max_form_memory_size = 5 * 1024 * 1024
+
+
+def _pk_form_trae(f):
+    """¿El formulario de la OC trae algo de packing? (la sección es opcional)"""
+    if f.get('pk_seccion') != '1':
+        return False
+    a = request.files.get('imp_pdf')
+    try:
+        pal = (json.loads(f.get('pk_datos') or '{}') or {}).get('paletas') or []
+    except (ValueError, AttributeError):
+        pal = [1]
+    return bool(pal or (a and a.filename) or any((f.get(k) or '').strip() for k in ('imp_doc', 'imp_numero', 'imp_fecha', 'imp_titulo')))
+
+
+def _pk_form_aplica(datos):
+    return datos.get('tipo') == 'OC' and datos.get('destino') == 'GENERAL' and not datos.get('es_contable')
+
+
+def _pk_revisar_oc_form(f, datos, items, orden=None):
+    """Antes de guardar la OC: errores del packing (así no se guarda la orden a medias ni se pierde lo escrito)."""
+    if not _pk_form_aplica(datos) or f.get('pk_seccion') != '1':
+        return []
+    if not _pk_asegurar():
+        return ['Packing: no se pudo preparar. Intenta otra vez.'] if _pk_form_trae(f) else []
+    if not _pk_form_trae(f) and not (orden and _pk_de(orden)):
+        return []
+    falsos = [_PkNS(id=n, item=n) for n in range(1, len(items) + 1)]
+    _f, errores = _pk_leer(falsos, f)
+    errores += _pk_revisar_doc(f, bool(datos.get('es_importacion')))[-1]
+    return ['Packing · ' + e for e in dict.fromkeys(errores)]
+
+
+def _pk_guardar_oc_form(orden, f):
+    """Con la OC ya guardada: su packing (nuevo o el que tenía). Devuelve el texto para el aviso, o None."""
+    if not _pk_aplica(orden) or f.get('pk_seccion') != '1' or not _pk_asegurar():
+        return None
+    pks = _pk_de(orden)
+    pk = pks[0] if pks else None
+    if len(pks) > 1 or (pk and any(x.mov_id for x in pk.filas)) or not (pk or _pk_form_trae(f)):
+        return None                                    # con varios packing o ya ingresado se edita en su página
+    claves, oid = [], orden.id
+    try:
+        _p, errores, resumen = _pk_guardar(orden, pk, f, claves, avisar=pk is None or f.get('pk_cambio') == '1')
+        if errores:
+            raise ValueError(' '.join(errores))
+        db.session.commit()
+        return resumen
+    except Exception as ex:
+        db.session.rollback()
+        _borrar_de_s3(claves)
+        app.logger.exception("Packing: no se pudo guardar junto con la OC %s", oid)
+        flash(f'⚠️ La orden sí se guardó, pero el packing no: {ex} Cárgalo en «Packing y paletas».', 'warning')
+        return None
+
+
+def oc_packing_form(orden):
+    """Para la sección "Packing y paletas" del formulario de la OC: qué mostrar. Si hubo errores, lo que se escribió."""
+    vacio = {'doc': '', 'numero': '', 'fecha': '', 'titulo': '', 'almacen': 'ALMACEN 2', 'paletas': []}
+    res = {'datos': vacio, 'docs': [], 'aparte': False, 'orden_id': orden.id if orden else None, 'actual': None}
+    try:
+        if not _pk_asegurar():
+            return res
+        pks = _pk_de(orden) if orden else []
+        pk = pks[0] if pks else None
+        res['aparte'] = len(pks) > 1 or bool(pk and any(x.mov_id for x in pk.filas))
+        d = pk.doc if pk else None
+        res['docs'], res['actual'] = _pk_docs_json(d), d.id if d else None
+        if request.method == 'POST' and request.form.get('pk_seccion') == '1':
+            f = request.form
+            res['datos'] = {'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '', 'fecha': f.get('imp_fecha') or '', 'titulo': f.get('imp_titulo') or '',
+                            'almacen': f.get('pk_almacen') or '', 'paletas': (json.loads(f.get('pk_datos') or '{}') or {}).get('paletas') or []}
+            res['escrito'], res['pdf_perdido'] = True, bool(request.files.get('imp_pdf') and request.files['imp_pdf'].filename)
+        elif pk:
+            res['datos'] = _pk_datos_json(pk, {i.id: n for n, i in enumerate(orden.items, 1)})
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Packing: no se pudo preparar la sección del formulario de la OC")
+    return res
+
+
+app.add_template_global(oc_packing_form, 'oc_packing_form')
+
+
+def _pk_titulo_propio(d):
+    """El nombre que le pusieron ('' si es el automático)."""
+    t = (d.titulo or '') if d else ''
+    return '' if t.startswith('Importación Nº') or t.startswith('Packing OC') else t
+
+
+def _pk_datos_json(pk, num_de=None):
+    """Lo guardado en un packing, como lo usa el editor. num_de: {item_id: N° de ítem} para el formulario de la OC."""
+    d = pk.doc if pk else None
+    return {'doc': str(d.id) if d else '', 'numero': (d.numero_importacion or '') if d else '', 'proveedor': (d.proveedor or '') if d else '',
+            'fecha': d.fecha_llegada.isoformat() if d and d.fecha_llegada else '', 'titulo': _pk_titulo_propio(d),
+            'almacen': (pk.almacen if pk else None) or 'ALMACEN 2',
+            'paletas': [{'tipo': g_['tipo'], 'numero': g_['numero'], 'almacen': g_['almacen'],
+                         'lineas': [{'id': r.id, 'item_id': (num_de.get(r.item_id, '') if num_de is not None else r.item_id), 'cajas': r.cajas or '',
+                                     'por_caja': r.por_caja or '', 'cantidad': r.cantidad, 'ingresada': bool(r.mov_id)} for r in g_['filas']]}
+                        for g_ in (_pk_grupos(pk.filas) if pk else [])]}
 
 
 def _pk_docs_json(actual=None):
@@ -253,7 +342,7 @@ def _pk_docs_json(actual=None):
     return [{'id': d.id, 'txt': (d.info_corta + ('' if not d.titulo or d.titulo.startswith('Importación Nº') or d.titulo in d.info_corta
                                                  else ' · ' + d.titulo) or f'PL{d.id}')[:160],
              'numero': d.numero_importacion or '', 'fecha': d.fecha_llegada.isoformat() if d.fecha_llegada else '',
-             'proveedor': d.proveedor or '', 'pdf': bool(d.s3_key), 'url': url_for('verif_doc', did=d.id)} for d in docs]
+             'proveedor': d.proveedor or '', 'titulo': _pk_titulo_propio(d), 'pdf': bool(d.s3_key), 'url': url_for('verif_doc', did=d.id)} for d in docs]
 
 
 # ------------------------------------------------------------------ página
@@ -266,13 +355,15 @@ def _pk_int(v):
     return int(n) if n == int(n) and 0 <= n <= 100_000_000 else None
 
 
-def _pk_leer(orden, f):
-    """Lee las paletas del formulario (JSON). Devuelve (lista de filas, errores)."""
+def _pk_leer(lista_items, f):
+    """Lee las paletas del formulario (JSON). En el formulario de la OC (por_num) los ítems vienen por su N° de orden, porque
+    todavía no tienen id. Devuelve (lista de filas, errores)."""
     try:
-        pal = (json.loads(f.get('datos') or '{}') or {}).get('paletas') or []
+        crudo = json.loads(f.get('pk_datos') or '{}') or {}
+        pal = crudo.get('paletas') or []
     except (ValueError, AttributeError):
         return [], ['No se entendió la lista de paletas. Vuelve a intentarlo.']
-    items = {i.id: i for i in orden.items}
+    items = {(i.item if crudo.get('por_num') else i.id): i for i in lista_items}
     filas, errores, vistas = [], [], set()
     for n, p in enumerate(pal, 1):
         tipo = 'SUELTO' if p.get('tipo') == 'SUELTO' else 'PALETA'
@@ -308,10 +399,11 @@ def _pk_leer(orden, f):
     return filas, errores
 
 
-def _pk_guardar(orden, pk, f, claves):
-    """Guarda el packing. Devuelve (pk, errores, resumen). Con errores no se debe hacer commit."""
+def _pk_revisar_doc(f, es_importacion):
+    """(numero, fecha, proveedor, nombre, archivo, extensión, VerifDoc elegido, errores) de la importación del formulario."""
     from datetime import datetime as _dt
-    filas, errores = _pk_leer(orden, f)
+    errores = []
+    titulo = ' '.join((f.get('imp_titulo') or '').split())[:150]
     numero, prov = _pk_num_imp(f.get('imp_numero')), _pk_txt(f.get('imp_proveedor'))[:200]
     try:
         fecha = _dt.strptime(f.get('imp_fecha'), '%Y-%m-%d').date() if (f.get('imp_fecha') or '').strip() else None
@@ -332,11 +424,19 @@ def _pk_guardar(orden, pk, f, claves):
     elegido = db.session.get(VerifDoc, int(sel)) if sel.isdigit() else None
     if sel.isdigit() and (not elegido or not elegido.activo):
         errores.append('La importación elegida ya no existe.')
+    if es_importacion and not elegido and not (numero or fecha):
+        errores.append('Escribe el Nº de importación (o su fecha de llegada): sirve para distinguir las paletas del mismo número.')
+    return numero, fecha, prov, titulo, a, ext, elegido, errores
+
+
+def _pk_guardar(orden, pk, f, claves, avisar=True):
+    """Guarda el packing. Devuelve (pk, errores, resumen). Con errores no se debe hacer commit."""
+    filas, errores = _pk_leer(orden.items, f)
+    numero, fecha, prov, titulo, a, ext, elegido, err_doc = _pk_revisar_doc(f, orden.es_importacion)
+    errores += err_doc
     bloqueadas = [x for x in pk.filas if x.mov_id] if pk else []
     if pk and bloqueadas and (elegido.id if elegido else None) != pk.doc_id:
         errores.append('Este packing ya tiene paletas ingresadas al Kardex: no se cambia por otra importación (sí puedes corregir su Nº, fecha o PDF).')
-    if orden.es_importacion and not elegido and not (numero or fecha or a):
-        errores.append('Escribe el Nº de importación (o su fecha de llegada): sirve para distinguir las paletas del mismo número.')
     ya = {(x.tipo, x.numero, x.item_id) for x in bloqueadas}
     if pk is not None and any((x['tipo'], x['numero'], x['item'].id) in ya and x['id'] not in {b.id for b in bloqueadas} for x in filas):
         errores.append('Hay una paleta con un ítem que ya se ingresó al Kardex: usa otro número.')
@@ -349,21 +449,21 @@ def _pk_guardar(orden, pk, f, claves):
     anterior = pk.doc
     if elegido:
         pk.doc = elegido
-    elif numero or fecha or a or prov:
+    elif numero or fecha or a or titulo:
         pk.doc = _pk_doc_nuevo(orden)
     else:
         pk.doc = None
     if anterior and anterior is not pk.doc and not anterior.s3_key and not StockPaleta.query.filter_by(doc_id=anterior.id).first():
         anterior.activo = False                       # era solo de este packing y nunca tuvo PDF
     if pk.doc:
-        _pk_doc_datos(pk.doc, orden, numero, fecha, prov)
+        _pk_doc_datos(pk.doc, orden, numero, fecha, prov, titulo)
         if a:
             key = f"verificacion/{pk.doc.campana_id}/docs/{uuid.uuid4().hex}.{ext}"
             s3_client.upload_fileobj(a, S3_BUCKET_NAME, key, ExtraArgs={'ContentType': VERIF_DOC_EXT[ext]})
             claves.append(key)
             pk.doc.s3_key, pk.doc.mime = key, VERIF_DOC_EXT[ext]
             pk.doc.nombre = secure_filename(a.filename) or f'packing.{ext}'
-    pk.almacen = _pk_txt(f.get('almacen'))[:100] or None
+    pk.almacen = _pk_txt(f.get('pk_almacen'))[:100] or None
     pk.actualizado_por, pk.fecha_actualizacion = _pal_quien(), hora_peru()
     db.session.flush()
     actuales = {x.id: x for x in pk.filas if not x.mov_id}
@@ -389,8 +489,10 @@ def _pk_guardar(orden, pk, f, claves):
     _pk_completar_llegada(orden, pk)
     gr = _pk_grupos(pk.filas)
     resumen = (f"{('Importación Nº ' + pk.doc.numero_importacion) if pk.doc and pk.doc.numero_importacion else 'Packing'}: "
-               f"{sum(1 for g_ in gr if g_['tipo'] == 'PALETA')} paleta(s), {sum(1 for g_ in gr if g_['tipo'] != 'PALETA')} suelto(s), "
-               f"{sum(g_['total'] for g_ in gr):,} pzas" + (f" · PDF {pk.doc.nombre}" if a else ''))
+               + (f"{sum(1 for g_ in gr if g_['tipo'] == 'PALETA')} paleta(s), {sum(1 for g_ in gr if g_['tipo'] != 'PALETA')} suelto(s), "
+                  f"{sum(g_['total'] for g_ in gr):,} pzas" if gr else 'todavía sin paletas') + (f" · PDF {pk.doc.nombre}" if a else ''))
+    if not avisar:
+        return pk, [], None
     _oc_evento(orden, 'PACKING', ('Packing agregado · ' if nuevo else 'Packing actualizado · ') + resumen)
     registrar_log(f"Packing de {_oc_codigo(orden)}: {resumen}", 'bi-boxes', 'text-primary')
     return pk, [], resumen
@@ -447,8 +549,8 @@ def oc_packing(orden_id):
             pks = _pk_de(orden)
             pk = next((x for x in pks if str(x.id) == sel), None)
         try:                                          # se devuelve lo que se escribió
-            previo = {'paletas': json.loads(f.get('datos') or '{}').get('paletas') or [], 'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '',
-                      'fecha': f.get('imp_fecha') or '', 'proveedor': f.get('imp_proveedor') or '', 'almacen': f.get('almacen') or ''}
+            previo = {'paletas': json.loads(f.get('pk_datos') or '{}').get('paletas') or [], 'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '',
+                      'fecha': f.get('imp_fecha') or '', 'proveedor': f.get('imp_proveedor') or '', 'almacen': f.get('pk_almacen') or '', 'titulo': f.get('imp_titulo') or ''}
         except (ValueError, AttributeError):
             previo = None
     sueltas = _pk_reenlazar(orden, pks)
@@ -467,12 +569,9 @@ def oc_packing(orden_id):
         if pk is None or x.id != pk.id:
             for r in x.filas:
                 otros[r.item_id] = otros.get(r.item_id, 0) + (r.cantidad or 0)
-    datos = previo or {
-        'doc': str(d.id) if d else '', 'numero': (d.numero_importacion or '') if d else '', 'proveedor': (d.proveedor or '') if d else (_pk_txt(orden.razon_social) if orden.es_importacion else ''),
-        'fecha': d.fecha_llegada.isoformat() if d and d.fecha_llegada else '', 'almacen': (pk.almacen if pk else None) or 'ALMACEN 2',
-        'paletas': [{'tipo': g_['tipo'], 'numero': g_['numero'], 'almacen': g_['almacen'],
-                     'lineas': [{'id': r.id, 'item_id': r.item_id, 'cajas': r.cajas or '', 'por_caja': r.por_caja or '', 'cantidad': r.cantidad,
-                                 'ingresada': bool(r.mov_id)} for r in g_['filas']]} for g_ in (_pk_grupos(pk.filas) if pk else [])]}
+    datos = previo or _pk_datos_json(pk)
+    if not datos.get('proveedor') and d is None and orden.es_importacion:
+        datos['proveedor'] = _pk_txt(orden.razon_social)
     items = [{'id': i.id, 'item': i.item, 'txt': f"{i.item}. {(i.codigo + ' · ') if i.codigo else ''}{i.descripcion}"[:140], 'codigo': i.codigo or '',
               'desc': i.descripcion, 'cantidad': i.cantidad or 0, 'um': i.um, 'otros': otros.get(i.id, 0)} for i in orden.items]
     return render_template('oc_packing.html', orden=orden, pk=pk, pks=pks, datos=datos, items=items, stock=stock, puede=puede, errores=errores,

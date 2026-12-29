@@ -350,6 +350,7 @@ def oc_excel(orden_id):
 @_ruta_oc('editar', como_json=True)
 def oc_vista_previa():
     """Vista previa de lo que está en el formulario, SIN guardar: formato=html (rápida, en la página), pdf o xlsx."""
+    _pk_abrir_limites()
     formato = request.form.get('formato_vista') or 'html'
     try:
         o, empresa, avisos = _oc_desde_form(request.form)

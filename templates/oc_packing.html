@@ -3,28 +3,7 @@
 {% block title %}Packing · {{ oc_codigo(orden) }}{% endblock %}
 {% block subtitle %}Packing y paletas · {{ orden.razon_social[:60] }}{% endblock %}
 {% block content %}
-<style>
-  .pk { max-width: 1280px; margin: 0 auto; }
-  .pk .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
-  .pk .tit { font-weight: 700; margin-bottom: 8px; }
-  .pk label.l { font-size: .75rem; color: #475569; margin-bottom: 2px; display: block; }
-  .pal { border: 1px solid #cbd5e1; border-radius: 12px; margin-bottom: 12px; background: #fff; }
-  .pal.lista { border-color: #86efac; }
-  .pal .cab { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px 12px; background: #f1f5f9; border-radius: 12px 12px 0 0; }
-  .pal .cab .num { width: 110px; font-weight: 700; }
-  .pal .cab .alm { width: 190px; }
-  .pal .lin { display: grid; grid-template-columns: minmax(200px, 1fr) 84px 96px 120px 34px; gap: 8px; padding: 8px 12px; align-items: end; }
-  .pal .lin + .lin { border-top: 1px dashed #e2e8f0; }
-  .pal .pie { padding: 6px 12px 10px; display: flex; justify-content: space-between; align-items: center; }
-  .pk .res td, .pk .res th { font-size: .82rem; vertical-align: middle; }
-  .pk .barra { position: sticky; bottom: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; z-index: 5; }
-  .pk .ro { background: #f8fafc; }
-  @media (max-width: 767px) {
-    .pal .lin { grid-template-columns: 1fr 1fr 1fr 34px; }
-    .pal .lin .it { grid-column: 1 / -1; }
-    .pk .barra { padding-bottom: 14px; }
-  }
-</style>
+<style>.pk { max-width: 1280px; margin: 0 auto; }</style>
 <div class="pk">
   <div class="caja d-flex flex-wrap align-items-center gap-2" style="border-top: 4px solid {{ emp.color }};">
     <div class="flex-fill">
@@ -50,47 +29,16 @@
   {% endif %}
 
   <form method="post" enctype="multipart/form-data" id="pkForm" action="{{ url_for('oc_packing', orden_id=orden.id) }}">
-    <input type="hidden" name="pk" value="{{ pk.id if pk else 'nuevo' }}"><input type="hidden" name="datos" id="pkDatos"><input type="hidden" name="accion" id="pkAccion" value="guardar">
+    <input type="hidden" name="pk" value="{{ pk.id if pk else 'nuevo' }}"><input type="hidden" name="pk_datos" id="pkDatos"><input type="hidden" name="accion" id="pkAccion" value="guardar">
     <fieldset {{ 'disabled' if not puede }}>
-    <div class="caja">
-      <div class="tit">1. {{ 'Importación' if orden.es_importacion else 'Importación o packing (opcional)' }}</div>
-      <div class="row g-2">
-        <div class="col-12 col-lg-4"><label class="l" for="impDoc">¿Nueva o ya cargada?</label>
-          <select class="form-select" name="imp_doc" id="impDoc" {{ 'disabled' if ingresadas }}></select>{% if ingresadas %}<input type="hidden" name="imp_doc" value="{{ pk.doc_id or '' }}">{% endif %}</div>
-        <div class="col-6 col-lg-2"><label class="l" for="impNum">Nº de importación</label><input class="form-control text-uppercase" name="imp_numero" id="impNum" maxlength="50" placeholder="Ej. 31"></div>
-        <div class="col-6 col-lg-2"><label class="l" for="impFec">Fecha de llegada</label><input type="date" class="form-control" name="imp_fecha" id="impFec"></div>
-        <div class="col-12 col-lg-4"><label class="l" for="impProv">Proveedor</label><input class="form-control text-uppercase" name="imp_proveedor" id="impProv" maxlength="200"></div>
-        <div class="col-12 col-lg-6"><label class="l" for="impPdf">PDF del packing <span id="impPdfAhora"></span></label>
-          <input type="file" class="form-control" name="imp_pdf" id="impPdf" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"></div>
-        <div class="col-12 col-lg-6 small text-muted align-self-end" id="impAviso"></div>
-      </div>
-      <div class="small text-muted mt-2">El Nº y la fecha distinguen a las paletas del mismo número: <b>#3 (28-12)</b> no es la misma que <b>#3 (02-09)</b>. Si todavía no sabes la fecha, se pone sola con la llegada de la orden. El PDF puede ir después.</div>
-    </div>
-
-    <div class="row g-3">
-      <div class="col-lg-8">
-        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
-          <div class="tit mb-0 me-auto">2. Paletas y bultos</div>
-          <div><label class="l" for="pkAlm">Almacén por defecto</label><input class="form-control form-control-sm text-uppercase" name="almacen" id="pkAlm" maxlength="100"></div>
-          {% if puede %}<button type="button" class="btn btn-sm btn-outline-secondary" id="btnVarias"><i class="bi bi-stack"></i> Crear varias iguales</button>{% endif %}
-        </div>
-        <div id="pals"></div>
-        {% if puede %}<div class="d-flex flex-wrap gap-2 mb-3">
-          <button type="button" class="btn btn-primary" id="btnPal"><i class="bi bi-plus-lg"></i> Agregar paleta</button>
-          <button type="button" class="btn btn-outline-primary" id="btnSue"><i class="bi bi-box"></i> Agregar caja o bulto suelto</button></div>{% endif %}
-      </div>
-      <div class="col-lg-4">
-        <div class="caja">
-          <div class="tit">Resumen por ítem</div>
-          <table class="table table-sm res mb-1"><thead><tr><th>Ítem</th><th class="text-end">Orden</th><th class="text-end">En paletas</th><th class="text-end">Dif.</th></tr></thead><tbody id="resumen"></tbody></table>
-          <div class="small text-muted">Si llegó más o menos de lo pedido puedes guardar igual. Al ingresar al Kardex, las paletas marcadas deben sumar lo que entra.</div>
-        </div>
+    {% set pk_extra %}
         {% if pks and not nuevo and puede %}
         <div class="caja small">¿Parte del pedido llegó en <b>otra importación</b>? <a href="{{ url_for('oc_packing', orden_id=orden.id, pk='nuevo') }}">Agregar otro packing</a>{% if not ingresadas %}
           <div class="mt-1"><a href="#" class="text-danger" id="pkQuitar">Quitar este packing</a></div>{% endif %}</div>
         {% endif %}
-      </div>
-    </div>
+    {% endset %}
+    {% set en_oc, pk_ingresadas, pk_puede = False, ingresadas, puede %}
+    {% include '_packing_editor.html' %}
     </fieldset>
     {% if puede %}<div class="barra d-flex flex-wrap align-items-center gap-2 shadow-sm"><div class="me-auto" id="pkTotal"></div>
       <button class="btn btn-success fw-bold" id="pkGuardar"><i class="bi bi-check2"></i> Guardar packing</button></div>{% endif %}
@@ -98,125 +46,17 @@
 </div>
 <script>
 (function () {
-  var ITEMS = {{ items|tojson }}, STOCK = {{ stock|tojson }}, DOCS = {{ docs|tojson }}, D = {{ datos|tojson }}, PUEDE = {{ puede|tojson }}, ACTUAL = {{ (pk.doc_id if pk and pk.doc_id else None)|tojson }};
-  var PK = {{ (pk.id if pk else None)|tojson }}, URL_HOJAS = {{ (url_for('oc_packing_hojas', pk_id=pk.id) if pk else '')|tojson }};
-  var $ = function (i) { return document.getElementById(i); };
-  var n = function (x) { return Number(x || 0).toLocaleString('en-US'); };
-  var ent = function (v) { return parseInt(String(v || '').replace(/,/g, ''), 10) || 0; };
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
-  var pals = D.paletas || [], sucio = {{ (errores|length > 0)|tojson }};
-
-  // ---- importación
-  var sel = $('impDoc');
-  sel.innerHTML = '<option value="">Nueva: escribo sus datos</option>' + DOCS.map(function (d) { return '<option value="' + d.id + '">' + esc((d.id === ACTUAL ? 'Actual: ' : '') + d.txt) + '</option>'; }).join('');
-  sel.value = D.doc || ''; $('impNum').value = D.numero || ''; $('impFec').value = D.fecha || ''; $('impProv').value = D.proveedor || ''; $('pkAlm').value = D.almacen || '';
-  function docSel() { return DOCS.filter(function (d) { return String(d.id) === sel.value; })[0]; }
-  function pintarDoc() {
-    var d = docSel();
-    $('impPdfAhora').innerHTML = d && d.pdf ? '· <a href="' + d.url + '" target="_blank">ver el que tiene</a> (si subes otro, lo reemplaza)' : '<span class="text-muted">(opcional)</span>';
-    var num = $('impNum').value.trim().toUpperCase().replace(/^[Nº°\s]+/, ''), otro = num && DOCS.filter(function (x) { return x.numero === num && String(x.id) !== sel.value; })[0], a = $('impAviso');
-    a.innerHTML = '';
-    if (otro && !sel.disabled) {
-      a.innerHTML = '<span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> Ya hay una importación Nº ' + esc(num) + ': ' + esc(otro.txt) + '. </span><button type="button" class="btn btn-sm btn-outline-warning py-0">Usar esa</button>';
-      a.querySelector('button').onclick = function () { sel.value = otro.id; llenarDoc(); };
-    }
-  }
-  function llenarDoc() { var d = docSel(); $('impNum').value = d ? d.numero : ''; $('impFec').value = d ? d.fecha : ''; if (d) $('impProv').value = d.proveedor; pintarDoc(); }
-  sel.addEventListener('change', llenarDoc); $('impNum').addEventListener('input', pintarDoc); pintarDoc();
-
-  // ---- paletas
-  function sigNum() { var m = 0; pals.forEach(function (p) { if (p.tipo === 'PALETA') String(p.numero || '').split('+').forEach(function (x) { m = Math.max(m, ent(x)); }); }); return m + 1; }
-  function falta(itemId) { var i = ITEMS.filter(function (x) { return x.id === ent(itemId); })[0]; if (!i) return 0; var s = i.otros; pals.forEach(function (p) { p.lineas.forEach(function (l) { if (ent(l.item_id) === i.id) s += ent(l.cantidad); }); }); return Math.max(0, i.cantidad - s); }
-  function opciones(v) { return '<option value="">Elige el ítem</option>' + ITEMS.map(function (i) { return '<option value="' + i.id + '"' + (ent(v) === i.id ? ' selected' : '') + '>' + esc(i.txt) + '</option>'; }).join(''); }
-  function pintar(foco) {
-    $('pals').innerHTML = pals.map(function (p, a) {
-      var fija = p.lineas.some(function (l) { return l.ingresada; }), todas = p.lineas.length && p.lineas.every(function (l) { return l.ingresada; }), sue = p.tipo === 'SUELTO', dis = fija || !PUEDE ? ' readonly' : '';
-      return '<div class="pal' + (todas ? ' lista' : '') + '" data-a="' + a + '"><div class="cab"><div><label class="l">' + (sue ? 'Bulto suelto (referencia)' : 'Paleta N°') + '</label><input class="form-control form-control-sm text-uppercase ' + (sue ? '' : 'num') + '" data-c="numero" maxlength="60" value="' + esc(p.numero) + '" placeholder="' + (sue ? 'Ej. 12 cajas junto a la puerta' : 'Ej. 3') + '"' + dis + ' aria-label="Número"></div>' +
-        '<div><label class="l">Almacén</label><input class="form-control form-control-sm text-uppercase alm" data-c="almacen" maxlength="100" value="' + esc(p.almacen) + '" placeholder="' + esc($('pkAlm').value) + '"' + dis + ' aria-label="Almacén"></div>' +
-        '<div class="ms-auto d-flex gap-2 align-items-center">' + (todas ? '<span class="badge text-bg-success">Ingresada al Kardex</span>' : '') +
-        (PK && p.lineas.some(function (l) { return l.id; }) ? '<a class="btn btn-sm btn-outline-dark" target="_blank" title="Imprimir la hoja de esta paleta" href="' + URL_HOJAS + '?n=' + encodeURIComponent(p.tipo + ':' + p.numero) + '"><i class="bi bi-printer"></i> Hoja</a>' : '') +
-        (fija || !PUEDE ? '' : '<button type="button" class="btn btn-sm btn-outline-danger" data-x="pal" title="Quitar"><i class="bi bi-trash"></i></button>') + '</div></div>' +
-        p.lineas.map(function (l, b) {
-          var d = l.ingresada || !PUEDE;
-          return '<div class="lin" data-b="' + b + '"><div class="it"><label class="l">Ítem</label><select class="form-select form-select-sm" data-l="item_id"' + (d ? ' disabled' : '') + ' aria-label="Ítem">' + opciones(l.item_id) + '</select></div>' +
-            '<div><label class="l">Cajas</label><input class="form-control form-control-sm" inputmode="numeric" data-l="cajas" value="' + esc(l.cajas) + '"' + (d ? ' readonly' : '') + ' aria-label="Cajas"></div>' +
-            '<div><label class="l">Pzas / caja</label><input class="form-control form-control-sm" inputmode="numeric" data-l="por_caja" value="' + esc(l.por_caja) + '"' + (d ? ' readonly' : '') + ' aria-label="Piezas por caja"></div>' +
-            '<div><label class="l">Total piezas</label><input class="form-control form-control-sm fw-bold" inputmode="numeric" data-l="cantidad" value="' + esc(l.cantidad) + '"' + (d ? ' readonly' : '') + ' aria-label="Total de piezas"></div>' +
-            '<div>' + (d ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="lin" title="Quitar ítem"><i class="bi bi-x-lg"></i></button>') + '</div></div>';
-        }).join('') +
-        '<div class="pie">' + (PUEDE ? '<button type="button" class="btn btn-sm btn-link p-0" data-x="mas"><i class="bi bi-plus"></i> Otra medida en ' + (sue ? 'este bulto' : 'esta paleta') + '</button>' : '<span></span>') + '<span class="small text-muted" data-t></span></div></div>';
-    }).join('') || '<div class="caja text-center text-muted">Todavía no hay paletas. Agrega la primera, o usa «Crear varias iguales» si llegaron con la misma cantidad.</div>';
-    sumar();
-    if (foco) { var e = document.querySelector(foco); if (e) { e.focus(); e.scrollIntoView({block: 'nearest'}); } }
-  }
-  function sumar() {
-    var tot = 0, np = 0, ns = 0, por = {};
-    pals.forEach(function (p, a) { var s = 0; p.lineas.forEach(function (l) { s += ent(l.cantidad); por[ent(l.item_id)] = (por[ent(l.item_id)] || 0) + ent(l.cantidad); }); tot += s; if (p.tipo === 'PALETA') np++; else ns++;
-      var t = document.querySelector('.pal[data-a="' + a + '"] [data-t]'); if (t) t.textContent = (p.lineas.length > 1 ? p.lineas.length + ' medidas · ' : '') + n(s) + ' pzas'; });
-    $('resumen').innerHTML = ITEMS.map(function (i) {
-      var e = (por[i.id] || 0) + i.otros, d = e - i.cantidad, s = STOCK[i.id];
-      return '<tr title="' + esc(i.desc) + '"><td>' + i.item + '. ' + esc(i.codigo || i.desc.slice(0, 28)) + (s ? '<div class="text-muted" style="font-size:.7rem">stock hoy ' + n(s.stock) + '</div>' : '') + '</td><td class="text-end">' + n(i.cantidad) + '</td><td class="text-end fw-bold">' + n(e) +
-        '</td><td class="text-end ' + (!e ? 'text-muted' : d ? 'text-danger' : 'text-success') + '">' + (!e ? '—' : d ? (d > 0 ? '+' : '−') + n(Math.abs(d)) : '<i class="bi bi-check-lg"></i>') + '</td></tr>';
-    }).join('');
-    if ($('pkTotal')) $('pkTotal').innerHTML = '<b>' + np + '</b> paleta(s)' + (ns ? ' · <b>' + ns + '</b> suelto(s)' : '') + ' · <b>' + n(tot) + '</b> pzas' + (sucio ? ' <span class="badge text-bg-warning">sin guardar</span>' : '');
-  }
-  function nueva(tipo) {
-    var libre = ITEMS.filter(function (i) { return falta(i.id) > 0; })[0], it = ITEMS.length === 1 ? ITEMS[0] : libre;
-    pals.push({tipo: tipo, numero: tipo === 'PALETA' ? sigNum() : '', almacen: '', lineas: [{item_id: it ? it.id : '', cajas: '', por_caja: '', cantidad: ''}]}); sucio = true;
-    pintar('.pal[data-a="' + (pals.length - 1) + '"] [data-l="' + (tipo === 'PALETA' ? 'cajas' : 'item_id') + '"]');
-  }
-  $('pals').addEventListener('input', function (e) {
-    var a = e.target.closest('.pal'), p = a && pals[a.dataset.a]; if (!p) return; sucio = true;
-    if (e.target.dataset.c) p[e.target.dataset.c] = e.target.value;
-    if (e.target.dataset.l) {
-      var li = e.target.closest('.lin'), l = p.lineas[li.dataset.b]; l[e.target.dataset.l] = e.target.value;
-      if (e.target.dataset.l === 'cajas' || e.target.dataset.l === 'por_caja') { if (ent(l.cajas) && ent(l.por_caja)) { l.cantidad = ent(l.cajas) * ent(l.por_caja); li.querySelector('[data-l=cantidad]').value = l.cantidad; } }
-    }
-    sumar();
-  });
-  $('pals').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-x]'); if (!b) return; var a = ent(b.closest('.pal').dataset.a), p = pals[a]; sucio = true;
-    if (b.dataset.x === 'pal') pals.splice(a, 1);
-    if (b.dataset.x === 'lin') { p.lineas.splice(ent(b.closest('.lin').dataset.b), 1); if (!p.lineas.length) pals.splice(a, 1); }
-    if (b.dataset.x === 'mas') { p.lineas.push({item_id: '', cajas: '', por_caja: '', cantidad: ''}); return pintar('.pal[data-a="' + a + '"] .lin[data-b="' + (p.lineas.length - 1) + '"] select'); }
-    pintar();
-  });
+  var ITEMS = {{ items|tojson }}, PUEDE = {{ puede|tojson }}, $ = function (i) { return document.getElementById(i); };
+  var ed = crearEditorPacking({ items: function () { return ITEMS; }, stock: {{ stock|tojson }}, docs: {{ docs|tojson }}, datos: {{ datos|tojson }}, puede: PUEDE,
+    actual: {{ (pk.doc_id if pk and pk.doc_id else None)|tojson }}, pk: {{ (pk.id if pk else None)|tojson }}, urlHojas: {{ (url_for('oc_packing_hojas', pk_id=pk.id) if pk else '')|tojson }},
+    sucio: {{ (errores|length > 0)|tojson }} });
   if (PUEDE) {
-    $('pkAlm').addEventListener('input', function () { sucio = true; document.querySelectorAll('.pal .alm').forEach(function (x) { x.placeholder = $('pkAlm').value; }); });
-    $('btnPal').onclick = function () { nueva('PALETA'); }; $('btnSue').onclick = function () { nueva('SUELTO'); };
-    $('btnVarias').onclick = function () {
-      Swal.fire({ title: 'Crear varias paletas iguales', showCancelButton: true, confirmButtonText: 'Crear', cancelButtonText: 'Cancelar',
-        html: '<div class="text-start small"><label class="l" for="vIt">Ítem</label><select id="vIt" class="form-select mb-2">' + opciones(ITEMS.length === 1 ? ITEMS[0].id : '') + '</select><div class="row g-2">' +
-          '<div class="col-6"><label class="l" for="vDe">Desde la paleta N°</label><input id="vDe" type="number" min="1" class="form-control" value="' + sigNum() + '"></div><div class="col-6"><label class="l" for="vA">Hasta la N°</label><input id="vA" type="number" min="1" class="form-control"></div>' +
-          '<div class="col-6"><label class="l" for="vCj">Cajas por paleta</label><input id="vCj" type="number" min="0" class="form-control"></div><div class="col-6"><label class="l" for="vPc">Piezas por caja</label><input id="vPc" type="number" min="0" class="form-control"></div>' +
-          '<div class="col-12"><label class="l" for="vCt">Total de piezas por paleta</label><input id="vCt" type="number" min="1" class="form-control fw-bold"></div></div></div>',
-        didOpen: function () { var f = function () { if (ent($('vCj').value) && ent($('vPc').value)) $('vCt').value = ent($('vCj').value) * ent($('vPc').value); }; $('vCj').oninput = f; $('vPc').oninput = f; },
-        preConfirm: function () {
-          var de = ent($('vDe').value), a = ent($('vA').value), r = {it: ent($('vIt').value), de: de, a: a, cj: $('vCj').value, pc: $('vPc').value, ct: ent($('vCt').value)};
-          if (!r.it || !r.ct) { Swal.showValidationMessage('Elige el ítem y las piezas por paleta.'); return false; }
-          if (de < 1 || a < de || a - de > 99) { Swal.showValidationMessage('Revisa los números de paleta (máximo 100 a la vez).'); return false; }
-          var ya = pals.filter(function (p) { return p.tipo === 'PALETA' && ent(p.numero) >= de && ent(p.numero) <= a && p.lineas.some(function (l) { return ent(l.item_id) === r.it; }); });
-          if (ya.length) { Swal.showValidationMessage('La paleta #' + ya[0].numero + ' ya tiene ese ítem.'); return false; }
-          return r;
-        }
-      }).then(function (x) {
-        if (!x.isConfirmed) return; var r = x.value; sucio = true;
-        for (var k = r.de; k <= r.a; k++) {
-          var p = pals.filter(function (q) { return q.tipo === 'PALETA' && String(q.numero) === String(k); })[0];
-          if (!p) { p = {tipo: 'PALETA', numero: k, almacen: '', lineas: []}; pals.push(p); }
-          p.lineas = p.lineas.filter(function (l) { return ent(l.item_id) || ent(l.cantidad); });
-          p.lineas.push({item_id: r.it, cajas: r.cj, por_caja: r.pc, cantidad: r.ct});
-        }
-        pintar();
-      });
-    };
     var q = $('pkQuitar'); if (q) q.onclick = function (e) { e.preventDefault(); Swal.fire({ icon: 'question', title: '¿Quitar este packing?', text: 'Se borran sus paletas de la orden. El inventario no cambia.', showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626' })
-      .then(function (r) { if (r.isConfirmed) { sucio = false; $('pkAccion').value = 'eliminar'; $('pkForm').submit(); } }); };
-    $('pkForm').addEventListener('input', function (e) { if (e.target.name && e.target.name.indexOf('imp_') === 0) { sucio = true; sumar(); } });
-    $('pkForm').addEventListener('submit', function () { $('pkDatos').value = JSON.stringify({paletas: pals}); sucio = false; $('pkGuardar').disabled = true; });
-    window.addEventListener('beforeunload', function (e) { if (sucio) { e.preventDefault(); e.returnValue = ''; } });
+      .then(function (r) { if (r.isConfirmed) { ed.sucio(false); $('pkAccion').value = 'eliminar'; $('pkForm').submit(); } }); };
+    $('pkForm').addEventListener('input', function (e) { if (e.target.name && e.target.name.indexOf('imp_') === 0) ed.sucio(true); });
+    $('pkForm').addEventListener('submit', function () { $('pkDatos').value = JSON.stringify({paletas: ed.paletas()}); ed.sucio(false); $('pkGuardar').disabled = true; });
+    window.addEventListener('beforeunload', function (e) { if (ed.sucio()) { e.preventDefault(); e.returnValue = ''; } });
   }
-  pintar();
 })();
 </script>
 {% endblock %}

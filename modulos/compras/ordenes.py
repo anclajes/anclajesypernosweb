@@ -497,6 +497,7 @@ def oc_editar(orden_id):
 @app.route('/ordenes/guardar', methods=['POST'])
 @_ruta_oc('editar')
 def oc_guardar():
+    _pk_abrir_limites()                                      # v47.2: puede traer el PDF del packing
     f = request.form
     orden = OrdenCompra.query.get(f.get('id', type=int)) if f.get('id', type=int) else None
     volver = url_for('oc_editar', orden_id=orden.id) if orden else url_for('oc_nueva', tipo=f.get('tipo'))
@@ -515,6 +516,8 @@ def oc_guardar():
         flash('⛔ Esta orden ya no está en borrador: no se puede editar.')
         return redirect(url_for('oc_detalle', orden_id=orden.id))
     datos, items, errores = _leer_orden_form(f, orden)
+    if not errores:                                          # con un ítem incompleto la numeración no calza: primero los ítems
+        errores += _pk_revisar_oc_form(f, datos, items, orden)      # v47.2: packing y paletas en el mismo formulario
     motivo_edicion = ' '.join((f.get('motivo_edicion') or '').split())[:300]
     if reaprobacion and len(motivo_edicion) < 10:
         errores.append('Escribe el MOTIVO DE LA EDICIÓN (mínimo 10 letras): Gerencia lo verá al volver a aprobarla.')
@@ -662,7 +665,6 @@ def _oc_guardar_datos(f, orden, datos, items, reaprobacion, motivo_edicion, volv
             _req_avisar_orden(orden, reqs_antes)
             vinculados_kardex = _vs_vincular_desde_form(orden, f)     # OS: movimientos del Kardex ya registrados (venta tras servicio)
             _cmpq_vincular_desde_form(orden, f)                       # v46: la OC salió de un comparativo de cotizaciones
-            _pk_desde_oc_form(orden, f)                               # v47: Nº de importación (packing y paletas)
             registrar_log(f"{'Envió a Gerencia' if enviar else 'Guardó'} la {TIPOS_OC[orden.tipo]} {_oc_codigo(orden)} "
                           f"({orden.razon_social}, {MONEDAS_OC[orden.moneda]['simbolo']} {orden.total:,.2f})", 'bi-cart-check', 'text-primary')
             db.session.commit()
@@ -699,8 +701,9 @@ def _oc_guardar_datos(f, orden, datos, items, reaprobacion, motivo_edicion, volv
                                               else 'corregida y guardada como borrador: cuando esté lista, envíala a Gerencia.') if correccion
                                         else ('enviada a Gerencia para aprobación' if enviar else 'guardada como borrador') + '.')
           + (f" Vinculada a {len(vinculados_kardex)} movimiento(s) del Kardex." if vinculados_kardex else '') + aviso_num)
-    if f.get('ir_packing') == '1' and orden.es_importacion and _pk_aplica(orden):      # v47: seguir con el packing y las paletas
-        return redirect(url_for('oc_packing', orden_id=orden.id))
+    resumen_pk = _pk_guardar_oc_form(orden, f)               # v47.2: después del commit de la orden
+    if resumen_pk:
+        flash(f'📦 {resumen_pk}.')
     return redirect(url_for('oc_detalle', orden_id=orden.id))
 
 

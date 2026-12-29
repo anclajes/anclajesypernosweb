@@ -1177,6 +1177,12 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   de la 2.ª entrega). `_pal_stock_anterior`: si el producto tenía stock sin paletas, lo viejo queda como "Stock anterior" en la ubicación
   que tenía registrada (v47.1: sin ubicación = suelto y ubicación vacía); se elige en las salidas como una paleta más.
   `_pal_por_importacion`: entró / queda por importación (paletas_producto.html y "N paletas" de los inventarios).
+- v47.2 · TODO EN "NUEVA ORDEN": la sección "Packing y paletas" (debajo de los ítems de oc_form.html) sube el PDF, le pone nombre
+  (VerifDoc.titulo, campo imp_titulo), Nº, fecha y arma las paletas con los ítems que se están escribiendo. Se guarda junto con la orden.
+  El editor es UNO SOLO: templates/_packing_editor.html (crearEditorPacking), lo usan oc_form.html (en_oc=True) y oc_packing.html.
+  En el formulario los ítems aún no tienen id: las paletas viajan con el N° de ítem (pk_datos.por_num). ordenes.py valida antes
+  (_pk_revisar_oc_form) y guarda después del commit de la orden (_pk_guardar_oc_form). Solo OC a inventario general, no contable.
+  Con paletas ya ingresadas o más de un packing, el formulario manda a la página del packing. _pk_abrir_limites: 25 MB y 20000 campos.
 
 ## Pruebas (en el entorno de Claude)
 

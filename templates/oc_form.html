@@ -120,7 +120,7 @@
 {% if pv.duplicada_txt %}<div class="alert alert-info py-2 small"><i class="bi bi-files"></i> Copia de la <b>{{ pv.duplicada_txt }}</b>: revisa y guarda. Tendrá un número nuevo.
     {% if pv.quitados_txt and not (orden and orden.estado == 'RECHAZADA') %}<div class="mt-1 text-danger-emphasis"><i class="bi bi-scissors"></i> {{ pv.quitados_txt }}.</div>{% endif %}</div>{% endif %}
 
-<form method="POST" action="{{ url_for('oc_guardar') }}" id="formOC" novalidate>
+<form method="POST" action="{{ url_for('oc_guardar') }}" id="formOC" enctype="multipart/form-data" novalidate>
 <input type="hidden" name="id" value="{{ orden.id if orden else '' }}">
 {% set reaprob = orden and orden.estado in ['APROBADA', 'RECIBIDA', 'CONFORME'] %}
 {% if reaprob %}
@@ -293,14 +293,9 @@
                 <input type="hidden" name="imp_precio_por" value="PCS">
                 <div class="small text-muted">En <b>dólares</b>, <b>sin IGV</b>, con el formato de la factura comercial: <b>QUANTITY (PCS)</b>, <b>KGS/1000PCS</b>, <b>TOTAL KGS</b>,
                     precio por pieza <b>USD/PCS</b> (hasta 7 decimales, ej. 0.0271499) y <b>AMOUNT/USD</b>. Mismo flujo: aprobación, llegada, conformidad e ingreso al inventario (entra la <b>CANTIDAD / PCS</b>).</div>
-                {# v47: Nº de importación y paletas (compras/packing.py) #}
-                {% set pkf = oc_packing_resumen(orden) if orden and oc_packing_resumen is defined else None %}
-                <div class="row g-2 align-items-end mt-1" id="boxImpNum" style="display:none;">
-                    <div class="col-6 col-md-3"><label class="small fw-bold" for="imp_numero">Nº de importación</label>
-                        <input type="text" name="imp_numero" id="imp_numero" class="form-control text-uppercase" maxlength="50" placeholder="Ej. 31" value="{{ request.form.get('imp_numero') or (pkf.numero if pkf else '') or '' }}"></div>
-                    <div class="col-12 col-md-9"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="ir_packing" value="1" id="ir_packing" {{ 'checked' if not orden }}>
-                        <label class="form-check-label small" for="ir_packing">Al guardar, seguir con el <b>packing y las paletas</b> (PDF, fecha de llegada y qué trae cada paleta). También se puede llenar después, cuando llegue.</label></div></div>
-                </div>
+                {# v47.2: el Nº, el PDF y las paletas van en la sección "Packing y paletas", debajo de los ítems #}
+                <div class="small mt-2" id="boxImpNum" style="display:none;"><i class="bi bi-boxes"></i> El <b>Nº de importación, el PDF del packing y las paletas</b> se llenan más abajo, en
+                    <a href="#cardPacking" onclick="abrirPacking(); return false;"><b>Packing y paletas</b></a>.</div>
             </div>
         <!-- PROVEEDOR -->
         <div class="card border-0 shadow-sm mb-3"><div class="card-body">
@@ -486,6 +481,25 @@
             <div id="items"></div>
             <button type="button" class="btn btn-outline-primary w-100" onclick="agregarItem()"><i class="bi bi-plus-circle"></i> Agregar ítem</button>
         </div></div>
+
+        {# v47.2 · Packing en la misma pantalla (editor compartido con oc_packing.html; se guarda con la orden, compras/packing.py) #}
+        {% set pkf = oc_packing_form(orden) if oc_packing_form is defined and session.get('role') in ['admin', 'logistica', 'almacen'] else None %}
+        {% if pkf %}
+        <details class="card border-0 shadow-sm mb-3" id="cardPacking" style="display:none;"><summary class="card-body py-3" style="cursor:pointer;">
+            <span class="fw-bold"><i class="bi bi-boxes"></i> Packing y paletas</span> <span class="small text-muted" id="pkCab">(opcional) PDF, Nº de importación y qué trae cada paleta</span></summary>
+            <div class="card-body pt-0 pk">
+            {% if pkf.aparte %}
+                <div class="alert alert-info small mb-0">Esta orden ya tiene paletas ingresadas al Kardex o más de un packing: se edita en
+                    <a href="{{ url_for('oc_packing', orden_id=pkf.orden_id) }}" target="_blank"><b>su propia página</b></a>.</div>
+            {% else %}
+                {% if pkf.pdf_perdido %}<div class="alert alert-warning small"><i class="bi bi-exclamation-triangle-fill"></i> Vuelve a elegir el <b>PDF</b>: el navegador no lo conserva cuando la orden no se pudo guardar. Lo demás sigue aquí.</div>{% endif %}
+                <input type="hidden" name="pk_seccion" id="pkSeccion" value="1"><input type="hidden" name="pk_datos" id="pkDatos"><input type="hidden" name="pk_cambio" id="pkCambio" value="">
+                {% set en_oc, pk_ingresadas, pk_extra, pk_puede = True, False, '', True %}
+                {% include '_packing_editor.html' %}
+                <div class="small text-end" id="pkTotal"></div>
+            {% endif %}
+            </div></details>
+        {% else %}{% set pkf = None %}{% endif %}
 
         {% if session.get('role') in ['admin', 'logistica'] %}
         <details class="kx-os-form mb-3" id="kxOsPanel" style="display:none;">
@@ -1518,6 +1532,7 @@ porId('formOC').addEventListener('submit', function (e) {
     if (ES_CORRECCION && porId('motivo_edicion').value.trim().length < 10) err.push('Escribe QUÉ CORREGISTE (mínimo 10 letras): Gerencia lo verá al aprobar.');
     const filas = [...document.querySelectorAll('#items .item')].filter(f => f.querySelector('.i-desc').value.trim() || f.querySelector('.i-cant').value || f.querySelector('.i-pu').value || f.querySelector('.i-pmil').value);
     if (!filas.length) err.push('Agrega al menos un ítem.');
+    if (pkOC && packingAplica()) { const ep = pkOC.revisar(); if (ep.length) { err.push(...ep.map(x => 'Packing · ' + x)); porId('cardPacking').open = true; } }
     filas.forEach((f, i) => {
         if (f.querySelector('.i-desc').value.trim().length < 2 || !(parseFloat(f.querySelector('.i-cant').value) > 0) || !f.querySelector('.i-um').value || f.querySelector('.i-pu').value === '')
             err.push(`Ítem ${i + 1}: completa descripción, cantidad, U.M. y precio.`);
@@ -1565,6 +1580,7 @@ async function vistaPrevia(formato, boton) {
     copiarDatosEscritos();
     const fd = new FormData(porId('formOC'));
     fd.set('formato_vista', formato);
+    fd.delete('imp_pdf');                  // la vista previa no necesita el PDF del packing
     const win = formato === 'pdf' ? window.open('', '_blank') : null;      // se abre YA (si se abre después de esperar, el navegador la bloquea)
     const txt = boton ? boton.innerHTML : '';
     if (boton) { boton.disabled = true; boton.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Armando…'; }
@@ -1597,6 +1613,53 @@ async function vistaPrevia(formato, boton) {
 }
 document.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => vistaPrevia(b.dataset.vp, b)));
 
+// ================= v47.2 · PACKING Y PALETAS (mismo formulario) =================
+let pkOC = null, pkUid = 0;
+function packingAplica() { const c = radioContable(); return tipo() === 'OC' && destino() === 'GENERAL' && !(c && c.checked); }
+// ítems con algo escrito, en el mismo orden en que el servidor los numera
+function pkFilas() { return [...document.querySelectorAll('#items .item')].filter(f => f.querySelector('.i-desc').value.trim() || f.querySelector('.i-cant').value.trim() || f.querySelector('.i-pu').value.trim()); }
+function pkItems() {
+    return pkFilas().map((f, i) => { if (!f._uid) f._uid = ++pkUid; const d = f.querySelector('.i-desc').value.trim().toUpperCase(), c = f.querySelector('.i-codigo').value;
+        return { id: f._uid, item: i + 1, codigo: c, desc: d || 'SIN DESCRIPCIÓN', txt: `${i + 1}. ${c ? c + ' · ' : ''}${d || '(falta el producto)'}`.slice(0, 140), cantidad: parseFloat(f.querySelector('.i-cant').value) || 0, otros: 0 }; });
+}
+function pintarPacking() {
+    const card = porId('cardPacking'); if (!card) return;
+    const ok = packingAplica();
+    card.style.display = ok ? '' : 'none';
+    if (porId('pkSeccion')) porId('pkSeccion').disabled = !ok;
+    if (porId('impTit')) porId('impTit').textContent = esImp() ? 'Importación' : 'Importación o packing (opcional)';
+    if (ok && esImp() && !card.dataset.visto) { card.dataset.visto = '1'; card.open = true; }
+}
+function abrirPacking() { const c = porId('cardPacking'); if (c) { c.open = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+function iniciarPacking() {
+    pintarPacking();
+    porId('formOC').addEventListener('change', () => setTimeout(pintarPacking, 0));
+    porId('formOC').addEventListener('click', () => setTimeout(pintarPacking, 0));
+    if (!porId('pkDatos')) return;
+    const P = {{ (pkf or {})|tojson }}, D = P.datos, ini = pkItems();      // los ítems guardados vienen por su N°: se pasan a la fila que les toca
+    (D.paletas || []).forEach(p => (p.lineas || []).forEach(l => { const it = ini[parseInt(l.item_id, 10) - 1]; l.item_id = it ? it.id : ''; }));
+    const ed = crearEditorPacking({ items: pkItems, datos: D, docs: P.docs, actual: P.actual, puede: true, pk: null, sucio: false, enOC: true });
+    if (P.escrito) porId('pkCambio').value = '1';
+    if ((D.paletas || []).length || D.doc || D.numero) porId('cardPacking').open = true;
+    let t = null, firma = JSON.stringify(ini);
+    const refrescar = () => { clearTimeout(t); t = setTimeout(() => { const f = JSON.stringify(pkItems()); if (f !== firma) { firma = f; ed.refrescar(); } }, 150); };
+    ['input', 'change', 'focusin', 'click'].forEach(ev => porId('items').addEventListener(ev, refrescar));
+    new MutationObserver(refrescar).observe(porId('items'), { childList: true });
+    porId('cardPacking').addEventListener('focusin', refrescar);
+    const marcar = () => porId('pkCambio').value = '1';
+    ['input', 'change'].forEach(ev => porId('cardPacking').addEventListener(ev, marcar));
+    porId('cardPacking').addEventListener('click', e => { if (e.target.closest('button')) marcar(); });
+    porId('formOC').addEventListener('submit', escribirPacking, true);
+    function escribirPacking() {
+        const pos = {}; pkItems().forEach(i => pos[i.id] = i.item);
+        porId('pkDatos').value = JSON.stringify({ por_num: true, paletas: ed.paletas().map(p => ({ ...p, lineas: p.lineas.map(l => ({ ...l, item_id: pos[l.item_id] || '' })) })) });
+    }
+    pkOC = { revisar: () => { ed.refrescar(); const e = ed.errores();
+        const algo = ed.paletas().length || porId('impTitulo').value.trim() || porId('impPdf').files.length || porId('impDoc').value;
+        if (esImp() && algo && !porId('impDoc').value && !porId('impNum').value.trim() && !porId('impFec').value) e.push('escribe el Nº de importación o la fecha de llegada.');
+        return e; } };
+}
+
 // ================= INICIO =================
 pintarNumero(); pintarEntrega(); pintarMotivo(); pintarTipo();
 if (porId('solicitante').value && !porId('area_solicitante').value) pintarArea();
@@ -1616,6 +1679,7 @@ if (REQ_INICIAL) {
 }
 pintarReqs();
 if (ES_EDICION) cambioEmpresa();
+iniciarPacking();
 if (porId('oc_proveedor_id').value) cargarProveedor(porId('oc_proveedor_id').value);
 else if (porId('ruc').value && porId('razon_social').value) {
     aMano(); porId('m_ruc').value = porId('ruc').value; porId('m_razon').value = porId('razon_social').value; porId('m_dir').value = porId('direccion').value;
