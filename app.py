@@ -15883,6 +15883,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/verificacion/hojas.py',     # v43.12: hoja A4 por paleta (tarjeta de existencia, 1-4 medidas)
     'modulos/verificacion/paletas.py',   # v45: stock por paleta (salidas/ingresos por paleta, stock 0 con datos)
     'modulos/compras/packing.py',        # v47: packing y paletas de la OC (importación, ingreso por paleta, hojas A4)
+    'modulos/compras/packing_interno.py', # v47.5: packing list INTERNO en PDF y Excel (con membrete, sin precios)
 ]
 
 

@@ -1190,6 +1190,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
 - v47.4 · CAJAS CON OTRA CANTIDAD (saldo): en cada ítem de la paleta, además de "40 cajas x 100", filas de cajas menores. Se guardan en
   oc_packing_fila.saldo ('1x60+2x35', columna nueva que se crea sola); total = todas las cajas. total_cajas y cajas_txt salen en la hoja A4
   y en el ingreso. Si el total escrito no calza con cajas x piezas, el editor ofrece "La última caja trae N".
+- v47.5 · PACKING LIST INTERNO (modulos/compras/packing_interno.py): PDF y Excel con el membrete de la empresa, datos de la importación,
+  contenido por paleta y resumen por ítem (pedido / en packing / diferencia), SIN precios. GET .../packing/<pk>/interno.pdf|xlsx = lo guardado
+  (panel de la OC); POST .../packing/interno/pdf|xlsx = lo escrito sin guardar (botones del editor, sale como BORRADOR). _pki_datos arma el
+  contenido una vez para los dos formatos. En el resumen, "Pedido" = cantidad del ítem; si falta, el botón "poner N" la llena.
 
 ## Pruebas (en el entorno de Claude)
 

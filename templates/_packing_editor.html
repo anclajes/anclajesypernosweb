@@ -1,5 +1,5 @@
 {# v47.2 · Editor de packing y paletas, el MISMO en la página del packing (oc_packing.html) y en el formulario de la OC (oc_form.html, en_oc=True).
-   Quien lo incluye llama a crearEditorPacking({items: función, datos, docs, stock, actual, puede, pk, urlHojas, sucio, empresa: función, proveedor: función}). Va dentro de un .pk #}
+   Quien lo incluye llama a crearEditorPacking({items: función, datos, docs, stock, actual, puede, pk, urlHojas, sucio, empresa: función, proveedor: función, formulario: función → FormData, ponerCantidad}). Va dentro de un .pk #}
 <style>
   .pk .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
   .pk .tit { font-weight: 700; margin-bottom: 6px; }
@@ -73,8 +73,11 @@
       <div class="{{ 'col-12' if en_oc else 'col-lg-4' }}">
         <div class="caja">
           <div class="tit">Resumen por ítem</div>
-          <table class="table table-sm res mb-1"><thead><tr><th>Ítem</th><th class="text-end">Orden</th><th class="text-end">En paletas</th><th class="text-end">Dif.</th></tr></thead><tbody id="resumen"></tbody></table>
+          <table class="table table-sm res mb-1"><thead><tr><th>Ítem</th><th class="text-end" title="Cantidad pedida en la orden">Pedido</th><th class="text-end">En paletas</th><th class="text-end">Dif.</th></tr></thead><tbody id="resumen"></tbody></table>
           <div class="small text-muted">Si llegó más o menos de lo pedido puedes guardar igual. Al ingresar al Kardex, las paletas marcadas deben sumar lo que entra.</div>
+          {% if pk_puede %}<div class="d-flex flex-wrap align-items-center gap-2 border-top pt-2 mt-2" id="pkInterno"><div class="me-auto small"><b><i class="bi bi-file-earmark-text"></i> Packing interno</b><br><span class="text-muted">Con membrete y sin precios. No hace falta guardar.</span></div>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-pki="pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+            <button type="button" class="btn btn-sm btn-outline-success" data-pki="xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</button></div>{% endif %}
         </div>
         {{ pk_extra|default('')|safe }}
       </div>
@@ -196,9 +199,9 @@ window.crearEditorPacking = function (C) {
     pals.forEach(function (p, a) { var s = 0; p.lineas.forEach(function (l) { s += ent(l.cantidad); por[ent(l.item_id)] = (por[ent(l.item_id)] || 0) + ent(l.cantidad); }); tot += s; if (p.tipo === 'PALETA') np++; else ns++;
       var t = document.querySelector('.pal[data-a="' + a + '"] [data-t]'); if (t) t.textContent = (p.lineas.length > 1 ? p.lineas.length + ' medidas · ' : '') + n(s) + ' pzas'; });
     $('resumen').innerHTML = ITEMS.map(function (i) {
-      var e = (por[i.id] || 0) + i.otros, d = e - i.cantidad, s = STOCK[i.id];
-      return '<tr title="' + esc(i.desc) + '"><td>' + i.item + '. ' + esc(i.codigo || i.desc.slice(0, 28)) + (s ? '<div class="text-muted" style="font-size:.7rem">stock hoy ' + n(s.stock) + '</div>' : '') + '</td><td class="text-end">' + n(i.cantidad) + '</td><td class="text-end fw-bold">' + n(e) +
-        '</td><td class="text-end ' + (!e ? 'text-muted' : d ? 'text-danger' : 'text-success') + '">' + (!e ? '—' : d ? (d > 0 ? '+' : '−') + n(Math.abs(d)) : '<i class="bi bi-check-lg"></i>') + '</td></tr>';
+      var e = (por[i.id] || 0) + i.otros, d = i.cantidad ? e - i.cantidad : 0, s = STOCK[i.id];
+      return '<tr title="' + esc(i.desc) + '"><td>' + i.item + '. ' + esc(i.codigo || i.desc.slice(0, 28)) + (s ? '<div class="text-muted" style="font-size:.7rem">stock hoy ' + n(s.stock) + '</div>' : '') + '</td><td class="text-end">' + (i.cantidad ? n(i.cantidad) : C.ponerCantidad ? '<span class="text-danger">falta</span>' + (e ? '<br><button type="button" class="btn btn-link btn-sm p-0" style="font-size:.72rem;" data-cant="' + i.id + '" data-v="' + e + '">poner ' + n(e) + '</button>' : '') : '—') + '</td><td class="text-end fw-bold">' + n(e) +
+        '</td><td class="text-end ' + (!e || !i.cantidad ? 'text-muted' : d ? 'text-danger' : 'text-success') + '">' + (!e || !i.cantidad ? '—' : d ? (d > 0 ? '+' : '−') + n(Math.abs(d)) : '<i class="bi bi-check-lg"></i>') + '</td></tr>';
     }).join('');
     if ($('pkTotal')) $('pkTotal').innerHTML = '<b>' + np + '</b> paleta(s)' + (ns ? ' · <b>' + ns + '</b> suelto(s)' : '') + ' · <b>' + n(tot) + '</b> pzas' + (sucio && !C.enOC ? ' <span class="badge text-bg-warning">sin guardar</span>' : '');
   }
@@ -259,6 +262,26 @@ window.crearEditorPacking = function (C) {
       });
     };
   }
+  // packing interno (PDF / Excel) de lo que está escrito, sin guardar
+  var URL_PKI = {pdf: {{ url_for('oc_packing_interno_borrador', fmt='pdf')|tojson }}, xlsx: {{ url_for('oc_packing_interno_borrador', fmt='xlsx')|tojson }}};
+  document.querySelectorAll('[data-pki]').forEach(function (b) {
+    b.addEventListener('click', async function () {
+      var fmt = b.dataset.pki, txt = b.innerHTML, fd = C.formulario(), win = fmt === 'pdf' ? window.open('', '_blank') : null;      // se abre YA: después el navegador la bloquea
+      fd.set('pki_pdf', $('impPdf').files.length ? '1' : ''); fd.delete('imp_pdf');
+      b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+      try {
+        var r = await fetch(URL_PKI[fmt], { method: 'POST', body: fd, credentials: 'same-origin' }), tipo = r.headers.get('Content-Type') || '';
+        if (!r.ok || !/pdf|spreadsheet/.test(tipo)) { var m = tipo.indexOf('json') >= 0 ? (await r.json()).msg : 'Vuelve a cargar la página e intenta otra vez.'; throw new Error(m); }
+        var cd = r.headers.get('Content-Disposition') || '', q = cd.match(/filename\*=UTF-8''([^;]+)/i) || cd.match(/filename="?([^";]+)"?/i), url = URL.createObjectURL(await r.blob());
+        if (win) win.location.href = url;
+        else { var a = document.createElement('a'); a.href = url; a.download = q ? decodeURIComponent(q[1]) : 'packing_interno.' + fmt; document.body.appendChild(a); a.click(); a.remove(); }
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      } catch (ex) { if (win) win.close(); Swal.fire('No se pudo generar', ex.message, 'error'); }
+      finally { b.disabled = false; b.innerHTML = txt; }
+    });
+  });
+  if (C.ponerCantidad) $('resumen').addEventListener('click', function (e) { var b = e.target.closest('[data-cant]'); if (b) C.ponerCantidad(ent(b.dataset.cant), ent(b.dataset.v)); });
+
   pintar();
   return {
     paletas: function () { return pals; }, nombrar: nombrar, automatico: function () { return auto; },

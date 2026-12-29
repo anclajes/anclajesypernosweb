@@ -12,7 +12,8 @@
       {% if k.pdf %}<a href="{{ url_for('verif_doc', did=k.doc_id) }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> PDF</a>{% elif k.doc_id %}<span class="text-warning-emphasis">falta el PDF</span>{% endif %}
       {% if k.n %}<span>{{ k.paletas }} paleta(s){% if k.sueltos %} · {{ k.sueltos }} suelto(s){% endif %} · <b>{{ '{:,}'.format(k.total) }}</b> pzas</span>
       <span class="badge {{ 'text-bg-success' if not k.pendientes else 'text-bg-light border' }}">{{ 'Todo ingresado' if not k.pendientes else ('Pendiente de ingresar' if k.pendientes == k.n else 'Ingresado en parte') }}</span>
-      <a href="{{ url_for('oc_packing_hojas', pk_id=k.id) }}" target="_blank" class="ms-auto"><i class="bi bi-printer"></i> Hojas por paleta</a>{% endif %}
+      <a href="{{ url_for('oc_packing_hojas', pk_id=k.id) }}" target="_blank" class="ms-auto"><i class="bi bi-printer"></i> Hojas por paleta</a>
+      <span class="text-nowrap">Packing interno: <a href="{{ url_for('oc_packing_interno', pk_id=k.id, fmt='pdf') }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> PDF</a> · <a href="{{ url_for('oc_packing_interno', pk_id=k.id, fmt='xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a></span>{% endif %}
     </div>
     {% if k.grupos %}<div class="d-flex flex-wrap gap-1 mt-2">{% for g in k.grupos[:40] %}
       <span class="border rounded px-2 py-1 small {{ 'bg-success-subtle' if g.ingresadas == g.filas|length }}" title="{% for f in g.filas %}{{ f.item_codigo or f.item_desc[:30] }}: {{ '{:,}'.format(f.cantidad) }}&#10;{% endfor %}"><b>{{ g.nombre }}</b> {{ '{:,}'.format(g.total) }}{% if g.filas|length > 1 %} <span class="text-muted">· {{ g.filas|length }} medidas</span>{% endif %}</span>{% endfor %}

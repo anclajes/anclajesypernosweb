@@ -14,6 +14,8 @@
       <div class="small">{{ orden.razon_social }}</div>
     </div>
     {% if pk and pk.filas %}<a class="btn btn-outline-dark" target="_blank" href="{{ url_for('oc_packing_hojas', pk_id=pk.id) }}"><i class="bi bi-printer"></i> Imprimir hojas por paleta</a>{% endif %}
+    {% if pk and not puede %}<a class="btn btn-outline-danger" target="_blank" href="{{ url_for('oc_packing_interno', pk_id=pk.id, fmt='pdf') }}"><i class="bi bi-file-earmark-pdf"></i> Packing interno</a>
+    <a class="btn btn-outline-success" href="{{ url_for('oc_packing_interno', pk_id=pk.id, fmt='xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>{% endif %}
     <a href="{{ volver }}" class="btn btn-light border"><i class="bi bi-arrow-left"></i> {{ 'Volver a la orden' if ve_oc else 'Ingresos pendientes' }}</a>
   </div>
 
@@ -47,7 +49,10 @@
 <script>
 (function () {
   var ITEMS = {{ items|tojson }}, PUEDE = {{ puede|tojson }}, $ = function (i) { return document.getElementById(i); };
-  var ed = crearEditorPacking({ items: function () { return ITEMS; }, stock: {{ stock|tojson }}, docs: {{ docs|tojson }}, datos: {{ datos|tojson }}, puede: PUEDE,
+  function formulario() {      // para el packing interno: lo escrito, aunque no esté guardado
+    var fd = new FormData($('pkForm')); fd.set('pk_datos', JSON.stringify({paletas: ed.paletas()})); fd.set('pki_orden', {{ orden.id|tojson }}); fd.set('pki_borrador', ed.sucio() || !{{ (pk is not none)|tojson }} ? '1' : ''); return fd;
+  }
+  var ed = crearEditorPacking({ formulario: formulario, items: function () { return ITEMS; }, stock: {{ stock|tojson }}, docs: {{ docs|tojson }}, datos: {{ datos|tojson }}, puede: PUEDE,
     actual: {{ (pk.doc_id if pk and pk.doc_id else None)|tojson }}, pk: {{ (pk.id if pk else None)|tojson }}, urlHojas: {{ (url_for('oc_packing_hojas', pk_id=pk.id) if pk else '')|tojson }},
     empresa: function () { return {{ (orden.empresa or 'ANCLAJES')|tojson }}; }, sucio: {{ (errores|length > 0)|tojson }} });
   if (PUEDE) {

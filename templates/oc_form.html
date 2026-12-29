@@ -1668,7 +1668,10 @@ function iniciarPacking() {
     if (!porId('pkDatos')) return;
     const P = {{ (pkf or {})|tojson }}, D = P.datos, ini = pkItems();      // los ítems guardados vienen por su N°: se pasan a la fila que les toca
     (D.paletas || []).forEach(p => (p.lineas || []).forEach(l => { const it = ini[parseInt(l.item_id, 10) - 1]; l.item_id = it ? it.id : ''; }));
-    const ed = crearEditorPacking({ items: pkItems, datos: D, docs: P.docs, actual: P.actual, puede: true, pk: null, sucio: false, enOC: true, empresa: empresa, proveedor: provDeLaOrden, alCambiar: () => porId('pkCambio').value = '1' });
+    const ed = crearEditorPacking({ items: pkItems, datos: D, docs: P.docs, actual: P.actual, puede: true, pk: null, sucio: false, enOC: true, empresa: empresa, proveedor: provDeLaOrden, alCambiar: () => porId('pkCambio').value = '1',
+        // el packing interno sale de lo escrito, sin guardar la orden
+        formulario: () => { copiarDatosEscritos(); escribirPacking(); const fd = new FormData(porId('formOC')); fd.set('pki_oc', '1'); fd.set('pki_orden', ES_EDICION ? fd.get('id') : ''); fd.set('pki_borrador', !ES_EDICION || porId('pkCambio').value === '1' ? '1' : ''); return fd; },
+        ponerCantidad: (uid, v) => { const f = pkFilas().find(x => x._uid === uid); if (f) { const c = f.querySelector('.i-cant'); c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); } } });
     if (P.escrito) porId('pkCambio').value = '1';
     if ((D.paletas || []).length || D.doc || D.numero) porId('cardPacking').open = true;
     let t = null, firma = JSON.stringify(ini);
