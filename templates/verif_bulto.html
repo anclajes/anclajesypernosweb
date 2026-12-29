@@ -21,6 +21,7 @@
     <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
     {% if b.reimprimir %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat me-1"></i>La etiqueta pegada tiene los datos de antes: <b>reimprímela</b> (sale con el mismo número {{ b.numero }}) y pégala encima de la vieja.</div>{% endif %}
     {% if b.paletas %}{% set _hj0 = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}{% if _hj0.estado == 'DESACTUALIZADA' %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-file-earmark-text me-1"></i>La hoja A4 de la paleta {{ b.paleta_txt }} ya no tiene los datos de hoy (se agregó o cambió una medida): <b>reimprímela</b> y cámbiala en la mica, pasando las salidas que ya anotaron.</div>{% endif %}{% endif %}
+    {% if puede_act and inv_b and inv_b.falta %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i>El bulto está guardado en la verificación, pero <b>todavía no está en el inventario: {{ vm.falta_txt(inv_b) }}</b>. Para pasarlo, usa «Comparar y actualizar inventario».</div>{% endif %}
     <div class="d-grid gap-2 d-sm-flex">
       <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
       {% if c.abierta and puede_verificar %}

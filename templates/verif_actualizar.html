@@ -69,6 +69,13 @@
   <div class="alert alert-warning py-2 small"><i class="bi bi-arrow-repeat me-1"></i>Los bultos cambiaron después de enviarlos a revisión: lo de abajo ya tiene los datos nuevos.</div>
   {% endif %}
 
+  {# v48.1 · cómo quedó: qué está ya en el inventario y qué no #}
+  {% if falta %}
+  <div class="alert alert-warning py-2" id="vFalta"><i class="bi bi-exclamation-triangle-fill me-1"></i><b>Todavía no está en el inventario: {{ falta|join(', ') }}.</b> <span class="small">Está marcado abajo; se guarda recién al presionar «Actualizar inventario».</span></div>
+  {% elif cambios or aplicado %}
+  <div class="alert alert-success py-2"><i class="bi bi-check-circle-fill me-1"></i><b>Este producto ya está en el inventario.</b> <span class="small">Si la paleta tenía otras medidas, cada producto se pasa aparte: <a href="{{ url_for('verif_completar', cid=c.id) }}">ver cuáles faltan</a>.</span></div>
+  {% endif %}
+
   <form method="post" id="fAct">
     <div class="card mb-3"><div class="card-body p-0">
       <table class="table tcomp mb-0">
@@ -128,16 +135,17 @@
           </tr>
 
           {# ---------------- FOTOS ---------------- #}
-          <tr class="{{ 'cambia' if comp.fotos_bultos and comp.libres else 'igual' }}" data-fila="fotos">
+          <tr class="{{ 'cambia' if comp.fotos_estado.sugeridas or comp.fotos_estado.repetidas else 'igual' }}" data-fila="fotos">
             <td class="dato ps-3"><i class="bi bi-images me-1"></i>Fotos</td>
             <td class="hoy" data-t="Hoy en el sistema">
               {% if comp.fotos_prod %}<div>{% for f in comp.fotos_prod %}<a href="{{ url_for('ver_foto_producto', foto_id=f.id) }}" target="_blank"><img class="thumb me-1 mb-1" src="{{ url_for('ver_foto_producto', foto_id=f.id) }}" alt="Foto actual {{ loop.index }}" loading="lazy"></a>{% endfor %}</div>{% endif %}
               <div class="small text-muted">{{ comp.fotos_prod|length }} de {{ 5 }} en la galería</div>
+              {% if comp.fotos_estado.repetidas %}<div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="quitar_repetidas" value="1" id="vRep" checked><label class="form-check-label small" for="vRep">Quitar {{ comp.fotos_estado.repetidas|length }} repetida(s) (queda una de cada)</label></div>{% endif %}
             </td>
             <td class="nuevo" data-t="Según la verificación">
               {% if comp.fotos_bultos %}
-                <div>{% for f in comp.fotos_bultos %}<label class="fsel" title="{{ f.bulto.numero }} · {{ f.bulto.lugar_txt }}"><input class="form-check-input vfoto" type="checkbox" name="foto" value="{{ f.id }}" {{ 'checked' if loop.index <= comp.libres }} aria-label="Pasar la foto {{ loop.index }}"><img class="thumb" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"><span class="d-block text-center small text-muted" style="font-size:.7rem;max-width:74px;">{% if f.bulto.paletas %}#{{ f.bulto.paletas|join('+#') }}{% if f.bulto.paleta_tag %}<br>({{ f.bulto.paleta_tag }}){% endif %}{% else %}suelto{% endif %}</span></label>{% endfor %}</div>
-                <div class="small text-muted">Marca las que quieres pasar a la galería del producto (caben {{ comp.libres }} más).</div>
+                <div>{% for f in comp.fotos_bultos %}<label class="fsel" title="{{ f.bulto.numero }} · {{ f.bulto.lugar_txt }}">{% if f.id in comp.fotos_estado.pasadas %}<span class="badge text-bg-success position-absolute" style="top:4px;left:4px;font-size:.62rem"><i class="bi bi-check-lg"></i> ya está</span>{% else %}<input class="form-check-input vfoto" type="checkbox" name="foto" value="{{ f.id }}" {{ 'checked' if f.id in comp.fotos_estado.sugeridas }} aria-label="Pasar la foto {{ loop.index }}">{% endif %}<img class="thumb" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"><span class="d-block text-center small text-muted" style="font-size:.7rem;max-width:74px;">{% if f.bulto.paletas %}#{{ f.bulto.paletas|join('+#') }}{% if f.bulto.paleta_tag %}<br>({{ f.bulto.paleta_tag }}){% endif %}{% else %}suelto{% endif %}</span></label>{% endfor %}</div>
+                <div class="small text-muted">{% if comp.fotos_estado.faltan %}Marca las que quieres pasar a la galería del producto (caben <span id="vCaben">{{ comp.libres }}</span> más).{% else %}Todas ya están en la galería del producto.{% endif %}</div>
               {% else %}<span class="text-muted small">Los bultos no tienen fotos.</span>{% endif %}
             </td>
             <td class="text-center small text-muted" data-t="Actualizar"><span id="vFotosN">0</span> marcada(s)</td>
@@ -183,6 +191,7 @@
         {% if es_gerencia %}<button class="btn btn-success btn-lg" type="submit" name="accion" value="aplicar" id="vOk" disabled><i class="bi bi-cloud-check me-1"></i> Actualizar inventario</button>{% endif %}
         {% if not aplicado %}<button class="btn {{ 'btn-outline-primary' if es_gerencia else 'btn-primary btn-lg' }}" type="submit" name="accion" value="enviar" formnovalidate><i class="bi bi-send me-1"></i> Enviar a Revisión de Conteos</button>{% endif %}
       </div>
+      {% if es_gerencia %}<div class="small text-muted mt-2 d-none" id="vPista"><i class="bi bi-hand-index me-1"></i>Marca «Revisé los datos» para activar el botón. Si sales sin presionarlo, no se guarda nada.</div>{% endif %}
       {% if not es_gerencia %}<div class="small text-muted mt-2">Gerencia es quien actualiza el inventario: envíalo a Revisión de Conteos y avísale.</div>{% endif %}
     </div></div>
   </form>
@@ -232,9 +241,12 @@
       var u = $('vUbic').value.trim().toUpperCase();
       if (u && u !== ubicHoy.trim().toUpperCase()) { n++; ul.appendChild(li('Ubicación: ' + (ubicHoy || '—') + ' → ' + u)); }
     }
+    var rep = $('vRep'), nRep = rep && rep.checked ? {{ comp.fotos_estado.repetidas|length }} : 0, caben = libres + nRep;
+    if ($('vCaben')) $('vCaben').textContent = caben;
+    if (nRep) { n++; ul.appendChild(li('Fotos: se quitan ' + nRep + ' repetida(s) de la galería')); }
     var fotos = document.querySelectorAll('.vfoto:checked').length;
     $('vFotosN').textContent = fotos;
-    if (fotos) { n++; ul.appendChild(li('Fotos: +' + Math.min(fotos, libres) + ' a la galería' + (fotos > libres ? ' (solo caben ' + libres + ')' : ''))); }
+    if (fotos) { n++; ul.appendChild(li('Fotos: +' + Math.min(fotos, caben) + ' a la galería' + (fotos > caben ? ' (solo caben ' + caben + ')' : ''))); }
     if ($('apImp').checked) {
       var imp = $('vImp').checked;
       if (imp !== impHoy) { n++; ul.appendChild(li('Importación: ' + (imp ? 'se marca' : 'se quita la marca'))); }
@@ -247,6 +259,7 @@
     $('vNada').classList.toggle('d-none', n > 0);
     var ok = $('vOk'), conf = $('vConf');
     if (ok) ok.disabled = !(n > 0 && conf && conf.checked);
+    if ($('vPista')) $('vPista').classList.toggle('d-none', !(n > 0 && conf && !conf.checked));
   }
   document.getElementById('fAct').addEventListener('input', pintar);
   document.getElementById('fAct').addEventListener('change', pintar);

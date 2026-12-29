@@ -588,7 +588,7 @@
   recalcular();
 
   // ---- fotos: se van sumando una por una (cámara o galería), con vista previa y botón para quitar ----
-  var MAX_FOTOS = {{ max_fotos }}, fotosNuevas = [];
+  var MAX_FOTOS = {{ max_fotos }}, fotosNuevas = [], achicando = [];   // achicando: fotos que aún se están reduciendo (Guardar las espera)
   function fotosGuardadas() { return document.querySelectorAll('#vFotosLista [data-existente]').length; }
   function pintarCuentaFotos() {
     var total = fotosGuardadas() + fotosNuevas.length;
@@ -611,11 +611,11 @@
     });
   }
   function agregarFotos(lista) {
-    var libres = MAX_FOTOS - fotosGuardadas() - fotosNuevas.length;
+    var libres = MAX_FOTOS - fotosGuardadas() - fotosNuevas.length - achicando.length;
     var archivos = Array.prototype.slice.call(lista || []).filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name); });
     if (archivos.length > libres) Swal.fire({icon: 'info', text: 'Máximo ' + MAX_FOTOS + ' fotos por bulto: se agregaron las primeras ' + Math.max(libres, 0) + '.'});
     archivos.slice(0, Math.max(libres, 0)).forEach(function (f) {
-      achicar(f).then(function (bl) {
+      var tarea = achicar(f).then(function (bl) {
         var item = {archivo: bl, url: URL.createObjectURL(bl)};
         fotosNuevas.push(item);
         var caja = el('div', {cls: 'vfoto'}, [el('img', {src: item.url, alt: 'Foto nueva'}), el('span', {cls: 'badge text-bg-success vfoto-nueva', text: 'nueva'})]);
@@ -625,7 +625,8 @@
           URL.revokeObjectURL(item.url); caja.remove(); pintarCuentaFotos();
         });
         caja.appendChild(x); $('vFotosLista').appendChild(caja); pintarCuentaFotos();
-      });
+      }).finally(function () { achicando = achicando.filter(function (t) { return t !== tarea; }); });
+      achicando.push(tarea);
     });
   }
   ['vFotoCam', 'vFotoGal'].forEach(function (id) {
@@ -658,9 +659,11 @@
     if (msg.length) { Swal.fire({icon: 'warning', html: msg.join('<br>')}); return; }
     enviando = true;
     var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando…';
-    var fd = new FormData($('fBulto'));
-    fotosNuevas.forEach(function (f, i) { fd.append('fotos', f.archivo, 'foto_' + (i + 1) + '.jpg'); });
-    fetch(URL_GUARDAR, {method: 'POST', body: fd, headers: {'Accept': 'application/json'}})
+    Promise.all(achicando.slice()).then(function () {                 // v48.1: antes la foto recién tomada se podía quedar fuera
+      var fd = new FormData($('fBulto'));
+      fotosNuevas.forEach(function (f, i) { fd.append('fotos', f.archivo, 'foto_' + (i + 1) + '.jpg'); });
+      return fetch(URL_GUARDAR, {method: 'POST', body: fd, headers: {'Accept': 'application/json'}});
+    })
       .then(function (r) { return r.json(); }).then(function (d) {
         if (d.ok) { location.href = d.url; return; }
         enviando = false; btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar';

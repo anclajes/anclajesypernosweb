@@ -10,7 +10,7 @@
 # =====================================================================================
 import difflib
 import unicodedata
-from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja, Proveedor
+from models import VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja, VerifFotoHuella, Proveedor
 
 VERIF_ROLES = ('admin', 'almacen', 'auditor_stock')            # verifican
 VERIF_ROLES_GESTION = ('admin', 'almacen')                      # crean / cierran verificaciones, anulan cualquier bulto
@@ -180,7 +180,7 @@ def _asegurar_verif():
     if _verif_listo:
         return True
     try:
-        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja):
+        for modelo in (VerifCampana, VerifBulto, VerifFoto, VerifDoc, VerifImportacion, VerifCambio, VerifHoja, VerifFotoHuella):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
         # v43.1: packing list con nombre y relacionado a cada bulto
         _agregar_columnas_si_faltan('verif_doc', [('titulo', 'VARCHAR(150)')])
@@ -652,10 +652,11 @@ def verif_campana(cid):
     verificadores = User.query.filter(User.id.in_(ids_ver)).all() if ids_ver else []
     bultos = _verif_filtrar(c, request.args).order_by(VerifBulto.id.desc()).limit(2000).all()
     # v43.15: ¿ya se pasó al inventario? y qué cambió
+    _verif_preparar_huellas(c)                                            # v48.1: qué fotos ya están en la galería
     inv = _verif_inv_por_bulto(c, vigentes + [b for b in bultos if b.anulado])
-    for k in ('ACTUALIZADO', 'REVISION', 'PENDIENTE'):
+    for k in ('ACTUALIZADO', 'INCOMPLETO', 'REVISION', 'PENDIENTE'):
         kpi['inv_' + k.lower()] = sum(1 for b in vigentes if inv.get(b.id, {}).get('estado') == k)
-    if request.args.get('inv') in ('ACTUALIZADO', 'REVISION', 'PENDIENTE'):
+    if request.args.get('inv') in ('ACTUALIZADO', 'INCOMPLETO', 'REVISION', 'PENDIENTE'):
         bultos = [b for b in bultos if inv.get(b.id, {}).get('estado') == request.args.get('inv')]
     ids_sin_imprimir = [b.id for b in vigentes if not b.impresiones or b.reimprimir]
     return render_template('verif_campana.html', c=c, kpi=kpi, bultos=bultos, verificadores=verificadores,
@@ -915,7 +916,7 @@ def verif_bulto_guardar(cid):
         return {'ok': False, 'msg': ' '.join(errores)}
 
     nuevo = b is None
-    antes = None
+    antes, aviso_producto = None, None
     if nuevo:
         b = VerifBulto(campana_id=c.id, verificado_por_id=session.get('user_id'), fecha=hora_peru())
         db.session.add(b)
@@ -923,6 +924,7 @@ def verif_bulto_guardar(cid):
         antes = {'producto': f"{b.sku or ''} {b.descripcion or ''}".strip(), 'cantidad': b.cantidad_total,
                  'ref': b.lugar_txt, 'ubicacion': b.ubicacion or '',
                  'packing': f"{b.packing_txt} {b.cantidad_packing if b.cantidad_packing is not None else ''}".strip()}
+        era = (b.empresa, b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id, b.sku)
 
     b.tipo, b.ref_bulto, b.ubicacion = tipo, ref or None, ubic
     b.lote_con, b.estado_paleta, b.nota_paleta = (','.join(lote) or None), estado_pal, nota_pal
@@ -957,6 +959,13 @@ def verif_bulto_guardar(cid):
         cambios = [f"{k}: {antes[k]} → {despues[k]}" for k in antes if str(antes[k]) != str(despues[k])]
         b.editado_por_id, b.fecha_edicion = session.get('user_id'), hora_peru()
         b.anotar(usuario, 'EDITADO', '; '.join(cambios) or 'sin cambios en producto, cantidad ni ubicación')
+        if era[1] and era[:2] != (empresa, prod.id if prod else None):     # v48.1: otro producto → el conteo de antes no es suyo
+            pasado = [x for x in VerifCambio.query.filter_by(campana_id=c.id, empresa=era[0], product_id=era[1]).all()
+                      if b.numero in [n.strip() for n in (x.bultos or '').split(',')]]
+            if pasado or b.registro_auditoria_id:
+                aviso_producto = (f"Ojo: {b.numero} ya se había pasado al inventario como {era[2]}. Ese producto conserva el stock, la "
+                                  f"ubicación y las fotos de este bulto: corrígelo a mano, y actualiza el inventario del producto nuevo.")
+            b.registro_auditoria_id = None
 
     if prod and f.get('importacion_campo') == '1':          # el check estaba en pantalla: se aplica al producto
         if _verif_marcar_importacion(empresa, prod, b.es_importacion, b):
@@ -971,6 +980,8 @@ def verif_bulto_guardar(cid):
     registrar_log(f"{'Verificó' if nuevo else 'Editó'} el bulto {b.numero}: {b.sku or 'NO REGISTRADO'} "
                   f"{b.cantidad_total:,} pzas ({c.nombre})", 'bi-upc-scan', 'text-primary')
     db.session.commit()
+    if aviso_producto:
+        flash(aviso_producto, 'warning')
     return {'ok': True, 'id': b.id, 'numero': b.numero,
             'url': url_for('verif_bulto', bid=b.id, nuevo=1 if nuevo else None, editado=None if nuevo else 1)}
 
@@ -1269,6 +1280,13 @@ def _verif_mov_desde(empresa, pid, desde):
     return {'entradas': ent, 'salidas': sal, 'neto': ent - sal, 'n': len(filas), 'desde': desde}
 
 
+def _verif_reg_es_de(reg, b):
+    """¿El conteo de Revisión es del mismo producto que el bulto HOY? (al bulto se le pudo corregir el producto)."""
+    if b.empresa == 'IMPORTBOLTS':
+        return reg.origen_inventario == 'IMPORTBOLTS' and reg.product_importbolts_id == b.product_importbolts_id
+    return reg.origen_inventario == b.empresa and reg.product_id == b.product_id
+
+
 def _verif_estado_envio(bultos, total):
     """En qué está el producto respecto de Revisión de Conteos: SIN_ENVIAR, PENDIENTE (#id), APLICADO, RECHAZADO o CAMBIO
     (se editó, agregó o anuló un bulto después de enviarlo: hay que reenviar)."""
@@ -1278,6 +1296,8 @@ def _verif_estado_envio(bultos, total):
     reg = RegistroAuditoria.query.get(next(iter(i for i in ids if i))) if len(ids) == 1 else None
     if not reg:
         return {'estado': 'CAMBIO', 'reg': None}
+    if not _verif_reg_es_de(reg, bultos[0]):                              # v48.1: se corrigió el producto del bulto después de enviarlo
+        return {'estado': 'SIN_ENVIAR'}
     estado = reg.estado_registro
     if reg.cantidad_total != total:
         estado = 'CAMBIO'
@@ -1626,6 +1646,7 @@ def _verif_comparacion(c, emp, prod, bultos):
             vistos.add(b.packing_doc.id)
             docs.append(b.packing_doc)
     ubic_prop = _verif_ubicacion_propuesta(bultos)
+    fe = _verif_fotos_estado(fotos_bultos, fotos_prod)                     # v48.1: cuáles ya pasaron y cuáles faltan
     imp_actual = es_importacion(emp, prod.id)
     imp_verif = any(b.es_importacion for b in bultos)
     docs_hechos = set()
@@ -1638,7 +1659,7 @@ def _verif_comparacion(c, emp, prod, bultos):
             'imp_actual': imp_actual, 'imp_verif': imp_verif,
             'fotos_bultos': fotos_bultos, 'fotos_prod': fotos_prod,
             'libres': max(VERIF_MAX_FOTOS_PRODUCTO - len(fotos_prod), 0),
-            'docs': docs, 'envio': _verif_estado_envio(bultos, total)}
+            'fotos_estado': fe, 'docs': docs, 'envio': _verif_estado_envio(bultos, total)}
 
 
 @app.route('/verificacion/<int:cid>/actualizar/<emp>/<int:pid>', methods=['GET', 'POST'])
@@ -1662,7 +1683,10 @@ def verif_actualizar(cid, emp, pid):
     if request.method == 'GET':
         periodos = PeriodoAuditoria.query.filter_by(estado='ABIERTO').order_by(PeriodoAuditoria.fecha_creacion.desc()).all()
         cambios = (VerifCambio.query.filter_by(empresa=emp, product_id=prod.id).order_by(VerifCambio.id.desc()).limit(30).all())
-        return render_template('verif_actualizar.html', c=c, emp=emp, prod=prod, bultos=bultos, comp=comp, periodos=periodos,
+        db.session.commit()                                                # guarda las huellas de las fotos
+        inv = _verif_inv_por_bulto(c, bultos)
+        falta = [t for k, t in VERIF_FALTA_TXT.items() if any(k in (inv[b.id].get('falta') or []) for b in bultos)]
+        return render_template('verif_actualizar.html', falta=falta, inv=inv, c=c, emp=emp, prod=prod, bultos=bultos, comp=comp, periodos=periodos,
                                es_gerencia=es_gerencia, cambios=cambios, empresas=VERIF_EMPRESAS, campos_txt=VERIF_CAMPOS_TXT,
                                volver=request.args.get('volver') or '', kx=_kardex_estado(emp, prod))
 
@@ -1685,7 +1709,7 @@ def verif_actualizar(cid, emp, pid):
         flash('Marca "Revisé los datos" antes de actualizar el inventario.', 'error')
         return redirect(destino)
 
-    hechos, avisos = [], []
+    hechos, avisos, borrar = [], [], []
     try:
         reg = None
         # 1) STOCK: conteo físico aplicado (Kardex "Ajuste por Conteo Físico")
@@ -1717,37 +1741,17 @@ def verif_actualizar(cid, emp, pid):
                 prod.ubicacion = nueva
                 _verif_cambio(emp, prod, c, reg, 'UBICACION', antes or '—', nueva, None, bultos)
                 hechos.append('ubicación')
-        # 3) FOTOS de los bultos → galería del producto (copia independiente en S3; máx. 5 por producto)
+        # 3) FOTOS de los bultos → galería del producto (copia independiente en S3; máx. 5; las que ya están no se repiten)
         ids = {int(x) for x in f.getlist('foto') if x.isdigit()}
-        if ids:
-            ya = len(_verif_fotos_producto(emp, prod.id))
-            copiadas = 0
-            carpeta = f"{'productos/importbolts' if emp == 'IMPORTBOLTS' else 'productos/anclajes'}/{prod.sku}"
-            for foto in comp['fotos_bultos']:
-                if foto.id not in ids:
-                    continue
-                if ya >= VERIF_MAX_FOTOS_PRODUCTO:
-                    avisos.append(f'la galería ya tiene {VERIF_MAX_FOTOS_PRODUCTO} fotos (no entraron todas)')
-                    break
-                try:
-                    key = _verif_copiar_s3(foto.s3_key, carpeta)
-                except Exception:
-                    app.logger.exception("Verificación: no se pudo copiar la foto %s", foto.id)
-                    avisos.append(f'una foto de {foto.bulto.numero} no se pudo copiar (súbela de nuevo)')
-                    continue
-                nueva = ProductImage(origen_inventario=emp, url_s3=f"s3://{S3_BUCKET_NAME}/{key}", s3_key=key,
-                                     subido_por_id=foto.subido_por_id)
-                if emp == 'IMPORTBOLTS':
-                    nueva.product_importbolts_id = prod.id
-                else:
-                    nueva.product_id = prod.id
-                db.session.add(nueva)
-                ya += 1
-                copiadas += 1
-            if copiadas:
-                _verif_cambio(emp, prod, c, reg, 'FOTOS', f"{ya - copiadas} en la galería", f"{ya} en la galería",
-                              f"+{copiadas} foto(s) de los bultos", bultos)
-                hechos.append(f"{copiadas} foto(s)")
+        quitar_rep = f.get('quitar_repetidas') == '1'
+        if ids or quitar_rep:
+            r = _verif_pasar_fotos(emp, prod, c, reg, [x for x in comp['fotos_bultos'] if x.id in ids], quitar_repetidas=quitar_rep)
+            borrar = r['borrar']
+            avisos += r['avisos']
+            if r['quitadas']:
+                hechos.append(f"{r['quitadas']} foto(s) repetida(s) quitadas")
+            if r['copiadas']:
+                hechos.append(f"{r['copiadas']} foto(s)")
         # 4) IMPORTACIÓN
         if f.get('ap_importacion') == '1':
             marcar = f.get('importacion') == '1'
@@ -1794,7 +1798,7 @@ def verif_actualizar(cid, emp, pid):
                           "Movimientos registrados con fecha atrasada; el stock no cambió", bultos)
         if not hechos:
             db.session.rollback()
-            flash('No marcaste nada para actualizar (o ya estaba igual).', 'error')
+            flash('NO se actualizó el inventario: ' + ('; '.join(avisos) if avisos else 'no marcaste nada (o ya estaba igual)') + '.', 'error')
             return redirect(destino)
         registrar_log(f"Actualizó el inventario {VERIF_EMPRESAS[emp]} de {prod.sku} desde la verificación «{c.nombre}»: "
                       + ', '.join(hechos), 'bi-arrow-repeat', 'text-success')
@@ -1806,8 +1810,10 @@ def verif_actualizar(cid, emp, pid):
         app.logger.exception("Verificación: no se pudo actualizar el inventario")
         flash(f'No se pudo actualizar (no se cambió nada): {e}', 'error')
         return redirect(destino)
-    flash(f"Inventario {VERIF_EMPRESAS[emp]} de {prod.sku} actualizado: " + ', '.join(hechos) + '.'
-          + (' Ojo: ' + '; '.join(avisos) + '.' if avisos else ''), 'success')
+    _verif_borrar_s3(borrar)
+    flash(f"Inventario {VERIF_EMPRESAS[emp]} de {prod.sku} actualizado: " + ', '.join(hechos) + '.', 'success')
+    if avisos:
+        flash('Pero no todo pasó: ' + '; '.join(avisos) + '.', 'warning')
     return redirect(destino)
 
 
@@ -2072,8 +2078,10 @@ app.add_template_global(verif_doc_corto, 'verif_doc_corto')
 
 # ------------------------------------------------ v43.15 · ¿el bulto ya se pasó al inventario? ¿qué cambió? ------------------------------------------------
 def _verif_inv_por_bulto(c, bultos):
-    """{bulto_id: {'estado': 'ACTUALIZADO' | 'REVISION' | 'PENDIENTE' | 'NO_APLICA', 'cambios': [VerifCambio...],
-    'fecha', 'reg_id', 'stock_por_revision'}}.
+    """{bulto_id: {'estado': 'ACTUALIZADO' | 'INCOMPLETO' | 'REVISION' | 'PENDIENTE' | 'NO_APLICA', 'cambios': [VerifCambio...],
+    'fecha', 'reg_id', 'stock_por_revision', 'falta': ['STOCK', 'UBICACION', 'FOTOS']}}.
+    INCOMPLETO (v48.1) = se actualizó, pero algún dato del bulto no está en la ficha ('falta'). Solo cuentan los cambios del
+    producto que el bulto tiene HOY (si se le corrigió el producto, lo anterior no vale).
     ACTUALIZADO = algún cambio de "Comparar y actualizar" incluyó a este bulto, o su conteo se aplicó en Revisión de Conteos.
     Un bulto agregado DESPUÉS de actualizar queda PENDIENTE (no entró en esa actualización)."""
     res = {}
@@ -2089,21 +2097,28 @@ def _verif_inv_por_bulto(c, bultos):
     ids_reg = {b.registro_auditoria_id for b in bultos if b.registro_auditoria_id}
     if ids_reg:
         regs = {r.id: r for r in RegistroAuditoria.query.filter(RegistroAuditoria.id.in_(ids_reg)).all()}
+    con_prod = [b for b in bultos if b.empresa != 'NINGUNO' and (b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id)]
+    cambios_de, reg_de = {}, {}
+    for b in con_prod:
+        pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
+        cambios_de[b.id] = [x for x in por_num.get(b.numero, []) if x.empresa == b.empresa and x.product_id == pid]
+        reg = regs.get(b.registro_auditoria_id)
+        reg_de[b.id] = reg if reg and _verif_reg_es_de(reg, b) else None
+    falta = _verif_falta_por_bulto(c, con_prod, cambios_de, reg_de) if con_prod else {}
     for b in bultos:
-        if b.empresa == 'NINGUNO' or not (b.product_id or b.product_importbolts_id):
+        if b.id not in cambios_de:
             res[b.id] = {'estado': 'NO_APLICA', 'cambios': []}
             continue
-        cambios = por_num.get(b.numero, [])
-        reg = regs.get(b.registro_auditoria_id)
+        cambios, reg = cambios_de[b.id], reg_de[b.id]
         stock_rev = bool(reg and reg.estado_registro == 'APLICADO' and not any(x.campo == 'STOCK' for x in cambios))
         if cambios or stock_rev:
             fechas = [x.fecha for x in cambios if x.fecha]
-            res[b.id] = {'estado': 'ACTUALIZADO', 'cambios': cambios, 'fecha': max(fechas) if fechas else None,
+            res[b.id] = {'estado': 'INCOMPLETO' if falta.get(b.id) else 'ACTUALIZADO', 'cambios': cambios, 'falta': falta.get(b.id, []), 'fecha': max(fechas) if fechas else None,
                          'reg_id': reg.id if reg else None, 'stock_por_revision': stock_rev}
         elif reg and reg.estado_registro in ('PENDIENTE', 'APROBADO'):
-            res[b.id] = {'estado': 'REVISION', 'cambios': [], 'reg_id': reg.id}
+            res[b.id] = {'estado': 'REVISION', 'cambios': [], 'reg_id': reg.id, 'falta': falta.get(b.id, [])}
         else:
-            res[b.id] = {'estado': 'PENDIENTE', 'cambios': []}
+            res[b.id] = {'estado': 'PENDIENTE', 'cambios': [], 'falta': falta.get(b.id, [])}
     return res
 
 
@@ -2203,6 +2218,13 @@ def _verif_bultos_por_producto():
     return g.verif_bxp
 
 
+def _verif_con_cambio():
+    """{(empresa, product_id)} con algún cambio hecho desde la verificación (una consulta, en g)."""
+    if 'verif_con_cambio' not in g:
+        g.verif_con_cambio = {(e, p) for e, p in db.session.query(VerifCambio.empresa, VerifCambio.product_id).distinct().all()}
+    return g.verif_con_cambio
+
+
 def verif_paletas_producto(origen, pid):
     """Para los inventarios: lo CONTADO por paleta del producto ('#15 (02-09)': 11,950), la fecha (actualizado al
     inventario o, si no, contado) y lo que se movió en el Kardex desde entonces. Es informativo: no descuenta salidas."""
@@ -2239,7 +2261,10 @@ def verif_paletas_producto(origen, pid):
         mov = _verif_mov_desde(emp, int(pid), fecha) if fecha else None
     except Exception:
         db.session.rollback()
-    return {'paletas': items, 'total': sum(x['cantidad'] for x in items), 'etiqueta': etiqueta,
+    # v48.1: nada de lo contado se pasó con "Comparar y actualizar" ni se aplicó en Revisión: que se note en el inventario
+    sin_pasar = not cambio and not any(b.registro_auditoria and b.registro_auditoria.estado_registro == 'APLICADO' for b in bultos) \
+        and (emp, int(pid)) not in _verif_con_cambio()
+    return {'paletas': items, 'total': sum(x['cantidad'] for x in items), 'etiqueta': etiqueta, 'sin_pasar': sin_pasar,
             'fecha': fecha.strftime('%d/%m') if fecha else '', 'mov': mov}
 
 

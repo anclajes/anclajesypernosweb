@@ -15882,6 +15882,7 @@ MODULOS_EN_ARCHIVOS = [
     'modulos/verificacion/etiquetas.py', # v43: etiquetas adhesivas A4 con QR (reportlab)
     'modulos/verificacion/hojas.py',     # v43.12: hoja A4 por paleta (tarjeta de existencia, 1-4 medidas)
     'modulos/verificacion/paletas.py',   # v45: stock por paleta (salidas/ingresos por paleta, stock 0 con datos)
+    'modulos/verificacion/completar.py', # v48.1: qué le falta al inventario (fotos sin repetir, completar lo que no pasó)
     'modulos/compras/packing.py',        # v47: packing y paletas de la OC (importación, ingreso por paleta, hojas A4)
     'modulos/compras/packing_interno.py', # v47.5: packing list INTERNO en PDF y Excel (con membrete, sin precios)
     'modulos/verificacion/no_conformes.py', # v48: REPORTES DE MATERIAL NO CONFORME con fotos y PDF (solo Gerencia)

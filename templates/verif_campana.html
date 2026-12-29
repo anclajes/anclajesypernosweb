@@ -73,10 +73,18 @@
     <div class="col-12 col-md-6 col-xl-3"><div class="vk">
       <div class="d-flex gap-3 flex-wrap">
         <a href="{{ url_for('verif_campana', cid=c.id, inv='ACTUALIZADO') }}" class="text-decoration-none"><div class="n {{ 'text-success' if kpi.inv_actualizado else 'text-muted' }}">{{ kpi.inv_actualizado }}</div><div class="l">actualizados en inventario</div></a>
+        {% if kpi.inv_incompleto %}<a href="{{ url_for('verif_campana', cid=c.id, inv='INCOMPLETO') }}" class="text-decoration-none"><div class="n text-warning">{{ kpi.inv_incompleto }}</div><div class="l">les falta algo</div></a>{% endif %}
         <a href="{{ url_for('verif_campana', cid=c.id, inv='REVISION') }}" class="text-decoration-none"><div class="n {{ 'text-primary' if kpi.inv_revision else 'text-muted' }}">{{ kpi.inv_revision }}</div><div class="l">en revisión</div></a>
         <a href="{{ url_for('verif_campana', cid=c.id, inv='PENDIENTE') }}" class="text-decoration-none"><div class="n {{ 'text-warning' if kpi.inv_pendiente else 'text-muted' }}">{{ kpi.inv_pendiente }}</div><div class="l">sin actualizar</div></a>
       </div></div></div>
   </div>
+
+  {% if gestion and (kpi.inv_incompleto or kpi.inv_pendiente) %}
+  <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+    <span><i class="bi bi-arrow-repeat me-1"></i><b>{{ kpi.inv_incompleto + kpi.inv_pendiente }}</b> bulto(s) tienen datos que no están en el inventario{% if kpi.inv_incompleto %} ({{ kpi.inv_incompleto }} se actualizaron a medias){% endif %}.</span>
+    <a class="btn btn-sm btn-primary" href="{{ url_for('verif_completar', cid=c.id) }}"><i class="bi bi-list-check me-1"></i> Ver y completar lo que faltó</a>
+  </div>
+  {% endif %}
 
   {% if ids_sin_imprimir %}
   <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
@@ -117,6 +125,7 @@
         <label class="form-label small mb-0" for="finv">Inventario</label>
         <select class="form-select" id="finv" name="inv"><option value="">Todos</option>
           <option value="ACTUALIZADO" {{ 'selected' if args.get('inv') == 'ACTUALIZADO' }}>Actualizados</option>
+          <option value="INCOMPLETO" {{ 'selected' if args.get('inv') == 'INCOMPLETO' }}>Les falta algo (fotos, ubicación, stock)</option>
           <option value="REVISION" {{ 'selected' if args.get('inv') == 'REVISION' }}>En revisión</option>
           <option value="PENDIENTE" {{ 'selected' if args.get('inv') == 'PENDIENTE' }}>Sin actualizar</option></select>
       </div>

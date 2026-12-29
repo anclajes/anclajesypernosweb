@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% import '_verif_macros.html' as vm %}
+{# v48.1 · Productos de la verificación con datos que no pasaron al inventario; ubicación y fotos se completan de una vez. #}
+{% block title %}Completar lo que faltó{% endblock %}
+{% block subtitle %}{{ c.nombre }}{% endblock %}
+
+{% block content %}
+<style>
+  .vc { max-width: 1150px; margin: 0 auto; }
+  .vc .card { border: 0; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  .vc td { vertical-align: top; padding-top: .7rem; padding-bottom: .7rem; }
+  .vc .thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 7px; border: 1px solid #e4e7ec; }
+  .vc .marca { min-height: 28px; }
+  .vc .marca .form-check-input { width: 1.2rem; height: 1.2rem; }
+  .vc .marca .form-check-label { padding-left: .25rem; }
+  @media (max-width: 767px) {
+    .vc thead { display: none; }
+    .vc tr { display: block; padding: .6rem .25rem; border-bottom: 1px solid #eaecf0; }
+    .vc td { display: block; border: 0; padding: .3rem .6rem; }
+    .vc td.ps-3 { padding-left: .6rem !important; }
+    .vc td[data-t]::before { content: attr(data-t); display: block; font-size: .72rem; color: #6c757d; text-transform: uppercase; }
+  }
+</style>
+<div class="vc">
+  <a href="{{ url_for('verif_campana', cid=c.id) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> {{ c.nombre }}</a>
+  <h3 class="fw-bold mt-2 mb-1">Completar lo que faltó</h3>
+  <p class="text-muted">Productos verificados con datos que no están en el inventario. La ubicación y las fotos se pasan juntas desde aquí;
+    el stock se revisa uno por uno, porque pudo haber ventas después del conteo.</p>
+
+  {% if not filas %}
+  <div class="alert alert-success"><i class="bi bi-check-circle-fill me-1"></i>Todo lo verificado ya está en el inventario.</div>
+  {% else %}
+  <form method="post" id="fComp">
+    <div class="card mb-3"><div class="card-body p-0">
+      <table class="table mb-0">
+        <thead class="small table-light"><tr><th class="ps-3">Producto</th><th>Ubicación</th><th>Fotos</th><th>Stock</th></tr></thead>
+        <tbody>
+        {% for r in filas %}{% set clave = r.emp ~ ':' ~ r.prod.id %}
+          <tr>
+            <td class="ps-3" data-t="Producto">
+              <div>{{ vm.emp(r.emp) }} <b>{{ r.prod.sku }}</b></div>
+              <div class="small">{{ r.prod.nombre }}</div>
+              <div class="small text-muted">{% for b in r.bultos %}<a href="{{ url_for('verif_bulto', bid=b.id) }}">{{ b.numero }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+              {% if r.revision %}<span class="badge text-bg-primary">en revisión</span>{% elif not r.falta %}<span class="badge text-bg-light border text-muted">fotos repetidas</span>{% elif r.nunca %}<span class="badge text-bg-light border text-muted">nunca se actualizó</span>{% else %}<span class="badge text-bg-warning">se actualizó a medias</span>{% endif %}
+            </td>
+            <td class="small" data-t="Ubicación">
+              {% if 'UBICACION' in r.falta and r.ubic_prop %}
+                <div class="text-muted">Hoy: {{ r.ubic or 'vacía' }}</div>
+                <input type="hidden" name="hoy_{{ clave }}" value="{{ r.ubic }}">
+                <div class="form-check marca mt-1"><input class="form-check-input vm" type="checkbox" name="ubic" value="{{ clave }}" id="u{{ loop.index }}" {{ 'checked' if not r.ubic }} {{ 'disabled' if not es_gerencia }}>
+                  <label class="form-check-label" for="u{{ loop.index }}"><b>{{ r.ubic_prop }}</b></label></div>
+                {% if r.ubic %}<div class="text-warning-emphasis">Ya tiene otra ubicación: márcala solo si la verificada es la correcta.</div>{% endif %}
+              {% else %}<span class="text-success"><i class="bi bi-check-lg"></i> {{ r.ubic or 'al día' }}</span>{% endif %}
+            </td>
+            <td class="small" data-t="Fotos">
+              {% if r.fotos or r.repetidas %}
+                <div class="form-check marca"><input class="form-check-input vm" type="checkbox" name="fotos" value="{{ clave }}" id="f{{ loop.index }}" checked {{ 'disabled' if not es_gerencia }}>
+                  <label class="form-check-label" for="f{{ loop.index }}">{% if r.fotos %}Pasar {{ r.fotos|length }} foto(s){% endif %}{% if r.repetidas %}{{ ' y quitar' if r.fotos else 'Quitar' }} {{ r.repetidas }} repetida(s){% endif %}</label></div>
+                <div class="d-flex flex-wrap gap-1 mt-1">{% for f in r.fotos %}<a href="{{ url_for('verif_foto', fid=f.id) }}" target="_blank"><img class="thumb" src="{{ url_for('verif_foto', fid=f.id) }}" alt="Foto del bulto {{ f.bulto.numero }}" loading="lazy"></a>{% endfor %}</div>
+              {% elif 'FOTOS' in r.falta %}<span class="text-muted">La galería está llena o la foto ya no existe.</span>
+              {% elif r.bultos|map(attribute='fotos')|map('length')|sum == 0 %}<span class="text-muted">Los bultos no tienen fotos.</span>
+              {% else %}<span class="text-success"><i class="bi bi-check-lg"></i> al día</span>{% endif %}
+            </td>
+            <td class="small" data-t="Stock">
+              {% if 'STOCK' in r.falta %}
+                <div>Hoy <b>{{ '{:,}'.format(r.prod.stock_actual or 0) }}</b> · contado <b>{{ '{:,}'.format(r.total) }}</b></div>
+                {% if r.sugerido != r.total %}<div class="text-muted">con lo que se movió después: {{ '{:,}'.format(r.sugerido) }}</div>{% endif %}
+                <a href="{{ url_for('verif_actualizar', cid=c.id, emp=r.emp, pid=r.prod.id, volver=url_for('verif_completar', cid=c.id)) }}"><i class="bi bi-arrow-left-right"></i> Comparar y actualizar</a>
+              {% else %}<span class="text-success"><i class="bi bi-check-lg"></i> {{ '{:,}'.format(r.prod.stock_actual or 0) }}</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></div>
+    {% if es_gerencia %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+      <button class="btn btn-success btn-lg" id="bComp"><i class="bi bi-cloud-check me-1"></i> Pasar lo marcado al inventario</button>
+      <span class="text-muted" id="nComp" aria-live="polite"></span>
+    </div>
+    {% else %}<div class="alert alert-info">Gerencia es quien pasa los datos al inventario.</div>{% endif %}
+  </form>
+  {% endif %}
+</div>
+<script>
+(function () {
+  var f = document.getElementById('fComp'), b = document.getElementById('bComp');
+  if (!f || !b) return;
+  function cuenta() {
+    var u = f.querySelectorAll('[name=ubic]:checked').length, p = f.querySelectorAll('[name=fotos]:checked').length;
+    document.getElementById('nComp').textContent = u + ' ubicación(es) · fotos de ' + p + ' producto(s)';
+    b.disabled = !(u + p);
+    return [u, p];
+  }
+  f.addEventListener('change', cuenta); cuenta();
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var n = cuenta();
+    Swal.fire({ title: '¿Pasar al inventario?', text: n[0] + ' ubicación(es) y fotos de ' + n[1] + ' producto(s). El stock no cambia.', icon: 'question',
+                showCancelButton: true, confirmButtonText: 'Sí, pasar', cancelButtonText: 'Volver', confirmButtonColor: '#198754' })
+      .then(function (r) {
+        if (!r.isConfirmed) return;
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Pasando…'; f.submit();
+      });
+  });
+})();
+</script>
+{% endblock %}

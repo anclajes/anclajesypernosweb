@@ -9,7 +9,7 @@ corrige Gerencia con las herramientas de siempre. Nada se borra: un bulto mal re
 import json
 from models import db, hora_peru
 
-__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion', 'VerifCambio', 'VerifHoja']
+__all__ = ['VerifCampana', 'VerifBulto', 'VerifFoto', 'VerifDoc', 'VerifImportacion', 'VerifCambio', 'VerifHoja', 'VerifFotoHuella']
 
 
 class VerifCampana(db.Model):
@@ -312,6 +312,14 @@ class VerifCambio(db.Model):
     fecha = db.Column(db.DateTime, default=hora_peru, index=True)
 
     campana = db.relationship('VerifCampana')
+
+
+class VerifFotoHuella(db.Model):
+    """v48.1 · Huella (ETag de S3) de una foto: la del bulto y su copia en la galería del producto tienen la misma, y así se
+    sabe cuáles ya pasaron y no se repiten. '' = el archivo ya no existe."""
+    __tablename__ = 'verif_foto_huella'
+    s3_key = db.Column(db.String(500), primary_key=True)
+    huella = db.Column(db.String(80), index=True)
 
 
 class VerifHoja(db.Model):

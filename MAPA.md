@@ -1204,6 +1204,19 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   año, datos de la importación COPIADOS), `NCItem` (nc_item), `NCFoto` (nc_foto, S3 `no_conformes/<id>/`). Guardar = POST JSON + archivos
   (`nc_guardar`); PDF con el membrete de la empresa (`_nc_pdf`, reportlab). Se edita o se ANULA con motivo (nunca se borra).
   NO cambia el stock, el Kardex, el packing ni la verificación: si hay que corregir el inventario se hace aparte.
+- v48.1 · VERIFICACIÓN: LO QUE NO PASÓ AL INVENTARIO (modulos/verificacion/completar.py, después de paletas.py). Casos reales de dic-2026: 13 de 54
+  bultos nunca se actualizaron (paletas con varias medidas: cada producto se pasa aparte) y el inventario parecía al día porque muestra lo
+  CONTADO; y al actualizar por segunda vez se copiaban otra vez las fotos viejas hasta llenar la galería (5) y las nuevas no entraban.
+  · Fotos: `VerifFotoHuella` (verif_foto_huella: s3_key → ETag) dice si una foto ya está en la galería; `_verif_fotos_estado` da pasadas /
+    repetidas / sugeridas (una por bulto primero) y `_verif_pasar_fotos` nunca repite; las repetidas se ofrecen quitar (queda una).
+  · `_verif_inv_por_bulto`: estado nuevo INCOMPLETO y lista `falta` (STOCK, UBICACION, FOTOS); solo cuentan los cambios y el conteo del
+    producto que el bulto tiene HOY (`_verif_reg_es_de`). Al corregir el producto de un bulto ya pasado, avisa y suelta su conteo.
+  · `verif_completar` /verificacion/<cid>/completar: ubicación y fotos de todos los productos de una vez (solo admin aplica; el stock, uno por
+    uno en Comparar). Commit por producto; corta a los 20 s y avisa cuántos quedan.
+  · Inventarios: etiqueta "contado, sin actualizar" (`sin_pasar` en verif_paletas_producto). Formulario del bulto: Guardar espera a que las
+    fotos terminen de reducirse (antes podían quedarse fuera).
+  · base.html: el color del aviso sale de la CATEGORÍA de flash (antes todo salía verde salvo que dijera "error"); se muestran uno tras otro y
+    los errores / advertencias duran 10 s.
 
 ## Pruebas (en el entorno de Claude)
 

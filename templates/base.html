@@ -513,7 +513,7 @@
         {% endif %}
 
         <div class="container-fluid px-0">
-            <div id="flash-messages" data-messages='{{ get_flashed_messages() | tojson }}'></div>
+            <div id="flash-messages" data-messages='{{ get_flashed_messages(with_categories=true) | tojson }}'></div>
             {% block content %}{% endblock %}
         </div>
     </main>
@@ -552,10 +552,19 @@
             const flashDiv = document.getElementById('flash-messages');
             if(flashDiv && flashDiv.dataset.messages) {
                 const messages = JSON.parse(flashDiv.dataset.messages);
-                messages.forEach(msg => {
-                    const isError = msg.toLowerCase().includes('error') || msg.toLowerCase().includes('⛔');
-                    Swal.fire({ toast: true, position: 'top-end', icon: isError ? 'error' : 'success', title: msg, showConfirmButton: false, timer: 3000, timerProgressBar: true });
-                });
+                // El color sale de la categoría del mensaje (antes un "No se pudo..." salía con el check verde). Uno tras otro;
+                // los errores y advertencias duran más y se cierran con la X.
+                (async function () {
+                    for (const [cat, msg] of messages) {
+                        const texto = String(msg).toLowerCase();
+                        let icono = { error: 'error', danger: 'error', warning: 'warning', info: 'info', success: 'success' }[cat]
+                            || (texto.includes('error') ? 'error' : 'success');
+                        if (texto.includes('⛔')) icono = 'error';
+                        const serio = icono === 'error' || icono === 'warning';
+                        await Swal.fire({ toast: true, position: 'top-end', icon: icono, title: msg, showConfirmButton: false,
+                                          showCloseButton: serio, timer: serio ? 10000 : 3500, timerProgressBar: true });
+                    }
+                })();
             }
         });
     </script>

@@ -22,12 +22,16 @@
 {%- endmacro %}
 
 
+{% macro falta_txt(i) -%}{%- set t = {'STOCK': 'stock', 'UBICACION': 'ubicación', 'FOTOS': 'fotos'} -%}{%- for k in i.falta or [] -%}{{ ', ' if not loop.first }}{{ t[k] }}{%- endfor -%}{%- endmacro %}
+
 {# v43.15 · ¿se pasó al inventario? y qué cambió. i = _verif_inv_por_bulto(...)[b.id] #}
 {% macro inv_estado(i, b, c, gestion, campos_txt, detalle=False) -%}
 {%- set iconos = {'STOCK': 'bi-123', 'UBICACION': 'bi-geo-alt', 'FOTOS': 'bi-images', 'IMPORTACION': 'bi-box-seam', 'PACKING': 'bi-file-earmark-pdf'} -%}
 {% if not i or i.estado == 'NO_APLICA' %}<span class="small text-muted" title="No está en el sistema: no hay inventario que actualizar">—</span>
-{% elif i.estado == 'ACTUALIZADO' %}
+{% elif i.estado in ('ACTUALIZADO', 'INCOMPLETO') %}
   <a href="{{ url_for('verif_producto', emp=b.empresa, pid=b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) }}" class="badge text-bg-success text-decoration-none" title="Ver el historial del producto"><i class="bi bi-check-circle-fill"></i> Actualizado{{ (' ' ~ i.fecha.strftime('%d/%m')) if i.fecha }}</a>
+  {%- if i.estado == 'INCOMPLETO' %}{# v48.1 #}
+  <a href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) if gestion else '#' }}" class="badge text-bg-warning text-decoration-none" title="Este dato del bulto no está en la ficha del producto: ábrelo para pasarlo"><i class="bi bi-exclamation-triangle-fill"></i> Falta: {{ falta_txt(i) }}</a>{% endif %}
   {%- set ult = {} %}{% for x in i.cambios %}{% set _ = ult.update({x.campo: x}) %}{% endfor %}
   {% if detalle %}
   <div class="small lh-sm mt-1">
@@ -58,7 +62,7 @@
   <a href="{{ url_for('admin_auditorias_detalle', reg_id=i.reg_id) }}" class="badge text-bg-primary text-decoration-none"><i class="bi bi-hourglass-split"></i> En revisión #{{ i.reg_id }}</a>
   <div class="small text-muted">falta aplicar</div>
 {% else %}
-  <span class="badge text-bg-light border text-muted"><i class="bi bi-dash-circle"></i> Sin actualizar</span>
+  <span class="badge text-bg-light border text-muted" title="Lo contado en este bulto todavía no se pasó a la ficha del producto"><i class="bi bi-dash-circle"></i> Sin actualizar</span>
   {% if gestion %}<div><a class="small" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id) }}"><i class="bi bi-arrow-left-right"></i> Comparar</a></div>{% endif %}
 {% endif %}
 {%- endmacro %}
