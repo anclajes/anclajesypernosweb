@@ -388,6 +388,7 @@ def _pal_aplicar(origen, mov, plan, claves):
         p = db.session.get(StockPaleta, plan['id'])
         _pal_mov(p, mov.cantidad, 'ENTRADA', f"{mov.motivo or 'Ingreso'} · Kardex #{mov.id}", movimiento_id=mov.id)
     else:
+        _pal_stock_anterior(emp, _pal_producto(emp, mov.product_id), mov.stock_anterior)      # v47
         doc_id = plan['doc']
         if plan.get('doc_nuevo'):
             dn = plan['doc_nuevo']
@@ -432,7 +433,22 @@ def _pal_revertir_mov(origen, movimiento_id):
     for mp in filas:
         _pal_mov(mp.paleta, -mp.cantidad, 'REVERSION', f"Se eliminó el movimiento del Kardex #{movimiento_id}")
         mp.movimiento_id = None
+    if '_pk_revertir' in globals():              # v47: vuelven a quedar pendientes en el packing de la OC
+        _pk_revertir(emp, movimiento_id)
     return len(filas)
+
+
+def _pal_stock_anterior(emp, prod, stock_antes):
+    """v47 · El producto tenía stock pero ninguna paleta y ahora entra una: lo que ya había queda como bulto suelto "STOCK
+    ANTERIOR" en su ubicación de siempre. Así la suma de paletas sigue siendo el stock y se distingue lo nuevo de lo viejo."""
+    if (stock_antes or 0) <= 0 or StockPaleta.query.filter_by(empresa=emp, product_id=prod.id, activo=True).first():
+        return None
+    p = StockPaleta(empresa=emp, product_id=prod.id, tipo='SUELTO', numero='STOCK ANTERIOR', almacen=(prod.ubicacion or 'ALMACÉN')[:100],
+                    cantidad=0, creado_por=_pal_quien(), origen='Lo que había antes de la primera paleta', clave='ANTERIOR')
+    db.session.add(p)
+    _pal_mov(p, int(stock_antes), 'INICIO', 'Stock que ya había, sin paleta')
+    db.session.flush()
+    return p
 
 
 def _pal_desde_verificacion(emp, pid, campana_id):
@@ -468,13 +484,58 @@ def _pal_mapa():
         try:
             if _pal_asegurar():
                 for p in StockPaleta.query.all():
-                    it = res.setdefault((p.empresa, p.product_id), {'activas': []})
+                    it = res.setdefault((p.empresa, p.product_id), {'activas': [], 'todas': []})
+                    it['todas'].append(p)
                     if p.activo:
                         it['activas'].append(p)
         except Exception:
             db.session.rollback()
         g.pal_mapa = res
     return g.pal_mapa
+
+
+PAL_TIPOS_ENTRO = ('INICIO', 'NUEVA', 'ENTRADA')
+
+
+def _pal_entro_mapa():
+    """v47 · {paleta_id: cuánto ENTRÓ a esa paleta} (contado al inicio + ingresos − ingresos eliminados). Una consulta, en g."""
+    if 'pal_entro' not in g:
+        try:
+            g.pal_entro = {k: int(v or 0) for k, v in db.session.query(MovPaleta.paleta_id, db.func.sum(MovPaleta.cantidad)).filter(
+                db.or_(MovPaleta.tipo.in_(PAL_TIPOS_ENTRO), db.and_(MovPaleta.tipo == 'REVERSION', MovPaleta.cantidad < 0)))
+                .group_by(MovPaleta.paleta_id).all()}
+        except Exception:
+            db.session.rollback()
+            g.pal_entro = {}
+    return g.pal_entro
+
+
+def _pal_por_importacion(emp, pid):
+    """v47 · [{'doc', 'txt', 'tag', 'entro', 'queda', 'refs', 'contado', 'ocs'}]: cuánto entró y cuánto queda del producto por cada
+    importación (lo que no tiene importación, al final)."""
+    it = _pal_mapa().get((_pal_emp(emp), int(pid)))
+    if not it:
+        return []
+    entro, res = _pal_entro_mapa(), {}
+    for p in it['todas']:
+        r = res.setdefault(p.doc_id or 0, {'doc': p.doc, 'entro': 0, 'queda': 0, 'refs': [], 'contado': False, 'ocs': []})
+        r['entro'] += entro.get(p.id, 0)
+        if p.activo:
+            r['queda'] += p.cantidad or 0
+            r['refs'].append(p.ref.split(' (')[0])
+        r['contado'] = r['contado'] or (p.origen or '').startswith('Verificación')
+        oc = (p.origen or '').split(' · entrega')[0] if ' · entrega' in (p.origen or '') else None
+        if oc and oc not in r['ocs']:
+            r['ocs'].append(oc)
+    lista = []
+    for r in res.values():
+        d = r['doc']
+        r['txt'] = d.info_corta if d else 'Sin importación'
+        r['tag'] = (('Nº ' + d.numero_importacion + ' ') if d.numero_importacion else '') + (f"({d.fecha_llegada.strftime('%d-%m')})" if d.fecha_llegada else '') if d else 'sin imp.'
+        r['tag'] = r['tag'].strip() or (d.etiqueta_corta if d else '')
+        if r['entro'] or r['queda']:
+            lista.append(r)
+    return sorted(lista, key=lambda r: (0 if r['doc'] else 1, r['doc'].fecha_llegada.toordinal() if r['doc'] and r['doc'].fecha_llegada else 0))
 
 
 def _pal_vivo(emp, pid):
@@ -489,6 +550,8 @@ def _pal_vivo(emp, pid):
     stock = int(prod.stock_actual or 0) if prod else total
     return {'paletas': [{'ref': p.ref, 'cantidad': p.cantidad or 0, 'bultos': [p.almacen or '']} for p in pal],
             'total': total, 'etiqueta': 'stock por paleta' + ('' if total == stock else f' · ⚠ suman {total:,} y el stock es {stock:,}'),
+            'por_imp': [{'tag': r['tag'], 'txt': r['txt'], 'entro': r['entro'], 'queda': r['queda']}
+                        for r in _pal_por_importacion(emp, pid)] if any(p.doc_id for p in pal) else [],
             'fecha': '', 'mov': None, 'vivo': True, 'url': url_for('pal_producto', emp=_pal_emp(emp), pid=int(pid))}
 
 
@@ -609,6 +672,7 @@ def pal_producto(emp, pid):
     mapeos = PalMapeo.query.filter_by(empresa=emp, product_id=pid).order_by(PalMapeo.id.desc()).limit(20).all()
     return render_template('paletas_producto.html', emp=emp, prod=prod, pal=pal, total=sum(p.cantidad or 0 for p in pal),
                            hist=hist, docs=_pal_docs_para_elegir(), ubic_sugerida=_pal_ubic_txt(pal), mapeos=mapeos,
+                           por_imp=_pal_por_importacion(emp, pid),
                            volver=request.args.get('volver') or '')
 
 

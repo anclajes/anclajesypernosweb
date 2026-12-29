@@ -26,6 +26,21 @@
     (diferencia {{ '{:+,}'.format(total - (prod.stock_actual or 0)) }}). Corrige las cantidades según lo que hay físicamente. Si el que está mal es el stock, regularízalo en el Kardex.</div>
   {% endif %}
 
+  {% if por_imp %}{# v47 · cuánto entró y cuánto queda por cada importación #}
+  <div class="card mb-3"><div class="card-body p-0">
+    <div class="p-2 fw-bold small border-bottom"><i class="bi bi-globe-americas"></i> Por importación</div>
+    <div class="table-responsive"><table class="table mb-0">
+      <thead class="table-light small"><tr><th class="ps-3">Importación</th><th>Orden</th><th>Paletas hoy</th><th class="text-end">Entró</th><th class="text-end">Salió / ajustes</th><th class="text-end pe-3">Queda</th></tr></thead>
+      <tbody>{% for r in por_imp %}<tr>
+        <td class="ps-3">{% if r.doc %}<a href="{{ url_for('verif_doc', did=r.doc.id) }}" target="_blank" class="fw-semibold">{{ r.txt }}</a>{% else %}<span class="text-muted">{{ r.txt }}</span>{% endif %}</td>
+        <td class="small">{{ r.ocs|join(', ') or '—' }}</td><td class="small">{{ r.refs|join(', ') or 'ninguna' }}</td>
+        <td class="text-end">{{ '{:,}'.format(r.entro) }}{% if r.contado %}<div class="small text-muted">contado en la verificación</div>{% endif %}</td>
+        <td class="text-end">{{ '{:+,}'.format(r.queda - r.entro) if r.queda != r.entro else '0' }}</td>
+        <td class="text-end pe-3 fw-bold">{{ '{:,}'.format(r.queda) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+  {% endif %}
+
   <form method="post" class="card mb-3"><div class="card-body p-0">
     <input type="hidden" name="accion" value="corregir">
     <table class="table table-hover mb-0">
@@ -38,7 +53,8 @@
           <td class="small">{% if p.doc %}<a href="{{ url_for('verif_doc', did=p.doc.id) }}" target="_blank">{{ p.doc.info_corta }}</a>{% else %}—{% endif %}</td>
           <td class="text-end fw-bold">{{ '{:,}'.format(p.cantidad or 0) }}</td>
           <td><input type="number" min="0" name="cant_{{ p.id }}" class="form-control form-control-sm" placeholder="{{ p.cantidad or 0 }}" aria-label="Nueva cantidad de {{ p.ref }}"></td>
-          <td class="text-end pe-3 text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary ppEditar" data-id="{{ p.id }}" data-tipo="{{ p.tipo }}" data-numero="{{ p.numero or '' }}" data-almacen="{{ p.almacen or '' }}" data-doc="{{ p.doc_id or '' }}" title="Cambiar N°, almacén o importación"><i class="bi bi-pencil"></i></button>
+          <td class="text-end pe-3 text-nowrap"><a href="{{ url_for('pal_hojas', ids=p.id) }}" target="_blank" class="btn btn-sm btn-outline-dark" title="Imprimir la hoja A4 de esta paleta"><i class="bi bi-printer"></i></a>
+            <button type="button" class="btn btn-sm btn-outline-primary ppEditar" data-id="{{ p.id }}" data-tipo="{{ p.tipo }}" data-numero="{{ p.numero or '' }}" data-almacen="{{ p.almacen or '' }}" data-doc="{{ p.doc_id or '' }}" title="Cambiar N°, almacén o importación"><i class="bi bi-pencil"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary ppCerrar" data-id="{{ p.id }}" data-ref="{{ p.ref }}" data-cant="{{ p.cantidad or 0 }}" title="Cerrar paleta (ya no está)"><i class="bi bi-x-circle"></i> Cerrar</button></td>
         </tr>
       {% else %}

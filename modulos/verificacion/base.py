@@ -1178,6 +1178,8 @@ def verif_doc(did):
         return _verif_denegado()
     _asegurar_verif()
     d = VerifDoc.query.get_or_404(did)
+    if not d.s3_key:                              # v47: importación creada desde la OC, todavía sin PDF
+        return f"<h3>{html.escape(d.info_corta or d.titulo or 'Importación')}</h3><p>Todavía no se adjuntó el PDF. Se sube en la orden de compra, en «Packing y paletas».</p>"
     try:
         obj = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=d.s3_key)
         return send_file(io.BytesIO(obj['Body'].read()), mimetype=d.mime or 'application/octet-stream',

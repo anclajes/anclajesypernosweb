@@ -1164,6 +1164,19 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   un RUC), razón social (solo lectura), precio unitario y presentación; se guardan en proveedor_id, tipo_proveedor,
   ruc_proveedor, razon_social_proveedor, precio_unitario y presentacion del movimiento.
 
+- v47 · PACKING Y PALETAS DE LA OC (modulos/compras/packing.py, se carga después de verificacion/paletas.py; oc_packing.html,
+  _oc_packing_panel.html). Tablas propias (se crean solas): `OCPacking` (oc_packing: orden_id, doc_id → VerifDoc = Nº, llegada,
+  proveedor y PDF; una OC puede tener varios) y `OCPackingFila` (oc_packing_fila: un ítem dentro de una paleta o suelto, cajas,
+  por_caja, cantidad; mov_id / paleta_id cuando ya ingresó). item_id SIN FK: al re-editar la OC sus ítems se recrean y
+  `_pk_reenlazar` los une por código / descripción. Rutas: /ordenes/<id>/packing (Logística, Gerencia, Almacén), /ordenes/packing/
+  <pk>/hojas (A4 por paleta, usa hojas.py), /ordenes/packing/qr/<fila>, /paletas/hojas?ids= (hojas del stock por paleta).
+  OC form: "Nº de importación" (`imp_numero`, `_pk_desde_oc_form`) e `ir_packing`. VerifDoc puede quedar sin PDF (s3_key vacío):
+  verif_doc lo avisa. INGRESO (entregas.py oc_kardex_ingresar): `_pk_para_ingreso` da las paletas al modal, `_pk_validar` exige
+  que las marcadas sumen lo que entra (o pk_sin_<id>=1), `_pk_ingresar` las crea en StockPaleta. Eliminar / revertir el movimiento →
+  `_pal_revertir_mov` llama a `_pk_revertir`: vuelven a pendientes. La importación sin fecha toma la de la llegada (el 2.º packing, la
+  de la 2.ª entrega). `_pal_stock_anterior`: si el producto tenía stock sin paletas, lo viejo queda como suelto "STOCK ANTERIOR".
+  `_pal_por_importacion`: entró / queda por importación (paletas_producto.html y "N paletas" de los inventarios).
+
 ## Pruebas (en el entorno de Claude)
 
 - `test/oc/test_oc.py` (compras, requerimientos, avisos, push) y `test/insumos/test_insumos.py`:

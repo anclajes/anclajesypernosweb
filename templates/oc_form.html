@@ -293,6 +293,14 @@
                 <input type="hidden" name="imp_precio_por" value="PCS">
                 <div class="small text-muted">En <b>dólares</b>, <b>sin IGV</b>, con el formato de la factura comercial: <b>QUANTITY (PCS)</b>, <b>KGS/1000PCS</b>, <b>TOTAL KGS</b>,
                     precio por pieza <b>USD/PCS</b> (hasta 7 decimales, ej. 0.0271499) y <b>AMOUNT/USD</b>. Mismo flujo: aprobación, llegada, conformidad e ingreso al inventario (entra la <b>CANTIDAD / PCS</b>).</div>
+                {# v47: Nº de importación y paletas (compras/packing.py) #}
+                {% set pkf = oc_packing_resumen(orden) if orden and oc_packing_resumen is defined else None %}
+                <div class="row g-2 align-items-end mt-1" id="boxImpNum" style="display:none;">
+                    <div class="col-6 col-md-3"><label class="small fw-bold" for="imp_numero">Nº de importación</label>
+                        <input type="text" name="imp_numero" id="imp_numero" class="form-control text-uppercase" maxlength="50" placeholder="Ej. 31" value="{{ request.form.get('imp_numero') or (pkf.numero if pkf else '') or '' }}"></div>
+                    <div class="col-12 col-md-9"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="ir_packing" value="1" id="ir_packing" {{ 'checked' if not orden }}>
+                        <label class="form-check-label small" for="ir_packing">Al guardar, seguir con el <b>packing y las paletas</b> (PDF, fecha de llegada y qué trae cada paleta). También se puede llenar después, cuando llegue.</label></div></div>
+                </div>
             </div>
         <!-- PROVEEDOR -->
         <div class="card border-0 shadow-sm mb-3"><div class="card-body">
@@ -998,6 +1006,7 @@ function pintarImportacion(cambio) {
     const imp = esImp();
     document.body.classList.toggle('modo-imp', imp);
     if (porId('avisoCert')) porId('avisoCert').style.display = imp ? 'block' : 'none';
+    if (porId('boxImpNum')) porId('boxImpNum').style.display = imp ? '' : 'none';
     porId('boxImpCond').style.display = imp ? 'block' : 'none';
     porId('colCondPago').style.display = imp ? 'none' : '';
     porId('boxDetrWrap').style.display = imp ? 'none' : '';

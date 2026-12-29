@@ -373,6 +373,8 @@
             {% if orden.observaciones %}<div class="mt-2 small"><b>Observaciones:</b> {{ orden.observaciones }}</div>{% endif %}
         </div>
 
+        {% include '_oc_packing_panel.html' %}
+
         <div class="panel p-0 overflow-hidden">
             <div class="panel-t px-3 pt-3"><i class="bi bi-list-ol"></i> Productos / servicios</div>
             <div class="table-responsive">
@@ -641,7 +643,7 @@
                                    'RECHAZADA': 'RECHAZADA', 'ANULADA': 'ANULADA', 'LLEGADA': 'Llegó material (entrega)', 'CONFORME': 'Conformidad (check verde)',
                                    'OBSERVACION': 'Observación', 'DOCUMENTO': 'Documento adjuntado', 'DOC_BORRADO': 'Documento borrado',
                                    'KARDEX': 'Todo ingresado al inventario', 'INGRESO_ITEM': 'Ítem ingresado al inventario', 'INGRESO_DESHECHO': 'Se quitó una marca de ingreso',
-                                   'INSUMOS': 'Insumos internos', 'PAGO': 'Marcada como PAGADA', 'PAGO_DESHECHO': 'Se quitó la marca de pagada', 'SEGUIMIENTO': 'Seguimiento de la OS (Almacén)',
+                                   'INSUMOS': 'Insumos internos', 'PACKING': 'Importación / packing y paletas', 'PAGO': 'Marcada como PAGADA', 'PAGO_DESHECHO': 'Se quitó la marca de pagada', 'SEGUIMIENTO': 'Seguimiento de la OS (Almacén)',
                                    'EDITADA_APROBADA': 'EDITADA DESPUÉS DE APROBADA (vuelve a Gerencia)', 'CORREGIDA': 'CORREGIDA TRAS UN RECHAZO',
                                    'EMPRESA': 'Cambio de empresa', 'KARDEX_OS': 'Kardex vinculado (venta tras servicio)',
                                    'SALDO_CERRADO': 'No llegará el resto (saldo cerrado)', 'CONTABLE': 'Tema contable confirmado',

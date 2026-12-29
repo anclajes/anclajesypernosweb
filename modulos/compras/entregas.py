@@ -157,6 +157,9 @@ def oc_llegada(orden_id):
         db.session.flush()
         for item_id, q in cantidades.items():
             db.session.add(OrdenCompraEntregaItem(entrega_id=e.id, item_id=item_id, cantidad=q))
+        db.session.flush()
+        for pk in _pk_de(orden):                      # v47: la importación sin fecha toma la de esta llegada: "#3 (28-12)"
+            _pk_completar_llegada(orden, pk)
         n, errores = _subir_docs_orden(orden, claves, ('GUIA', 'FACTURA', 'CERTIFICADO', 'OTRO'), viejas, entrega=e)
         if errores:
             db.session.rollback()
@@ -1228,13 +1231,13 @@ def _datos_kardex_entrega(orden, entrega, eis, items):
                       'cantidad_int': max(int(cant + 0.5), 1), 'entera': abs(cant - round(cant)) < 1e-9,
                       'precio': round(i.precio_unitario or 0, 4), 'es_nuevo': bool(i.es_nuevo),
                       'sku': prod.sku if prod else '', 'nombre': prod.nombre if prod else '', 'stock': (prod.stock_actual or 0) if prod else None,
-                      'familia': i.familia or '', 'calidad': i.calidad or ''})
+                      'familia': i.familia or '', 'calidad': i.calidad or '', 'pk': _pk_para_ingreso(orden, i, cant)})     # v47: sus paletas
     llegada = entrega.fecha or orden.fecha_llegada or hora_peru()
     return {'orden_id': orden.id, 'entrega': entrega.numero, 'parcial': bool(entrega.parcial), 'codigo': _oc_codigo(orden),
             'empresa': orden.empresa or 'ANCLAJES', 'empresa_txt': EMPRESAS_OC[orden.empresa or 'ANCLAJES']['corto'],
             'fecha': llegada.date().isoformat(), 'fecha_txt': llegada.strftime('%d/%m/%Y'), 'ruc': orden.ruc or '', 'razon_social': orden.razon_social,
             'referencia': _referencia_kardex_orden(orden, entrega), 'moneda': MONEDAS_OC[orden.moneda or 'PEN']['simbolo'],
-            'guia': entrega.numero_guia or '', 'factura': orden.numero_factura or '', 'items': filas,
+            'guia': entrega.numero_guia or '', 'factura': orden.numero_factura or '', 'items': filas, 'url_packing': url_for('oc_packing', orden_id=orden.id),
             'url': url_for('oc_kardex_ingresar', entrega_id=entrega.id)}
 
 
@@ -1269,7 +1272,7 @@ def oc_kardex_ingresar(entrega_id):
     ids = [int(x) for x in f.getlist('item_id') if (x or '').isdigit()]
     eis = {ei.id: ei for ei in e.items}
     items = {i.id: i for i in orden.items}
-    filas, errores = [], []
+    filas, errores, pk_filas = [], [], {}
     for eid in dict.fromkeys(ids):
         ei = eis.get(eid)
         it = items.get(ei.item_id) if ei else None
@@ -1300,6 +1303,10 @@ def oc_kardex_ingresar(entrega_id):
             errores.append(f'Ítem {it.item}: la cantidad ({cant}) es distinta a la que llegó en esta entrega ({_cant_txt(ei.cantidad)} {it.um}). '
                            f'Explica por qué en la observación.')
             continue
+        pk_filas[eid], error_pk = _pk_validar(orden, it, eid, cant, f)          # v47: qué paletas del packing llegaron
+        if error_pk:
+            errores.append(error_pk)
+            continue
         filas.append((ei, it, prod, cant, round(precio, 4), difiere))
     if errores or not filas:
         flash('⛔ No se registró nada. ' + (' · '.join(errores) if errores else 'Elige al menos un ítem.'))
@@ -1310,7 +1317,7 @@ def oc_kardex_ingresar(entrega_id):
         ahora = hora_peru()
         ref = _referencia_kardex_orden(orden, e)
         codigo = _oc_codigo(orden)
-        hechos = []
+        hechos, sin_paleta = [], []
         for ei, it, prod, cant, precio, difiere in filas:
             antes = prod.stock_actual or 0
             prod.stock_actual = antes + cant
@@ -1328,9 +1335,13 @@ def oc_kardex_ingresar(entrega_id):
             ei.ingresado_por_id, ei.fecha_ingreso, ei.sku_ingreso = session.get('user_id'), ahora, prod.sku
             ei.kardex_mov_id, ei.cantidad_kardex = mov.id, cant
             ei.nota_ingreso = (obs_general or None) if difiere or obs_general else None
+            paletas_txt = _pk_ingresar(orden, e, prod, mov, pk_filas.get(ei.id), origen)      # v47: al stock por paleta
+            if not paletas_txt and _pal_lista(_pal_emp(origen), prod.id):
+                sin_paleta.append(prod.sku)
             _oc_evento(orden, 'INGRESO_ITEM', f"Entrega {e.numero} · ítem {it.item} ({it.descripcion[:50]}) → Kardex {EMPRESAS_OC[orden.empresa or 'ANCLAJES']['corto']}: "
                                              f"+{cant} {prod.sku} (stock {antes} → {prod.stock_actual}) · mov. #{mov.id} · fecha {fecha_mov.strftime('%d/%m/%Y')}"
-                                             f" · por {session.get('nombre', '')}" + (f" · {obs_general}" if obs_general else ''))
+                                             f" · por {session.get('nombre', '')}" + (f" · paletas {paletas_txt}" if paletas_txt else '')
+                                             + (f" · {obs_general}" if obs_general else ''))
             hechos.append(f"+{cant} {prod.sku}")
         db.session.flush()
         _oc_revisar_ingreso_completo(orden)
@@ -1344,6 +1355,8 @@ def oc_kardex_ingresar(entrega_id):
         flash(f'⛔ No se pudo registrar el ingreso (no se guardó nada): {ex}')
         return redirect(volver)
     flash(f"✅ {codigo} · entrega {e.numero}: {len(hechos)} producto(s) ingresado(s) al Kardex ({', '.join(hechos)}). Los documentos de la orden quedan enlazados al movimiento.")
+    if sin_paleta:
+        flash(f"⚠️ {', '.join(sin_paleta)}: entró sin paleta y ese producto lleva stock por paletas. Agrégala en el inventario → «ver / corregir paletas».", 'warning')
     return redirect(volver)
 
 

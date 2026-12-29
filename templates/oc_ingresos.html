@@ -65,6 +65,7 @@
     .entrega-cab { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 14px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: .74rem; color: #334155; }
     .entrega-cab .ent-n { font-weight: 800; color: #0f172a; font-size: .8rem; }
     @media (max-width: 767.98px) { #modalKardex .modal-dialog { margin: .5rem; } }
+    #modalKardex .kx-pks label { text-transform: none !important; letter-spacing: 0 !important; font-size: .84rem !important; font-weight: 400 !important; color: #1e293b !important; }
     /* v39.2: el <form> va entre .modal-content y .modal-body, y así Bootstrap no hacía scroll: los botones de abajo quedaban fuera de la pantalla */
     .modal-dialog-scrollable .modal-content > form { display: flex; flex-direction: column; min-height: 0; max-height: 100%; overflow: hidden; }
     .modal-dialog-scrollable .modal-content > form > .modal-body { overflow-y: auto; }
@@ -319,6 +320,7 @@
         {% else %}{% if e.numero_guia %}<span>Guía <b>{{ e.numero_guia }}</b></span>{% endif %}{% endfor %}
         <span class="text-success"><i class="bi bi-check-circle-fill"></i> Conforme {{ e.fecha_conforme.strftime('%d/%m %H:%M') }}{% if e.conforme_por %} · {{ e.conforme_por.nombre_completo }}{% endif %}</span>
         {% if vista == 'pendientes' %}<span class="espera {{ 'larga' if espera >= 3 }}"><i class="bi bi-hourglass-split"></i> {{ 'Conforme hoy' if espera == 0 else 'Esperando ingreso hace ' ~ espera ~ ' día' ~ ('s' if espera != 1 else '') }}</span>{% endif %}
+        {% if dk and vista == 'pendientes' %}{% set pkn = dk['items']|map(attribute='pk')|map('length')|sum %}<a href="{{ dk.url_packing }}" class="btn btn-sm {{ 'btn-outline-primary' if pkn or not o.es_importacion else 'btn-warning' }}"><i class="bi bi-boxes"></i> {{ 'Packing y paletas' if pkn else ('Falta el packing: agregar paletas' if o.es_importacion else 'Agregar paletas') }}</a>{% endif %}
         {% if dk and dk['items']|length > 1 %}<button type="button" class="btn btn-success btn-sm fw-bold ms-auto" onclick="abrirKardex({{ e.id }}, null)">
             <i class="bi bi-box-arrow-in-down"></i> Ingresar entrega {{ e.numero }} al Kardex ({{ dk['items']|length }})</button>{% endif %}
     </div>
@@ -465,6 +467,24 @@ const EMP_ORDEN = {{ empresas_oc|dictsort|map('first')|list|tojson }};
 const EMP_INFO = { {% for e, info in empresas_oc.items() %}{{ e|tojson }}: { logo: {{ url_for('static', filename='img/' ~ info.logo)|tojson }}, nombre: {{ info.nombre|tojson }}, acento: {{ (info.acento or info.color)|tojson }} }{{ ',' if not loop.last }}{% endfor %} };
 function nf(n) { return Number(n || 0).toLocaleString('es-PE', { maximumFractionDigits: 4 }); }
 let kxActual = null;
+// v47: paletas del packing de la OC: se marcan las que llegaron y deben sumar lo que entra
+function paletasKx(d, it) {
+    if (!(it.pk || []).length) return '';
+    return `<div class="border rounded-3 p-2 mt-2 bg-light kx-pks"><input type="hidden" name="pk_form_${it.id}" value="1">
+        <div class="d-flex justify-content-between small fw-bold mb-1"><span><i class="bi bi-boxes"></i> ¿Qué paletas llegaron?</span><span class="kx-pksuma"></span></div>
+        <div class="kx-pklista" style="max-height:220px; overflow-y:auto;">` + it.pk.map(p => `<label class="d-flex gap-2 align-items-center small py-1 border-bottom"><input type="checkbox" class="form-check-input m-0 kx-pk" name="pk_${it.id}" value="${p.id}" data-c="${p.cantidad}" ${p.sel ? 'checked' : ''}>
+            <span class="flex-fill"><b>${esc(p.ref)}</b> <span class="text-muted">${esc(p.almacen)}${p.cajas ? ' · ' + nf(p.cajas) + ' cajas' : ''}</span></span><b>${nf(p.cantidad)}</b></label>`).join('') + `</div>
+        <div class="d-flex flex-wrap justify-content-between gap-2 mt-1 small"><label><input type="checkbox" class="form-check-input kx-pksin" name="pk_sin_${it.id}" value="1"> Entra sin paletas</label>
+            <a href="${d.url_packing}">Corregir cantidades en el packing</a></div></div>`;
+}
+function pintarPk(div) {
+    const s = div.querySelector('.kx-pksuma'); if (!s) return true;
+    const sin = div.querySelector('.kx-pksin').checked, v = parseInt(div.querySelector('.kx-cant').value) || 0;
+    div.querySelector('.kx-pklista').style.display = sin ? 'none' : '';
+    const suma = [...div.querySelectorAll('.kx-pk:checked')].reduce((t, x) => t + Number(x.dataset.c), 0);
+    s.innerHTML = sin ? '' : `<span class="${suma === v ? 'text-success' : 'text-danger'}">${nf(suma)} de ${nf(v)}</span>`;
+    return sin || suma === v;
+}
 function filaKardex(d, it, unico) {
     const div = document.createElement('div'); div.className = 'kx-it'; div.dataset.id = it.id;
     const prod = it.sku ? `<div class="kx-prod"><i class="bi bi-link-45deg"></i> Entra a <b>${esc(it.sku)}</b> — ${esc(it.nombre)} · stock <b>${nf(it.stock)}</b> → <b class="kx-nuevo">${nf((it.stock || 0) + it.cantidad_int)}</b></div>`
@@ -481,15 +501,17 @@ function filaKardex(d, it, unico) {
             <div class="col-6"><label>Cantidad que entra *</label><input type="number" name="cantidad_${it.id}" class="form-control form-control-sm kx-cant" min="1" step="1" value="${it.cantidad_int}" required inputmode="numeric"></div>
             <div class="col-6"><label>Precio unit. (${esc(d.moneda)} sin IGV)</label><input type="number" name="precio_${it.id}" class="form-control form-control-sm" min="0" step="any" value="${it.precio}" inputmode="decimal"></div>
         </div>
-        <div class="dif mt-1"></div>${prod}`;
+        <div class="dif mt-1"></div>${paletasKx(d, it)}${prod}`;
     const cant = div.querySelector('.kx-cant'), dif = div.querySelector('.dif');
     const pintar = () => {
         const v = parseInt(cant.value) || 0;
         dif.innerHTML = !it.entera ? `<i class="bi bi-info-circle"></i> La orden tiene ${nf(it.cantidad)} ${esc(it.um)} (con decimales): el Kardex cuenta en unidades enteras. Revisa la cantidad.`
             : (v && v !== it.cantidad_int ? `<i class="bi bi-exclamation-triangle"></i> Distinto a lo que llegó (${nf(it.cantidad)}): explica por qué en la observación.` : '');
         const n = div.querySelector('.kx-nuevo'); if (n) n.textContent = nf((it.stock || 0) + v);
+        pintarPk(div);
         pintarObs();
     };
+    div.querySelectorAll('.kx-pk, .kx-pksin').forEach(x => x.addEventListener('change', () => pintarPk(div)));
     cant.addEventListener('input', pintar); pintar();
     const chk = div.querySelector('.kx-chk');
     if (chk) chk.addEventListener('change', () => {
@@ -546,6 +568,8 @@ function enviarKardex(ev) {
     if (!filas.length) { Swal.fire('Elige al menos un ítem', '', 'warning'); return false; }
     const sinProd = filas.filter(f => { const s = f.querySelector('.kx-sku'); return s && !s.value.trim(); });
     if (sinProd.length) { Swal.fire('Falta el producto', 'Elige con qué código del inventario entra cada ítem sin producto enlazado.', 'warning'); return false; }
+    const malPk = filas.filter(f => !pintarPk(f));
+    if (malPk.length) { const it = kxActual.items.find(x => String(x.id) === malPk[0].dataset.id); Swal.fire('Las paletas no suman', `Ítem ${it.item}: las paletas marcadas deben sumar lo que entra. Marca las que llegaron o corrige sus cantidades en el packing.`, 'warning'); return false; }
     if (porId('kxObs').required && porId('kxObs').value.trim().length < 5) { Swal.fire('Falta la observación', 'La cantidad es distinta a la de la orden: explica por qué.', 'warning'); return false; }
     const resumen = filas.map(f => {
         const it = kxActual.items.find(x => String(x.id) === f.dataset.id);

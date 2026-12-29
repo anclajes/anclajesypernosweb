@@ -1,0 +1,24 @@
+{# v47 · En el detalle de la OC: Nº de importación, paletas y hojas. Datos: oc_packing_resumen(orden) (compras/packing.py) #}
+{% set pkr = oc_packing_resumen(orden) if oc_packing_resumen is defined else None %}
+{% if pkr is not none and orden.estado != 'ANULADA' and (orden.es_importacion or pkr.packings or pkr.puede) %}
+<div class="panel" id="panelPacking">
+  <div class="panel-t"><i class="bi bi-boxes"></i> {{ 'Importación, packing y paletas' if orden.es_importacion else 'Packing y paletas' }}
+    <a href="{{ url_for('oc_packing', orden_id=orden.id) }}" class="btn btn-sm {{ 'btn-outline-primary' if pkr.hay_filas or not orden.es_importacion else 'btn-primary' }} ms-auto" style="text-transform:none; letter-spacing:0;">{{ ('Ver o editar' if pkr.hay_filas else 'Agregar paletas') if pkr.puede else 'Ver' }}</a></div>
+  {% for k in pkr.packings %}
+  <div class="{{ 'border-top pt-2 mt-2' if not loop.first }}">
+    <div class="d-flex flex-wrap gap-2 align-items-center small">
+      <b class="fs-6">{{ ('Importación Nº ' ~ k.numero) if k.numero else ('Packing ' ~ loop.index) }}</b>
+      <span class="text-muted">{{ k.info }}</span>
+      {% if k.pdf %}<a href="{{ url_for('verif_doc', did=k.doc_id) }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> PDF</a>{% elif k.doc_id %}<span class="text-warning-emphasis">falta el PDF</span>{% endif %}
+      {% if k.n %}<span>{{ k.paletas }} paleta(s){% if k.sueltos %} · {{ k.sueltos }} suelto(s){% endif %} · <b>{{ '{:,}'.format(k.total) }}</b> pzas</span>
+      <span class="badge {{ 'text-bg-success' if not k.pendientes else 'text-bg-light border' }}">{{ 'Todo ingresado' if not k.pendientes else ('Pendiente de ingresar' if k.pendientes == k.n else 'Ingresado en parte') }}</span>
+      <a href="{{ url_for('oc_packing_hojas', pk_id=k.id) }}" target="_blank" class="ms-auto"><i class="bi bi-printer"></i> Hojas por paleta</a>{% endif %}
+    </div>
+    {% if k.grupos %}<div class="d-flex flex-wrap gap-1 mt-2">{% for g in k.grupos[:40] %}
+      <span class="border rounded px-2 py-1 small {{ 'bg-success-subtle' if g.ingresadas == g.filas|length }}" title="{% for f in g.filas %}{{ f.item_codigo or f.item_desc[:30] }}: {{ '{:,}'.format(f.cantidad) }}&#10;{% endfor %}"><b>{{ g.nombre }}</b> {{ '{:,}'.format(g.total) }}{% if g.filas|length > 1 %} <span class="text-muted">· {{ g.filas|length }} medidas</span>{% endif %}</span>{% endfor %}
+      {% if k.grupos|length > 40 %}<span class="small text-muted align-self-center">y {{ k.grupos|length - 40 }} más</span>{% endif %}</div>{% endif %}
+  </div>
+  {% else %}<div class="small text-muted">{{ 'Pon el Nº de importación, el PDF del packing y qué trae cada paleta. Con eso Almacén ingresa por paleta y se imprimen sus hojas.' if orden.es_importacion else 'Opcional: si llega en paletas, anota aquí qué trae cada una.' }}</div>{% endfor %}
+  {% if pkr.difs %}<div class="small mt-2 text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> Distinto a lo pedido: {% for d in pkr.difs %}{{ d['item'].codigo or d['item'].descripcion[:30] }}: en paletas {{ '{:,}'.format(d.en) }} de {{ d['item'].cantidad|cant }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+</div>
+{% endif %}

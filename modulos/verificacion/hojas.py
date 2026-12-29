@@ -120,7 +120,7 @@ def _hoja_encabezado(cv, pal, n, parte):
     cv.setFillColorRGB(0, 0, 0); cv.setStrokeColorRGB(0, 0, 0)
     cv.setFont('Helvetica-Bold', 12.5); cv.drawString(M, H - 10 * mm, 'TARJETA DE EXISTENCIA · ' + ('PALETA' if pal['tipo'] == 'PALETA' else 'BULTO SUELTO'))
     derecha = pal['titulo'] + (f'  ·  {n} MEDIDAS' if n > 1 else '') + (f'  ·  HOJA {parte[0]} DE {parte[1]}' if parte[1] > 1 else '')
-    _htexto(cv, W - M, H - 9.5 * mm, derecha, 'Helvetica-Bold', 17, 95 * mm, derecha=True, minimo=9)
+    _htexto(cv, W - M, H - 9.5 * mm, derecha, 'Helvetica-Bold', 17, (95 if pal['tipo'] == 'PALETA' else 76) * mm, derecha=True, minimo=9)
     _htexto(cv, M, H - 14 * mm, pal['linea'], 'Helvetica', 8, 95 * mm)
     _htexto(cv, W - M, H - 14 * mm, pal['imp'], 'Helvetica', 8, 100 * mm, derecha=True)
     cv.setLineWidth(1.5); cv.line(M, H - 16.5 * mm, W - M, H - 16.5 * mm); cv.setLineWidth(0.5)
@@ -131,7 +131,7 @@ def _hoja_pie(cv, pal, parte, impresa):
     cv.setFillColorRGB(0.2, 0.2, 0.2)
     _htexto(cv, M, M + 6.5 * mm, 'Anota cada salida en la sección de SU medida. "Queda" = la fila anterior menos lo que sale. '
                                  'Sección llena o paleta vacía: entrégala a Almacén para cuadrar con el sistema.', 'Helvetica', 7, W - 2 * M)
-    _htexto(cv, M, M + 3 * mm, 'Lo CONTADO no es el stock de hoy: el stock real está en el QR. "También en" es al imprimir '
+    _htexto(cv, M, M + 3 * mm, pal['pie'] if pal.get('pie') else 'Lo CONTADO no es el stock de hoy: el stock real está en el QR. "También en" es al imprimir '
                                '(las paletas registradas después salen en el QR).', 'Helvetica', 7, W - 2 * M)
     cv.setFillColorRGB(0, 0, 0); cv.setFont('Helvetica-Bold', 7)
     cv.drawRightString(W - M, M - 0.5 * mm, _verif_texto_pdf(f"{pal['titulo']} · {pal['campana']} · impresa {impresa}"
@@ -155,7 +155,7 @@ def _hoja_cab_medida(cv, x, y, ancho, m, letra, qr_mm, grande=False):
     _htexto(cv, tx, yy, m['desc'], 'Helvetica-Bold', 16 if grande else 9.5, tw, minimo=6.5)
     yy -= (6.5 if grande else 4.3) * mm
     det = f"  ({m['detalle']})" if m['detalle'] else ''
-    _htexto(cv, tx, yy, f"{m['empresa']} · CONTADO {m['fecha']}: {m['contado']} pzas{m['lote']}{det}", 'Helvetica',
+    _htexto(cv, tx, yy, f"{m['empresa']} · {m.get('cant_et', 'CONTADO')} {m['fecha']}: {m['contado']} pzas{m['lote']}{det}", 'Helvetica',
             10 if grande else 8, tw, minimo=5.5)
     yy -= (5.5 if grande else 3.9) * mm
     _htexto(cv, tx, yy, 'TAMBIÉN EN: ' + (m['tambien'] or 'ninguna otra paleta registrada'),
@@ -182,7 +182,7 @@ def _hoja_tabla(cv, x, y, ancho, filas, m, cols, fh, hh=6.5 * _VERIF_MM, fs=7):
         cv.line(xx, y, xx, ybot)
     y0 = y - hh - fh + 2.8 * mm                                    # 1.ª fila: el conteo inicial
     xx = x
-    valores = {'FECHA': m['fecha'][:5], 'GUÍA / NOTA / OC': 'CONTEO INICIAL', 'GUÍA / NOTA DE SALIDA / OC': 'CONTEO INICIAL (verificación)',
+    valores = {'FECHA': m['fecha'][:5], 'GUÍA / NOTA / OC': m.get('fila1', 'CONTEO INICIAL'), 'GUÍA / NOTA DE SALIDA / OC': m.get('fila1', 'CONTEO INICIAL (verificación)'),
                'CAJAS': m['cajas'], 'SALE': '—', 'SALE (pzas)': '—', 'QUEDA': m['contado'], 'QUEDA (pzas)': m['contado'],
                'FIRMA': '', 'QUIÉN / FIRMA': m['por']}
     for (t, _), a in zip(cols, anchos):
@@ -210,7 +210,7 @@ def _hoja_1(cv, pal, m, letra=None):
         imp = (('Nº ' + d.numero_importacion) if d.numero_importacion else 'sin Nº todavía') + ((' · ' + d.proveedor) if d.proveedor else '')
     else:
         imp = '—'
-    pk = '—'
+    pk = m.get('pk_txt') or '—'                                      # v47: hojas desde el packing de la OC
     if b.cantidad_packing is not None:
         # v43.14: el packing es del PRODUCTO en todo el embarque → se compara con la suma de sus paletas de ese packing
         q = VerifBulto.query.filter(VerifBulto.campana_id == b.campana_id, VerifBulto.anulado.is_(False),
