@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# v48 · Un reporte de material no conforme: resumen y PDF. Solo Gerencia #}
+{% block title %}{{ r.codigo }}{% endblock %}
+{% block subtitle %}Material no conforme · {{ r.imp_txt }}{% endblock %}
+{% block content %}
+<style>
+  .ncv { max-width: 1180px; margin: 0 auto; }
+  .ncv .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .ncv iframe { width: 100%; height: 82vh; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+  .ncv .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ncv .vs > div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; } .ncv .vs .mal { background: #fef2f2; border-color: #fecaca; }
+  .ncv .fotos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .ncv .fotos img { width: 74px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; }
+</style>
+<div class="ncv">
+  <div class="caja d-flex flex-wrap align-items-center gap-2">
+    <div class="me-auto">
+      <div class="fs-5 fw-bold">{{ r.codigo }}{% if r.anulado %} <span class="badge text-bg-danger align-middle" style="font-size:.7rem;">Anulado</span>{% endif %}</div>
+      <div class="small text-muted">{{ r.imp_txt }}{% if r.imp_proveedor %} · {{ r.imp_proveedor }}{% endif %} · hecho por {{ r.creado_por }} el {{ r.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}{% if r.fecha_actualizacion %} · última edición {{ r.fecha_actualizacion.strftime('%d/%m/%Y %H:%M') }}{% endif %}</div>
+      {% if r.anulado %}<div class="small text-danger">Motivo: {{ r.motivo_anulacion }}</div>{% endif %}
+    </div>
+    <a class="btn btn-danger fw-bold" href="{{ url_for('nc_pdf', rid=r.id, descargar=1) }}"><i class="bi bi-download me-1"></i>Descargar PDF</a>
+    <a class="btn btn-outline-secondary" target="_blank" href="{{ url_for('nc_pdf', rid=r.id) }}">Abrir en otra pestaña</a>
+    {% if not r.anulado %}<a class="btn btn-outline-primary" href="{{ url_for('nc_editar', rid=r.id) }}"><i class="bi bi-pencil me-1"></i>Editar</a>
+    <button type="button" class="btn btn-outline-secondary" id="ncAnular">Anular</button>{% endif %}
+    <a class="btn btn-light border" href="{{ url_for('nc_lista') }}">Todos los reportes</a>
+  </div>
+  <iframe class="d-none d-lg-block" src="{{ url_for('nc_pdf', rid=r.id) }}#view=FitH" title="PDF del reporte {{ r.codigo }}"></iframe>
+  <div class="d-lg-none">
+    {% for i in r['items'] %}
+    <div class="caja">
+      <div class="fw-bold mb-2">{{ i.codigo or '' }} {{ i.descripcion }}</div>
+      <div class="vs small"><div><div class="text-muted">Según el packing</div><b>{{ i.segun_packing or i.descripcion }}</b></div><div class="mal"><div class="text-danger">Lo que llegó</div><b>{{ i.recibido }}</b></div></div>
+      <div class="small mt-2">{{ i.problema_txt }} · {{ '{:,}'.format(i.cant_afectada) }} {{ i.um or 'pzas' }}{% if i.paletas %} · {{ i.paletas }}{% endif %}</div>
+      {% if i.fotos %}<div class="fotos">{% for f in i.fotos %}<a href="{{ url_for('nc_foto', fid=f.id) }}" target="_blank"><img loading="lazy" src="{{ url_for('nc_foto', fid=f.id) }}" alt="{{ f.leyenda or 'Foto ' ~ loop.index }}"></a>{% endfor %}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% if not r.anulado %}
+<form method="post" action="{{ url_for('nc_anular', rid=r.id) }}" id="ncAnularForm"><input type="hidden" name="motivo"></form>
+<script>
+document.getElementById('ncAnular').addEventListener('click', function () {
+  Swal.fire({ icon: 'warning', title: 'Anular {{ r.codigo }}', text: 'El reporte queda guardado con la marca ANULADO y ya no se podrá editar.', input: 'text', inputLabel: 'Motivo', showCancelButton: true, confirmButtonText: 'Anular reporte', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626',
+    inputValidator: function (v) { return (v || '').trim().length < 4 ? 'Escribe el motivo.' : undefined; } })
+    .then(function (x) { if (!x.isConfirmed) return; var f = document.getElementById('ncAnularForm'); f.motivo.value = x.value; f.submit(); });
+});
+</script>
+{% endif %}
+{% endblock %}

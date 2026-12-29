@@ -16,6 +16,7 @@
     {% if pk and pk.filas %}<a class="btn btn-outline-dark" target="_blank" href="{{ url_for('oc_packing_hojas', pk_id=pk.id) }}"><i class="bi bi-printer"></i> Imprimir hojas por paleta</a>{% endif %}
     {% if pk and not puede %}<a class="btn btn-outline-danger" target="_blank" href="{{ url_for('oc_packing_interno', pk_id=pk.id, fmt='pdf') }}"><i class="bi bi-file-earmark-pdf"></i> Packing interno</a>
     <a class="btn btn-outline-success" href="{{ url_for('oc_packing_interno', pk_id=pk.id, fmt='xlsx') }}"><i class="bi bi-file-earmark-excel"></i> Excel</a>{% endif %}
+    {% if pk and pk.doc_id and session.get('role') == 'admin' %}<a class="btn btn-outline-danger" href="{{ url_for('nc_nuevo', doc=pk.doc_id) }}"><i class="bi bi-exclamation-octagon"></i> Reportar material que llegó mal</a>{% endif %}
     <a href="{{ volver }}" class="btn btn-light border"><i class="bi bi-arrow-left"></i> {{ 'Volver a la orden' if ve_oc else 'Ingresos pendientes' }}</a>
   </div>
 

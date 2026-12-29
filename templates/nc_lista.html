@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{# v48 · Reportes de material no conforme (verificacion/no_conformes.py). Solo Gerencia #}
+{% block title %}Material no conforme{% endblock %}
+{% block subtitle %}Material de importación que llegó distinto a lo que dice el picking (packing list){% endblock %}
+{% block content %}
+<style>
+  .ncl { max-width: 1180px; margin: 0 auto; }
+  .ncl .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+  .ncl td { vertical-align: middle; } .ncl th { font-size: .74rem; color: #64748b; background: #f8fafc; white-space: nowrap; }
+  .ncl .anulado td { opacity: .55; }
+</style>
+<div class="ncl">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <form method="get" class="d-flex gap-2 flex-grow-1" style="max-width: 460px;" role="search">
+      <input name="q" value="{{ q }}" class="form-control" placeholder="Nº de importación, proveedor, código o producto" aria-label="Buscar reportes">
+      <button class="btn btn-outline-secondary">Buscar</button>
+    </form>
+    <a class="btn btn-primary fw-bold" href="{{ url_for('nc_nuevo') }}"><i class="bi bi-plus-lg me-1"></i>Nuevo reporte</a>
+  </div>
+  <div class="caja">
+    {% if lista %}
+    <div class="table-responsive"><table class="table table-hover mb-0 small">
+      <thead><tr><th>Reporte</th><th>Importación</th><th>Materiales observados</th><th class="text-end">Fotos</th><th>Detectado</th><th></th></tr></thead>
+      <tbody>{% for r in lista %}
+      <tr class="{{ 'anulado' if r.anulado }}">
+        <td class="text-nowrap"><a class="fw-bold" href="{{ url_for('nc_ver', rid=r.id) }}">{{ r.codigo }}</a>{% if r.anulado %}<div class="text-danger">Anulado</div>{% endif %}</td>
+        <td><b>{{ r.imp_txt }}</b><div class="text-muted">{{ r.imp_proveedor or '' }}{% if r.imp_llegada %} · llegó {{ r.imp_llegada.strftime('%d/%m/%Y') }}{% endif %}</div></td>
+        <td>{% for i in r['items'][:3] %}<div><b>{{ i.codigo or '' }}</b> {{ i.descripcion|truncate(60) }} <span class="text-danger">· {{ i.problema_txt }}</span></div>{% endfor %}
+          {% if r['items']|length > 3 %}<div class="text-muted">y {{ r['items']|length - 3 }} más</div>{% endif %}</td>
+        <td class="text-end">{{ r.fotos_n or 'sin fotos' }}</td>
+        <td class="text-nowrap">{{ r.fecha_deteccion.strftime('%d/%m/%Y') if r.fecha_deteccion }}<div class="text-muted">{{ r.detectado_por or '' }}</div></td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-danger" target="_blank" href="{{ url_for('nc_pdf', rid=r.id) }}"><i class="bi bi-file-earmark-pdf"></i> PDF</a></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% elif q %}
+    <div class="text-center text-muted py-5">Ningún reporte coincide con «{{ q }}». <a href="{{ url_for('nc_lista') }}">Ver todos</a></div>
+    {% else %}
+    <div class="text-center py-5">
+      <div class="fw-bold mb-1">Todavía no hay reportes</div>
+      <div class="text-muted small mb-3">Elige una importación, marca el material que llegó distinto, agrega las fotos y sale el PDF.</div>
+      <a class="btn btn-primary" href="{{ url_for('nc_nuevo') }}">Hacer el primero</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -90,6 +90,7 @@ modulos/
     base.py              verificaciones, verificar un bulto (búsqueda y ficha del producto), detalle (QR), anular, fotos,
                          packing lists adjuntos, resumen por producto y Excel
     etiquetas.py         ETIQUETAS adhesivas A4 con QR (reportlab, medidas en mm): 8 / 4 / 10 por hoja
+    no_conformes.py      v48: REPORTES DE MATERIAL NO CONFORME con fotos y PDF (solo Gerencia; tablas y rutas en el mismo archivo)
 templates/             plantillas (todas en una carpeta; prefijos: oc_*, insumos_*, notificaciones, _campana...)
                        _en_camino.html: panel, botones por producto y ventana de "En camino" (inventarios de Anclajes,
                        Import Bolts, Insumos y el Inventario General con los dos: `script_varios([ec1, ec2])`)
@@ -1194,6 +1195,15 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   contenido por paleta y resumen por ítem (pedido / en packing / diferencia), SIN precios. GET .../packing/<pk>/interno.pdf|xlsx = lo guardado
   (panel de la OC); POST .../packing/interno/pdf|xlsx = lo escrito sin guardar (botones del editor, sale como BORRADOR). _pki_datos arma el
   contenido una vez para los dos formatos. En el resumen, "Pedido" = cantidad del ítem; si falta, el botón "poner N" la llena.
+- v48 · MATERIAL NO CONFORME (modulos/verificacion/no_conformes.py, se carga después de packing_interno.py; nc_lista / nc_form / nc_ver.html).
+  Solo role admin (`_nc_ruta`; menú Gestión de Inventarios → "Material no conforme"; botón en la página del packing de la OC → nc_nuevo?doc=).
+  Caso: Importación Nº 28, el packing decía TUERCA 7/8 B8M pesada y llegó estándar. Se elige la importación (VerifDoc), se marcan los productos
+  ("Llegó mal") y por cada uno: problema (NC_PROBLEMAS), según el packing / lo que llegó, paletas, cantidades, medidas comparadas y hasta 8 fotos
+  con leyenda (40 por reporte; el navegador las achica a 1600 px). `_nc_productos(doc)` junta packing de la OC, bultos verificados (con sus fotos,
+  que se pueden copiar al reporte) y stock por paleta. Tablas propias (se crean solas): `NCReporte` (nc_reporte, código NC-2026-001, numeración por
+  año, datos de la importación COPIADOS), `NCItem` (nc_item), `NCFoto` (nc_foto, S3 `no_conformes/<id>/`). Guardar = POST JSON + archivos
+  (`nc_guardar`); PDF con el membrete de la empresa (`_nc_pdf`, reportlab). Se edita o se ANULA con motivo (nunca se borra).
+  NO cambia el stock, el Kardex, el packing ni la verificación: si hay que corregir el inventario se hace aparte.
 
 ## Pruebas (en el entorno de Claude)
 
