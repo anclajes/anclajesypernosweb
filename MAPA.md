@@ -1183,6 +1183,10 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   En el formulario los ítems aún no tienen id: las paletas viajan con el N° de ítem (pk_datos.por_num). ordenes.py valida antes
   (_pk_revisar_oc_form) y guarda después del commit de la orden (_pk_guardar_oc_form). Solo OC a inventario general, no contable.
   Con paletas ya ingresadas o más de un packing, el formulario manda a la página del packing. _pk_abrir_limites: 25 MB y 20000 campos.
+- v47.3 · NOMBRE DEL PDF AUTOMÁTICO: "ANCLAJES Y PERNOS - HEBEI CHENGYI ENGINEERING - 28-10-2026 N°30" (empresa que compra, proveedor de la
+  orden sin CO., LTD, fecha y Nº). Regla en _pk_titulo_auto / _pk_prov_corto (packing.py) y, para verlo al escribir, en _packing_editor.html:
+  cambiar LAS DOS. imp_titulo_auto=1 = lo arma el servidor; si se escribe otro nombre se respeta. Sin fecha, se completa con la llegada.
+  oc_form.html: el contacto del proveedor se crea / edita en el modal #mContacto, la lista se pliega al elegir uno y las cuentas van plegadas.
 
 ## Pruebas (en el entorno de Claude)
 

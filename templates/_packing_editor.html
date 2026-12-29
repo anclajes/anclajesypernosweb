@@ -1,54 +1,68 @@
 {# v47.2 · Editor de packing y paletas, el MISMO en la página del packing (oc_packing.html) y en el formulario de la OC (oc_form.html, en_oc=True).
-   Quien lo incluye llama a crearEditorPacking({items: función, datos, docs, stock, actual, puede, pk, urlHojas, sucio}). Va dentro de un .pk #}
+   Quien lo incluye llama a crearEditorPacking({items: función, datos, docs, stock, actual, puede, pk, urlHojas, sucio, empresa: función, proveedor: función}). Va dentro de un .pk #}
 <style>
-  .pk .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
-  .pk .tit { font-weight: 700; margin-bottom: 8px; }
-  .pk label.l { font-size: .75rem; color: #475569; margin-bottom: 2px; display: block; }
-  .pal { border: 1px solid #cbd5e1; border-radius: 12px; margin-bottom: 12px; background: #fff; }
+  .pk .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .pk .tit { font-weight: 700; margin-bottom: 6px; }
+  .pk label.l { font-size: .75rem; color: #475569; margin-bottom: 1px; display: block; }
+  .pal { border: 1px solid #cbd5e1; border-left: 4px solid #0B3D91; border-radius: 10px; margin-bottom: 8px; background: #fff; }
+  .pal.sue { border-left-color: #d97706; }
   .pal.lista { border-color: #86efac; }
-  .pal .cab { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px 12px; background: #f1f5f9; border-radius: 12px 12px 0 0; }
-  .pal .cab .num { width: 110px; font-weight: 700; }
-  .pal .cab .alm { width: 190px; }
-  .pal .lin { display: grid; grid-template-columns: minmax(200px, 1fr) 84px 96px 120px 34px; gap: 8px; padding: 8px 12px; align-items: end; }
-  .pal .lin + .lin { border-top: 1px dashed #e2e8f0; }
-  .pal .pie { padding: 6px 12px 10px; display: flex; justify-content: space-between; align-items: center; }
+  .pal .cab { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 10px; background: #eff6ff; border-radius: 0 9px 0 0; }
+  .pal.sue .cab { background: #fffbeb; }
+  .pal .cab .q { font-size: .78rem; font-weight: 700; color: #0B3D91; white-space: nowrap; }
+  .pal.sue .cab .q { color: #92400e; }
+  .pal .cab .num { width: 74px; font-weight: 700; }
+  .pal .cab .ref { width: 220px; font-weight: 600; }
+  .pal .cab .alm { width: 140px; }
+  .pal .lin { display: grid; grid-template-columns: minmax(180px, 1fr) 76px 86px 104px 22px; gap: 8px; padding: 6px 10px 0; align-items: end; }
+  .pal .lin + .lin label.l { display: none; }
+  .pal .pie { padding: 4px 10px 6px; }
+  .pal .pie button { font-size: .8rem; }
+  .pk details.nota summary { cursor: pointer; }
   .pk .res td, .pk .res th { font-size: .82rem; vertical-align: middle; }
   .pk .barra { position: sticky; bottom: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; z-index: 5; }
   .pk .ro { background: #f8fafc; }
   @media (max-width: 767px) {
-    .pal .lin { grid-template-columns: 1fr 1fr 1fr 34px; }
+    .pal .lin { grid-template-columns: 1fr 1fr 1fr 22px; }
     .pal .lin .it { grid-column: 1 / -1; }
+    .pal .lin + .lin { border-top: 1px dashed #e2e8f0; margin-top: 6px; }
+    .pal .lin + .lin label.l { display: block; }
+    .pal .cab .ref { flex: 1 1 150px; width: auto; }
+    .pal .cab .alm { flex: 1 1 90px; width: auto; min-width: 0; }
     .pk .barra { padding-bottom: 14px; }
   }
 </style>
     <div class="caja">
       <div class="tit">1. <span id="impTit">{{ 'Importación' if orden and orden.es_importacion else 'Importación o packing (opcional)' }}</span></div>
       <div class="row g-2">
-        <div class="col-12 {{ '' if en_oc else 'col-lg-4' }}"><label class="l" for="impDoc">¿Nueva o ya cargada?</label>
-          <select class="form-select" name="imp_doc" id="impDoc" {{ 'disabled' if pk_ingresadas }}></select>{% if pk_ingresadas %}<input type="hidden" name="imp_doc" value="{{ pk.doc_id or '' }}">{% endif %}</div>
-        <div class="col-6 {{ '' if en_oc else 'col-lg-2' }}"><label class="l" for="impNum">Nº de importación</label><input class="form-control text-uppercase" name="imp_numero" id="impNum" maxlength="50" placeholder="Ej. 31"></div>
-        <div class="col-6 {{ '' if en_oc else 'col-lg-2' }}"><label class="l" for="impFec">Fecha de llegada</label><input type="date" class="form-control" name="imp_fecha" id="impFec"></div>
-        {% if not en_oc %}<div class="col-12 col-lg-4"><label class="l" for="impProv">Proveedor</label><input class="form-control text-uppercase" name="imp_proveedor" id="impProv" maxlength="200"></div>{% endif %}
-        <div class="col-12 col-lg-6"><label class="l" for="impPdf">PDF del packing <span id="impPdfAhora"></span></label>
-          <input type="file" class="form-control" name="imp_pdf" id="impPdf" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"></div>
-        <div class="col-12 col-lg-6"><label class="l" for="impTitulo">Nombre del PDF</label>
-          <input class="form-control" name="imp_titulo" id="impTitulo" maxlength="150" placeholder="Ej. Packing varillas Hebei contenedor 2"></div>
-        <div class="col-12 small text-muted" id="impAviso"></div>
+        <div class="col-12 {{ 'col-sm-5' if en_oc else 'col-lg-4' }}"><label class="l" for="impDoc">¿Nueva o ya cargada?</label>
+          <select class="form-select form-select-sm" name="imp_doc" id="impDoc" {{ 'disabled' if pk_ingresadas }}></select>{% if pk_ingresadas %}<input type="hidden" name="imp_doc" value="{{ pk.doc_id or '' }}">{% endif %}</div>
+        <div class="col-5 {{ 'col-sm-3' if en_oc else 'col-lg-2' }}"><label class="l" for="impNum">Nº de importación</label><input class="form-control form-control-sm text-uppercase" name="imp_numero" id="impNum" maxlength="50" placeholder="Ej. 31"></div>
+        <div class="col-7 {{ 'col-sm-4' if en_oc else 'col-lg-2' }}"><label class="l" for="impFec">Fecha de llegada</label><input type="date" class="form-control form-control-sm" name="imp_fecha" id="impFec"></div>
+        {% if en_oc %}<input type="hidden" name="imp_proveedor" id="impProv">{% else %}<div class="col-12 col-lg-4"><label class="l" for="impProv">Proveedor</label><input class="form-control form-control-sm text-uppercase" name="imp_proveedor" id="impProv" maxlength="200"></div>{% endif %}
+        <div class="col-12 {{ '' if en_oc else 'col-lg-5' }}"><label class="l" for="impPdf">PDF del packing <span id="impPdfAhora"></span></label>
+          <input type="file" class="form-control form-control-sm" name="imp_pdf" id="impPdf" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"></div>
+        <div class="col-12 {{ '' if en_oc else 'col-lg-7' }}"><div class="d-flex justify-content-between align-items-end"><label class="l" for="impTitulo">Nombre del PDF <span class="text-success" id="impAutoOn">· se arma solo</span></label>
+            <a href="#" class="small" id="impAutoBtn" style="display:none;"><i class="bi bi-magic"></i> Volver al automático</a></div>
+          <textarea class="form-control form-control-sm" style="font-size:.8rem; resize:none;" rows="{{ 2 if en_oc else 1 }}" name="imp_titulo" id="impTitulo" maxlength="150" autocomplete="off" placeholder="Se arma con el proveedor, la fecha y el Nº"></textarea><input type="hidden" name="imp_titulo_auto" id="impTituloAuto" value="1"></div>
       </div>
-      <div class="small text-muted mt-2">El Nº y la fecha distinguen a las paletas del mismo número: <b>#3 (28-12)</b> no es la misma que <b>#3 (02-09)</b>. Si todavía no sabes la fecha, se pone sola con la llegada de la orden. El PDF y las paletas también pueden ir después.</div>
+      <div class="small text-muted mt-1" id="impAviso"></div>
+      <details class="nota small text-muted mt-1"><summary>¿Todavía no sabes la fecha?</summary>Déjala vacía: se pone sola con la llegada de la orden, y también en el nombre. El PDF y las paletas pueden ir después.
+        El Nº y la fecha distinguen a las paletas del mismo número: <b>#3 (28-12)</b> no es la misma que <b>#3 (02-09)</b>.</details>
     </div>
 
     <div class="row g-3">
       <div class="{{ 'col-12' if en_oc else 'col-lg-8' }}">
-        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <div class="tit mb-0 me-auto">2. Paletas y bultos</div>
-          <div><label class="l" for="pkAlm">Almacén por defecto</label><input class="form-control form-control-sm text-uppercase" name="pk_almacen" id="pkAlm" maxlength="100"></div>
+          <div class="d-flex align-items-center gap-2"><label class="l mb-0" for="pkAlm">Almacén</label><input class="form-control form-control-sm text-uppercase" style="width:130px;" name="pk_almacen" id="pkAlm" maxlength="100" title="Se usa en todas, salvo que en una pongas otro"></div>
           {% if pk_puede %}<button type="button" class="btn btn-sm btn-outline-secondary" id="btnVarias"><i class="bi bi-stack"></i> Crear varias iguales</button>{% endif %}
         </div>
         <div id="pals"></div>
-        {% if pk_puede %}<div class="d-flex flex-wrap gap-2 mb-3">
-          <button type="button" class="btn btn-primary" id="btnPal"><i class="bi bi-plus-lg"></i> Agregar paleta</button>
-          <button type="button" class="btn btn-outline-primary" id="btnSue"><i class="bi bi-box"></i> Agregar caja o bulto suelto</button></div>{% endif %}
+        {% if pk_puede %}<div class="d-flex flex-wrap gap-2 mb-1">
+          <button type="button" class="btn btn-sm btn-primary" id="btnPal"><i class="bi bi-plus-lg"></i> Agregar paleta</button>
+          <button type="button" class="btn btn-sm btn-outline-warning text-dark" id="btnSue"><i class="bi bi-box"></i> Agregar bulto suelto</button></div>
+          <div class="small text-muted mb-3"><b>Paleta:</b> tiene número (#1, #2…). <b>Bulto suelto:</b> cajas que llegaron sin paleta; en vez de número escribes una referencia para ubicarlas.</div>{% endif %}
       </div>
       <div class="{{ 'col-12' if en_oc else 'col-lg-4' }}">
         <div class="caja">
@@ -71,7 +85,7 @@ window.crearEditorPacking = function (C) {
   // ---- importación
   var sel = $('impDoc');
   sel.innerHTML = '<option value="">Nueva: escribo sus datos</option>' + DOCS.map(function (d) { return '<option value="' + d.id + '">' + esc((d.id === ACTUAL ? 'Actual: ' : '') + d.txt) + '</option>'; }).join('');
-  sel.value = D.doc || ''; $('impNum').value = D.numero || ''; $('impFec').value = D.fecha || ''; if ($('impProv')) $('impProv').value = D.proveedor || ''; $('impTitulo').value = D.titulo || ''; $('pkAlm').value = D.almacen || '';
+  sel.value = D.doc || ''; $('impNum').value = D.numero || ''; $('impFec').value = D.fecha || ''; if (!C.enOC) $('impProv').value = D.proveedor || ''; $('impTitulo').value = D.titulo || ''; $('pkAlm').value = D.almacen || '';
   function docSel() { return DOCS.filter(function (d) { return String(d.id) === sel.value; })[0]; }
   function pintarDoc() {
     var d = docSel();
@@ -83,13 +97,38 @@ window.crearEditorPacking = function (C) {
       a.querySelector('button').onclick = function () { sel.value = otro.id; llenarDoc(); };
     }
   }
-  function llenarDoc() { var d = docSel(); $('impNum').value = d ? d.numero : ''; $('impFec').value = d ? d.fecha : ''; $('impTitulo').value = d ? d.titulo : ''; if (d && $('impProv')) $('impProv').value = d.proveedor; pintarDoc(); }
-  sel.addEventListener('change', llenarDoc); $('impNum').addEventListener('input', pintarDoc); pintarDoc();
+  function llenarDoc() { var d = docSel(); $('impNum').value = d ? d.numero : ''; $('impFec').value = d ? d.fecha : ''; $('impTitulo').value = d ? d.titulo : ''; auto = !(d && d.titulo); if (d && !C.enOC) $('impProv').value = d.proveedor; pintarDoc(); nombrar(); }
+  // nombre del PDF: ANCLAJES Y PERNOS - HEBEI CHENGYI ENGINEERING - 28-10-2026 N°30 (misma regla que _pk_titulo_auto en packing.py)
+  var auto = !D.titulo, EMP = {ANCLAJES: 'ANCLAJES Y PERNOS', IMPORTBOLTS: 'IMPORT BOLTS'};
+  function corto(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim().toUpperCase(); var q = /[\s,.]+(CO\W{0,3}LTD|LTD|LIMITED|INC|LLC|CORP|CORPORATION|COMPANY|GMBH|S\.?A\.?C|S\.?A|S\.?R\.?L|E\.?I\.?R\.?L)\.?$/, limpia = function (x) { return x.replace(/^[ .,]+|[ .,]+$/g, ''); };
+    t = limpia(t); while (q.test(t)) t = limpia(t.replace(q, '')); return t;
+  }
+  function proveedor() {
+    if (!C.enOC) return corto($('impProv').value);
+    var d = docSel(); if (d && d.id !== ACTUAL) return corto(d.proveedor);
+    var p = corto(C.proveedor()), ya = '';      // si ya hay importaciones suyas, el mismo nombre corto que se usó ahí
+    DOCS.forEach(function (x) { var c = corto(x.proveedor); if (c.length > 4 && c.length > ya.length && (p + ' ').indexOf(c + ' ') === 0) ya = c; });
+    return ya || p;
+  }
+  function nombrar() {
+    var p = proveedor(), d = docSel();
+    if (C.enOC) $('impProv').value = d && d.id !== ACTUAL ? '' : p;      // una importación ya cargada conserva su proveedor
+    $('impTituloAuto').value = auto ? '1' : ''; $('impAutoOn').style.display = auto ? '' : 'none'; $('impAutoBtn').style.display = auto || !PUEDE ? 'none' : '';
+    if (!auto) return;
+    var f = $('impFec').value.split('-'), num = $('impNum').value.trim().toUpperCase().replace(/^[Nº°\s]+/, ''), cola = [f.length === 3 ? f[2] + '-' + f[1] + '-' + f[0] : '', num ? 'N°' + num : ''].filter(Boolean).join(' ');
+    $('impTitulo').value = cola ? [EMP[C.empresa()] || EMP.ANCLAJES, p.slice(0, 80), cola].filter(Boolean).join(' - ').slice(0, 150) : '';
+  }
+  sel.addEventListener('change', llenarDoc); $('impNum').addEventListener('input', function () { pintarDoc(); nombrar(); }); $('impFec').addEventListener('input', nombrar); if (!C.enOC) $('impProv').addEventListener('input', nombrar);
+  $('impTitulo').addEventListener('input', function () { auto = !this.value.trim(); $('impTituloAuto').value = auto ? '1' : ''; $('impAutoOn').style.display = auto ? '' : 'none'; $('impAutoBtn').style.display = auto ? 'none' : ''; });
+  $('impTitulo').addEventListener('blur', nombrar);
+  $('impTitulo').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  $('impAutoBtn').onclick = function (e) { e.preventDefault(); auto = true; nombrar(); sucio = true; if (C.alCambiar) C.alCambiar(); };
+  pintarDoc(); nombrar();
 
   $('impPdf').addEventListener('change', function () {
     var a = this.files[0]; if (!a) return;
     if (a.size > 20 * 1024 * 1024) { this.value = ''; Swal.fire({ icon: 'warning', title: 'Archivo muy pesado', text: 'El máximo es 20 MB. Comprime el PDF y vuelve a elegirlo.' }); return; }
-    if (!$('impTitulo').value.trim()) $('impTitulo').value = a.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 150);
   });
 
   // ---- paletas
@@ -99,11 +138,11 @@ window.crearEditorPacking = function (C) {
   function pintar(foco) {
     $('pals').innerHTML = pals.map(function (p, a) {
       var fija = p.lineas.some(function (l) { return l.ingresada; }), todas = p.lineas.length && p.lineas.every(function (l) { return l.ingresada; }), sue = p.tipo === 'SUELTO', dis = fija || !PUEDE ? ' readonly' : '';
-      return '<div class="pal' + (todas ? ' lista' : '') + '" data-a="' + a + '"><div class="cab"><div><label class="l">' + (sue ? 'Bulto suelto (referencia)' : 'Paleta N°') + '</label><input class="form-control form-control-sm text-uppercase ' + (sue ? '' : 'num') + '" data-c="numero" maxlength="60" value="' + esc(p.numero) + '" placeholder="' + (sue ? 'Ej. 12 cajas junto a la puerta' : 'Ej. 3') + '"' + dis + ' aria-label="Número"></div>' +
-        '<div><label class="l">Almacén</label><input class="form-control form-control-sm text-uppercase alm" data-c="almacen" maxlength="100" value="' + esc(p.almacen) + '" placeholder="' + esc($('pkAlm').value) + '"' + dis + ' aria-label="Almacén"></div>' +
-        '<div class="ms-auto d-flex gap-2 align-items-center">' + (todas ? '<span class="badge text-bg-success">Ingresada al Kardex</span>' : '') +
+      return '<div class="pal' + (sue ? ' sue' : '') + (todas ? ' lista' : '') + '" data-a="' + a + '"><div class="cab"><span class="q"><i class="bi ' + (sue ? 'bi-box' : 'bi-boxes') + '"></i> ' + (sue ? 'Bulto suelto' : 'Paleta N°') + '</span><input class="form-control form-control-sm text-uppercase ' + (sue ? 'ref' : 'num') + '" data-c="numero" maxlength="60" value="' + esc(p.numero) + '" placeholder="' + (sue ? 'Ej. 12 cajas en la puerta' : 'Ej. 3') + '"' + dis + ' aria-label="' + (sue ? 'Referencia del bulto' : 'Número de paleta') + '">' +
+        '<input class="form-control form-control-sm text-uppercase alm" data-c="almacen" maxlength="100" value="' + esc(p.almacen) + '" placeholder="' + esc($('pkAlm').value || 'Almacén') + '"' + dis + ' aria-label="Almacén" title="Almacén (vacío = el de arriba)">' +
+        '<div class="ms-auto d-flex gap-2 align-items-center"><span class="small fw-bold text-nowrap" data-t></span>' + (todas ? '<span class="badge text-bg-success">Ingresada al Kardex</span>' : '') +
         (PK && p.lineas.some(function (l) { return l.id; }) ? '<a class="btn btn-sm btn-outline-dark" target="_blank" title="Imprimir la hoja de esta paleta" href="' + URL_HOJAS + '?n=' + encodeURIComponent(p.tipo + ':' + p.numero) + '"><i class="bi bi-printer"></i> Hoja</a>' : '') +
-        (fija || !PUEDE ? '' : '<button type="button" class="btn btn-sm btn-outline-danger" data-x="pal" title="Quitar"><i class="bi bi-trash"></i></button>') + '</div></div>' +
+        (fija || !PUEDE ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="pal" title="Quitar" aria-label="Quitar"><i class="bi bi-trash"></i></button>') + '</div></div>' +
         p.lineas.map(function (l, b) {
           var d = l.ingresada || !PUEDE;
           return '<div class="lin" data-b="' + b + '"><div class="it"><label class="l">Ítem</label><select class="form-select form-select-sm" data-l="item_id"' + (d ? ' disabled' : '') + ' aria-label="Ítem">' + opciones(l.item_id) + '</select></div>' +
@@ -112,7 +151,7 @@ window.crearEditorPacking = function (C) {
             '<div><label class="l">Total piezas</label><input class="form-control form-control-sm fw-bold" inputmode="numeric" data-l="cantidad" value="' + esc(l.cantidad) + '"' + (d ? ' readonly' : '') + ' aria-label="Total de piezas"></div>' +
             '<div>' + (d ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="lin" title="Quitar ítem"><i class="bi bi-x-lg"></i></button>') + '</div></div>';
         }).join('') +
-        '<div class="pie">' + (PUEDE ? '<button type="button" class="btn btn-sm btn-link p-0" data-x="mas"><i class="bi bi-plus"></i> Otra medida en ' + (sue ? 'este bulto' : 'esta paleta') + '</button>' : '<span></span>') + '<span class="small text-muted" data-t></span></div></div>';
+        (PUEDE ? '<div class="pie"><button type="button" class="btn btn-sm btn-link p-0" data-x="mas"><i class="bi bi-plus"></i> Otra medida en ' + (sue ? 'este bulto' : 'esta paleta') + '</button></div>' : '<div class="pb-2"></div>') + '</div>';
     }).join('') || '<div class="caja text-center text-muted">Todavía no hay paletas. Agrega la primera, o usa «Crear varias iguales» si llegaron con la misma cantidad.</div>';
     sumar();
     if (foco) { var e = document.querySelector(foco); if (e) { e.focus(); e.scrollIntoView({block: 'nearest'}); } }
@@ -131,7 +170,7 @@ window.crearEditorPacking = function (C) {
   function nueva(tipo) {
     var libre = ITEMS.filter(function (i) { return falta(i.id) > 0; })[0], it = ITEMS.length === 1 ? ITEMS[0] : libre;
     pals.push({tipo: tipo, numero: tipo === 'PALETA' ? sigNum() : '', almacen: '', lineas: [{item_id: it ? it.id : '', cajas: '', por_caja: '', cantidad: ''}]}); sucio = true;
-    pintar('.pal[data-a="' + (pals.length - 1) + '"] [data-l="' + (tipo === 'PALETA' ? 'cajas' : 'item_id') + '"]');
+    pintar('.pal[data-a="' + (pals.length - 1) + '"] ' + (tipo === 'PALETA' ? '[data-l="cajas"]' : '[data-c="numero"]'));
   }
   $('pals').addEventListener('input', function (e) {
     var a = e.target.closest('.pal'), p = a && pals[a.dataset.a]; if (!p) return; sucio = true;
@@ -182,7 +221,7 @@ window.crearEditorPacking = function (C) {
   }
   pintar();
   return {
-    paletas: function () { return pals; },
+    paletas: function () { return pals; }, nombrar: nombrar, automatico: function () { return auto; },
     sucio: function (v) { if (v !== undefined) { sucio = v; sumar(); } return sucio; },
     // los ítems cambiaron (formulario de la OC): se actualizan las listas sin perder lo escrito
     refrescar: function () {

@@ -144,7 +144,7 @@ def _pk_completar_llegada(orden, pk):
         es = _oc_entregas(orden)
         n = OCPacking.query.filter(OCPacking.orden_id == orden.id, OCPacking.id < pk.id).count()     # 2.º packing → 2.ª entrega
         if n < len(es) and es[n].fecha:
-            d.fecha_llegada = es[n].fecha.date()
+            _pk_doc_datos(d, orden, fecha=es[n].fecha.date())        # y el nombre automático toma la fecha
             return True
     return False
 
@@ -204,19 +204,40 @@ def _pk_num_imp(v):
     return _pk_txt(v).lstrip('Nº°').strip()[:50]
 
 
-def _pk_doc_datos(d, orden, numero=None, fecha=None, proveedor=None, titulo=None):
-    if titulo:
-        d.titulo = titulo[:150]
+PK_EMPRESA_TITULO = {'ANCLAJES': 'ANCLAJES Y PERNOS', 'IMPORTBOLTS': 'IMPORT BOLTS'}
+_PK_SUFIJO = re.compile(r'[\s,.]+(CO\W{0,3}LTD|LTD|LIMITED|INC|LLC|CORP|CORPORATION|COMPANY|GMBH|S\.?A\.?C|S\.?A|S\.?R\.?L|E\.?I\.?R\.?L)\.?$')
+
+
+def _pk_prov_corto(nombre):
+    """HEBEI CHENGYI ENGINEERING CO., LTD → HEBEI CHENGYI ENGINEERING (la misma regla está en _packing_editor.html)."""
+    t = _pk_txt(nombre).strip(' .,')
+    while _PK_SUFIJO.search(t):
+        t = _PK_SUFIJO.sub('', t).strip(' .,')
+    return t
+
+
+def _pk_titulo_auto(empresa, proveedor, fecha, numero):
+    """Nombre del PDF con el formato de la empresa: ANCLAJES Y PERNOS - HEBEI CHENGYI ENGINEERING - 28-10-2026 N°30.
+    Sin Nº ni fecha devuelve '' (no habría cómo distinguirlo). La misma regla está en _packing_editor.html."""
+    cola = ' '.join(x for x in (fecha.strftime('%d-%m-%Y') if fecha else '', f'N°{numero}' if numero else '') if x)
+    if not cola:
+        return ''
+    return ' - '.join(x for x in (PK_EMPRESA_TITULO.get(empresa or 'ANCLAJES', 'ANCLAJES Y PERNOS'), _pk_prov_corto(proveedor)[:80], cola) if x)[:150]
+
+
+def _pk_doc_datos(d, orden, numero=None, fecha=None, proveedor=None, titulo=''):
+    """titulo: el que se escribió; '' = no tocar el que le pusieron; None = automático."""
+    automatico = titulo is None or not _pk_titulo_propio(d)      # se mira ANTES de cambiar el Nº o la fecha
     if numero:
-        if not titulo and not _pk_titulo_propio(d):   # el nombre que le puso el usuario se respeta
-            d.titulo = f'Importación Nº {numero}'
         d.numero_importacion = numero
     if fecha:
         d.fecha_llegada = fecha
     if proveedor:
         d.proveedor = proveedor[:200]
-    if not d.titulo:
-        d.titulo = f'Packing {_oc_codigo(orden)}'
+    if titulo:
+        d.titulo = titulo[:150]
+    elif automatico:
+        d.titulo = _pk_titulo_auto(orden.empresa, d.proveedor, d.fecha_llegada, d.numero_importacion) or f'Packing {_oc_codigo(orden)}'
 
 
 def _pk_doc_nuevo(orden):
@@ -245,7 +266,7 @@ def _pk_form_trae(f):
         pal = (json.loads(f.get('pk_datos') or '{}') or {}).get('paletas') or []
     except (ValueError, AttributeError):
         pal = [1]
-    return bool(pal or (a and a.filename) or any((f.get(k) or '').strip() for k in ('imp_doc', 'imp_numero', 'imp_fecha', 'imp_titulo')))
+    return bool(pal or (a and a.filename) or any((f.get(k) or '').strip() for k in ('imp_doc', 'imp_numero', 'imp_fecha')) or (f.get('imp_titulo_auto') != '1' and (f.get('imp_titulo') or '').strip()))
 
 
 def _pk_form_aplica(datos):
@@ -303,7 +324,7 @@ def oc_packing_form(orden):
         res['docs'], res['actual'] = _pk_docs_json(d), d.id if d else None
         if request.method == 'POST' and request.form.get('pk_seccion') == '1':
             f = request.form
-            res['datos'] = {'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '', 'fecha': f.get('imp_fecha') or '', 'titulo': f.get('imp_titulo') or '',
+            res['datos'] = {'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '', 'fecha': f.get('imp_fecha') or '', 'titulo': '' if f.get('imp_titulo_auto') == '1' else f.get('imp_titulo') or '',
                             'almacen': f.get('pk_almacen') or '', 'paletas': (json.loads(f.get('pk_datos') or '{}') or {}).get('paletas') or []}
             res['escrito'], res['pdf_perdido'] = True, bool(request.files.get('imp_pdf') and request.files['imp_pdf'].filename)
         elif pk:
@@ -320,7 +341,9 @@ app.add_template_global(oc_packing_form, 'oc_packing_form')
 def _pk_titulo_propio(d):
     """El nombre que le pusieron ('' si es el automático)."""
     t = (d.titulo or '') if d else ''
-    return '' if t.startswith('Importación Nº') or t.startswith('Packing OC') else t
+    if t.startswith('Importación Nº') or t.startswith('Packing OC'):
+        return ''
+    return '' if t and any(t == _pk_titulo_auto(e, d.proveedor, d.fecha_llegada, d.numero_importacion) for e in PK_EMPRESA_TITULO) else t
 
 
 def _pk_datos_json(pk, num_de=None):
@@ -339,8 +362,12 @@ def _pk_docs_json(actual=None):
     docs = VerifDoc.query.filter(VerifDoc.activo.is_(True)).order_by(VerifDoc.fecha_llegada.desc().nullslast(), VerifDoc.id.desc()).limit(120).all()
     if actual and actual not in docs:
         docs.insert(0, actual)
-    return [{'id': d.id, 'txt': (d.info_corta + ('' if not d.titulo or d.titulo.startswith('Importación Nº') or d.titulo in d.info_corta
-                                                 else ' · ' + d.titulo) or f'PL{d.id}')[:160],
+    def txt(d):
+        t = d.titulo or ''
+        if t and d.numero_importacion and d.numero_importacion in t and _verif_leer_titulo(t)['proveedor']:
+            return t                                  # ya dice empresa, proveedor, fecha y Nº
+        return d.info_corta + (f' · {t}' if t and not t.startswith('Importación Nº') and t not in d.info_corta else '') or f'PL{d.id}'
+    return [{'id': d.id, 'txt': txt(d)[:160],
              'numero': d.numero_importacion or '', 'fecha': d.fecha_llegada.isoformat() if d.fecha_llegada else '',
              'proveedor': d.proveedor or '', 'titulo': _pk_titulo_propio(d), 'pdf': bool(d.s3_key), 'url': url_for('verif_doc', did=d.id)} for d in docs]
 
@@ -403,7 +430,7 @@ def _pk_revisar_doc(f, es_importacion):
     """(numero, fecha, proveedor, nombre, archivo, extensión, VerifDoc elegido, errores) de la importación del formulario."""
     from datetime import datetime as _dt
     errores = []
-    titulo = ' '.join((f.get('imp_titulo') or '').split())[:150]
+    titulo = None if f.get('imp_titulo_auto') == '1' else ' '.join((f.get('imp_titulo') or '').split())[:150]
     numero, prov = _pk_num_imp(f.get('imp_numero')), _pk_txt(f.get('imp_proveedor'))[:200]
     try:
         fecha = _dt.strptime(f.get('imp_fecha'), '%Y-%m-%d').date() if (f.get('imp_fecha') or '').strip() else None
@@ -550,7 +577,7 @@ def oc_packing(orden_id):
             pk = next((x for x in pks if str(x.id) == sel), None)
         try:                                          # se devuelve lo que se escribió
             previo = {'paletas': json.loads(f.get('pk_datos') or '{}').get('paletas') or [], 'doc': f.get('imp_doc') or '', 'numero': f.get('imp_numero') or '',
-                      'fecha': f.get('imp_fecha') or '', 'proveedor': f.get('imp_proveedor') or '', 'almacen': f.get('pk_almacen') or '', 'titulo': f.get('imp_titulo') or ''}
+                      'fecha': f.get('imp_fecha') or '', 'proveedor': f.get('imp_proveedor') or '', 'almacen': f.get('pk_almacen') or '', 'titulo': '' if f.get('imp_titulo_auto') == '1' else f.get('imp_titulo') or ''}
         except (ValueError, AttributeError):
             previo = None
     sueltas = _pk_reenlazar(orden, pks)

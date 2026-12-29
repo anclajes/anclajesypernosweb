@@ -49,7 +49,7 @@
   var ITEMS = {{ items|tojson }}, PUEDE = {{ puede|tojson }}, $ = function (i) { return document.getElementById(i); };
   var ed = crearEditorPacking({ items: function () { return ITEMS; }, stock: {{ stock|tojson }}, docs: {{ docs|tojson }}, datos: {{ datos|tojson }}, puede: PUEDE,
     actual: {{ (pk.doc_id if pk and pk.doc_id else None)|tojson }}, pk: {{ (pk.id if pk else None)|tojson }}, urlHojas: {{ (url_for('oc_packing_hojas', pk_id=pk.id) if pk else '')|tojson }},
-    sucio: {{ (errores|length > 0)|tojson }} });
+    empresa: function () { return {{ (orden.empresa or 'ANCLAJES')|tojson }}; }, sucio: {{ (errores|length > 0)|tojson }} });
   if (PUEDE) {
     var q = $('pkQuitar'); if (q) q.onclick = function (e) { e.preventDefault(); Swal.fire({ icon: 'question', title: '¿Quitar este packing?', text: 'Se borran sus paletas de la orden. El inventario no cambia.', showCancelButton: true, confirmButtonText: 'Quitar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626' })
       .then(function (r) { if (r.isConfirmed) { ed.sucio(false); $('pkAccion').value = 'eliminar'; $('pkForm').submit(); } }); };
