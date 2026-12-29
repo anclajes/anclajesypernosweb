@@ -2415,13 +2415,17 @@ function actualizarBloquesMotivo(tipo, nombreMotivo, etapaOC) {
     // PROCESO POR OC
     // Lo decide la marca "Proceso OC" del motivo en Catálogos (① Inicia una OC / ② Reingreso a una OC)
     // Salida a maestranza / transformación: si "Sale como VENTA" está marcado, no se abre proceso por OC
-    vsMostrar(!!nombreMotivo && tipo === 'salida' && etapaOC === 'INICIO');
+    // v49: con el motivo VENTA también se puede marcar que pasó por un servicio (galvanizado...) antes de entregarse
+    const esVentaSrv = tipo === 'salida' && etapaOC !== 'INICIO' && txtSinTildes(nombreMotivo).includes('VENTA') && !txtSinTildes(nombreMotivo).includes('INTER');
+    vsMostrar(!!nombreMotivo && tipo === 'salida' && (etapaOC === 'INICIO' || esVentaSrv), esVentaSrv);
     if (!nombreMotivo) { modoProcesoOC = 'NINGUNO'; ocRequerida = false; }
     else if (tipo === 'salida' && etapaOC === 'INICIO') { modoProcesoOC = 'INICIO'; ocRequerida = !vsActivo(); }
+    else if (esVentaSrv && vsActivo()) { modoProcesoOC = 'NINGUNO'; ocRequerida = false; }
     else if (tipo === 'ingreso') { modoProcesoOC = 'REINGRESO'; ocRequerida = etapaOC === 'REINGRESO'; }
     else { modoProcesoOC = 'FINAL'; ocRequerida = false; }
     const labelProv = document.getElementById('label_proveedor_seccion');
     if (modoProcesoOC === 'INICIO') labelProv.innerText = vsActivo() ? 'Servicio: taller o maestranza que hace el trabajo' : 'Destino: taller o maestranza que recibe el material';
+    else if (esVentaSrv && vsActivo()) labelProv.innerText = 'Taller que hizo el servicio';
     else if (ocRequerida) labelProv.innerText = 'Proveedor: taller o maestranza que devuelve el producto';
     else labelProv.innerText = (tipo === 'ingreso') ? 'Proveedor' : 'Destino / Cliente';
     marcarDocsSugeridos(tipo, nombreMotivo);
@@ -2690,6 +2694,7 @@ document.getElementById('formAjusteStock').addEventListener('submit', function(e
             return Swal.fire('Falta información', 'Ingrese la Razón Social del proveedor internacional.', 'warning');
         }
     }
+    vsRecordar();      // v49: para repetir cliente, taller y servicio en la siguiente salida
 });
 
 function cargarPresentaciones() {

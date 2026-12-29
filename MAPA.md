@@ -593,6 +593,12 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
   (no se abre proceso por OC). Pide el cliente; la OC del cliente y la Orden de Servicio son opcionales y se completan después
   desde el Kardex (lápiz). En el Kardex sale como VENTA y cuenta en los dashboards de ventas (toneladas).
   Filtros: `?oc_cliente=`, `?os=`, `?venta_srv=1`. Desmarcada, sigue el proceso por OC de siempre (salida → reingreso → venta final).
+- **v49 · VENTA QUE PASÓ POR UN SERVICIO (F.N que se entrega galvanizado)**: con el motivo VENTA, casilla "Pasó por un servicio antes de
+  entregarse" (apagada por defecto). UNA sola salida, del código que había; se anota `servicio_previo`, `entregado_como` y `entregado_sku`
+  (informativos: el código galvanizado NO se mueve), el taller (datos de proveedor) y el cliente (`cliente_*`). `_vs_entregado` propone la
+  descripción (F.N → GALV.) y el código si existe. "Usar los datos de la salida anterior" repite cliente, taller y servicio (sessionStorage).
+  Venta ya registrada: "¿Pasó por galvanizado?" en el Kardex (y "No pasó por servicio" lo deshace). Filtro `?servicio=GALVANIZADO` y Excel
+  (`/kardex/<origen>/ventas-servicio.xlsx`). Si el material VUELVE al almacén no se usa esto: ahí sí debe ingresar como GALV.
 - **Eliminar un movimiento registrado por error** (botón "Eliminar" en la columna Usuario de los dos Kardex): Gerencia cualquiera;
   Jefe de Almacén (rol `almacen`) solo de los últimos 7 días (`DIAS_ELIMINAR_ALMACEN`). Pide motivo; revierte el stock (salida vuelve,
   entrada se descuenta) y corrige el saldo de los posteriores; no deja stock negativo. No se eliminan los de OC, proceso por OC, pedidos (NP-),

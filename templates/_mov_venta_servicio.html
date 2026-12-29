@@ -1,5 +1,6 @@
 {# Movimiento de Kardex (inventario Anclajes e Import Bolts): salida a MAESTRANZA / TRANSFORMACIÓN que sale como VENTA.
-   Aparece solo con un motivo de salida que "Inicia una OC" (Catálogos -> Motivos). Ver modulos/kardex/venta_servicio.py #}
+   v49: también con el motivo VENTA (apagado por defecto): "pasó por un servicio antes de entregarse" (galvanizado...).
+   Aparece con un motivo de salida que "Inicia una OC" (Catálogos -> Motivos). Ver modulos/kardex/venta_servicio.py #}
 <style>
     .vs-box { background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 12px; padding: 10px 12px; }
     .vs-box .form-check-label { color: #14532d; }
@@ -16,10 +17,19 @@
     <input type="hidden" name="venta_servicio" id="vs_flag" value="">
     <div class="form-check form-switch m-0">
         <input class="form-check-input" type="checkbox" role="switch" id="vs_check" checked onchange="vsCambio()">
-        <label class="form-check-label fw-bold small" for="vs_check"><i class="bi bi-cart-check-fill"></i> Sale como VENTA después del servicio</label>
+        <label class="form-check-label fw-bold small" for="vs_check"><i class="bi bi-cart-check-fill"></i> <span id="vs_titulo">Sale como VENTA después del servicio</span></label>
     </div>
     <div class="form-text mt-1" id="vs_ayuda" style="font-size:.7rem;"></div>
+    <button type="button" class="btn btn-sm btn-outline-success w-100 mt-2 text-start d-none" id="vs_repetir" onclick="vsRepetir()"></button>
     <div id="vs_campos">
+        <label class="small fw-bold mt-2 mb-1" for="vs_servicio"><i class="bi bi-gear-wide-connected"></i> Servicio que tuvo <span id="vs_srv_req">*</span></label>
+        <select name="servicio_previo" id="vs_servicio" class="form-select form-select-sm" onchange="vsProponer()"><option value="">-- Elige el servicio --</option>{% for s in vs_servicios() %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+        <div id="vs_entrega" style="display:none;">
+            <label class="small fw-bold mt-2 mb-1" for="vs_como"><i class="bi bi-box-seam"></i> Se entregó como *</label>
+            <textarea name="entregado_como" id="vs_como" rows="2" maxlength="500" class="form-control form-control-sm text-uppercase"></textarea>
+            <input type="hidden" name="entregado_sku" id="vs_sku">
+            <div class="form-text mt-0" style="font-size:.68rem;" id="vs_como_info"></div>
+        </div>
         <label class="small fw-bold mt-2 mb-1"><i class="bi bi-person-badge"></i> Cliente al que se le vende *</label>
         <div class="position-relative" id="vs_cliente_caja">
             <div class="input-group input-group-sm">
@@ -32,8 +42,8 @@
         <div id="vs_cliente_elegido" class="vs-chip d-none"></div>
         <div id="vs_cliente_msg" class="small mt-1"></div>
 
-        <label class="small fw-bold mt-2 mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente <span class="text-muted fw-normal">(opcional)</span></label>
-        <input type="text" name="oc_cliente" id="vs_oc_cliente" maxlength="50" class="form-control form-control-sm text-uppercase" placeholder="Ej: OC-4512 (si llega después, se pone en el Kardex)">
+        <div id="vs_oc_caja"><label class="small fw-bold mt-2 mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente <span class="text-muted fw-normal">(opcional)</span></label>
+        <input type="text" name="oc_cliente" id="vs_oc_cliente" maxlength="50" class="form-control form-control-sm text-uppercase" placeholder="Ej: OC-4512 (si llega después, se pone en el Kardex)"></div>
 
         <label class="small fw-bold mt-2 mb-1"><i class="bi bi-tools"></i> Orden de Servicio del taller <span class="text-muted fw-normal">(opcional)</span></label>
         <div class="position-relative" id="vs_os_caja">
@@ -48,29 +58,89 @@
 </div>
 <script>
 // ---------- SALE COMO VENTA (salida a maestranza / transformación) ----------
-let vsTimer = null, vsOsTimer = null;
+let vsTimer = null, vsOsTimer = null, vsOsActual = null;
 function vsEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function vsVisible() { return !document.getElementById('bloqueVentaServicio').classList.contains('d-none'); }
 function vsActivo() { return vsVisible() && document.getElementById('vs_check').checked; }
+let vsModoVenta = false, vsProvAntes = null, vsPropuesto = '', vsPedido = 0;      // vsModoVenta: el motivo es VENTA (v49)
+const vsId = i => document.getElementById(i);
 function vsPintar() {
     const on = vsActivo();
-    document.getElementById('vs_flag').value = on ? '1' : '';
-    document.getElementById('vs_campos').style.display = on ? '' : 'none';
-    document.getElementById('bloqueVentaServicio').classList.toggle('apagado', !on);
-    document.getElementById('vs_ayuda').innerHTML = on
-        ? 'El material va al taller y de ahí al cliente: <b>no vuelve al inventario</b> (no se abre proceso por OC). En el Kardex sale como <b>VENTA</b>. Abajo, en <b>Proveedor</b>, va el <b>taller</b> que hace el servicio.'
+    vsId('vs_flag').value = on ? '1' : '';
+    vsId('vs_campos').style.display = on ? '' : 'none';
+    vsId('bloqueVentaServicio').classList.toggle('apagado', !on);
+    vsId('vs_titulo').textContent = vsModoVenta ? 'Pasó por un servicio antes de entregarse (galvanizado...)' : 'Sale como VENTA después del servicio';
+    vsId('vs_srv_req').textContent = vsModoVenta ? '*' : '(opcional)';
+    vsId('vs_entrega').style.display = vsId('vs_servicio').value ? '' : 'none';
+    vsId('vs_oc_caja').style.display = vsModoVenta && !vsId('bloqueReferenciaMovimiento').classList.contains('d-none') ? 'none' : '';      // en VENTA la OC va en "Orden de Compra"
+    vsId('vs_ayuda').innerHTML = vsModoVenta
+        ? (on ? 'Sale <b>una sola vez</b> del stock, como está registrado. Queda anotado cómo se entregó. Abajo va el <b>taller</b> que hizo el servicio.' : 'Márcalo si compraste o tenías el material en F.N y se lo entregaste galvanizado al cliente.')
+        : on ? 'El material va al taller y de ahí al cliente: <b>no vuelve al inventario</b> (no se abre proceso por OC). En el Kardex sale como <b>VENTA</b>. Abajo, en <b>Proveedor</b>, va el <b>taller</b> que hace el servicio.'
         : 'Desmarcado: el material <b>vuelve</b> al inventario después del servicio (proceso por OC: salida → reingreso → venta final).';
+    const u = vsUltimo(), b = vsId('vs_repetir');
+    b.classList.toggle('d-none', !(u && vsVisible() && !vsId('vs_cliente_ruc').value));
+    if (u) b.innerHTML = `<i class="bi bi-arrow-repeat"></i> <b>Usar los datos de la salida anterior</b><br><span style="font-size:.72rem;">${vsEsc([u.servicio, u.razon, u.taller && 'taller ' + u.taller].filter(Boolean).join(' · '))}</span>`;
 }
-function vsMostrar(mostrar) {
-    document.getElementById('bloqueVentaServicio').classList.toggle('d-none', !mostrar);
+function vsMostrar(mostrar, esVenta) {
+    if (mostrar && !!esVenta !== vsModoVenta) { vsModoVenta = !!esVenta; vsId('vs_check').checked = !esVenta; }      // en VENTA empieza apagado
+    vsId('bloqueVentaServicio').classList.toggle('d-none', !mostrar);
     vsPintar();
 }
 function vsCambio() {
+    if (vsModoVenta) {
+        if (vsActivo()) {
+            // lo que ya estaba elegido abajo era el cliente: sube a su lugar, y abajo queda el taller
+            if (vsId('stock_proveedor_id').value && !vsId('vs_cliente_ruc').value) {
+                vsProvAntes = { id: vsId('stock_proveedor_id').value, documento: vsId('input_ruc_proveedor').value, razon_social: vsId('input_razon_social_proveedor').value, direccion: vsId('input_direccion_proveedor').value };
+                vsElegirCliente(vsProvAntes.documento, vsProvAntes.razon_social);
+                seleccionarProveedorSugerido({ id: '', documento: '', razon_social: '', direccion: '' }); vsId('proveedor_msg').innerHTML = '';
+            }
+            if (!vsId('vs_servicio').value) { const g = [...vsId('vs_servicio').options].find(o => /GALVANI/i.test(o.value)); if (g) { vsId('vs_servicio').value = g.value; vsProponer(); } }
+        } else if (vsProvAntes) { seleccionarProveedorSugerido(vsProvAntes); vsProvAntes = null; vsLimpiarCliente(); }
+    }
     vsPintar();
     seleccionarMotivo();     // recalcula proceso por OC, etiqueta del proveedor y documentos sugeridos
 }
+// "F.N" → "GALV." y su código, si ese producto existe en el catálogo
+function vsProponer() {
+    const srv = vsId('vs_servicio').value, n = ++vsPedido; vsPintar();
+    if (!srv) return;
+    fetch(`/kardex/api/entregado_como?origen=${ORIGEN_MOVIMIENTO}&prod=${encodeURIComponent(vsId('stock_id').value)}&servicio=${encodeURIComponent(srv)}`).then(r => r.json()).then(d => {
+        if (n !== vsPedido || d.status !== 'success') return;
+        if (!vsId('vs_como').value.trim() || vsId('vs_como').value === vsPropuesto) { vsId('vs_como').value = vsPropuesto = d.nombre; vsId('vs_sku').value = d.sku; }
+        vsInfoComo();
+    }).catch(() => { });
+}
+function vsInfoComo() {
+    if (vsId('vs_como').value !== vsPropuesto) vsId('vs_sku').value = '';
+    const s = vsId('vs_sku').value;
+    vsId('vs_como_info').innerHTML = s ? `Código equivalente: <b>${vsEsc(s)}</b> (su stock no se mueve). Corrige el texto si no es ese.` : 'Revisa el texto: es lo que verá quien consulte el Kardex. No mueve otro código.';
+}
+vsId('vs_como').addEventListener('input', vsInfoComo);
+// varios materiales al mismo cliente: se llenan una vez y se repiten en la siguiente salida (solo en esta pestaña)
+function vsUltimo() { try { return JSON.parse(sessionStorage.getItem('vsUltimo_' + ORIGEN_MOVIMIENTO)); } catch (e) { return null; } }
+function vsRecordar() {
+    if (!vsActivo()) return;
+    const chip = vsId('vs_os_elegida');
+    try { sessionStorage.setItem('vsUltimo_' + ORIGEN_MOVIMIENTO, JSON.stringify({ ruc: vsId('vs_cliente_ruc').value, razon: vsId('vs_cliente_razon').value, servicio: vsId('vs_servicio').value, oc: vsId('vs_oc_cliente').value, ref: vsId('stock_referencia').value,
+        os: vsId('vs_os_id').value ? vsOsActual : null, taller_id: vsId('stock_proveedor_id').value, taller: vsId('input_razon_social_proveedor').value, taller_ruc: vsId('input_ruc_proveedor').value, taller_dir: vsId('input_direccion_proveedor').value })); } catch (e) { }
+}
+function vsRepetir() {
+    const u = vsUltimo(); if (!u) return;
+    vsId('vs_check').checked = true; vsProvAntes = null;
+    vsElegirCliente(u.ruc, u.razon); vsId('vs_servicio').value = u.servicio; vsId('vs_oc_cliente').value = u.oc;
+    if (u.ref && !vsId('bloqueReferenciaMovimiento').classList.contains('d-none')) vsId('stock_referencia').value = u.ref;
+    if (u.os) vsElegirOS(u.os);
+    if (u.taller_id && vsId('radioNacional').checked) seleccionarProveedorSugerido({ id: u.taller_id, documento: u.taller_ruc, razon_social: u.taller, direccion: u.taller_dir });
+    vsProponer(); vsCambio();
+}
+function vsLimpiarCliente() {
+    vsId('vs_cliente_ruc').value = vsId('vs_cliente_razon').value = ''; vsId('vs_cliente_elegido').classList.add('d-none'); vsId('vs_cliente_caja').style.display = '';
+}
 function vsReiniciar() {
+    vsModoVenta = false; vsProvAntes = null; vsPropuesto = ''; vsPedido++; vsOsActual = null;
     document.getElementById('vs_check').checked = true;
+    ['vs_servicio', 'vs_como', 'vs_sku'].forEach(i => document.getElementById(i).value = ''); document.getElementById('vs_como_info').innerHTML = '';
     ['vs_cliente_buscar', 'vs_cliente_ruc', 'vs_cliente_razon', 'vs_oc_cliente', 'vs_os_buscar', 'vs_os_id'].forEach(i => document.getElementById(i).value = '');
     ['vs_cliente_elegido', 'vs_os_elegida'].forEach(i => { const e = document.getElementById(i); e.classList.add('d-none'); e.innerHTML = ''; });
     document.getElementById('vs_cliente_caja').style.display = '';
@@ -96,6 +166,7 @@ function vsQuitarCliente() {
     document.getElementById('vs_cliente_elegido').classList.add('d-none');
     document.getElementById('vs_cliente_caja').style.display = '';
     document.getElementById('vs_cliente_buscar').focus();
+    vsPintar();
 }
 function vsPintarClientes(lista) {
     const cont = document.getElementById('vs_cliente_sug');
@@ -129,6 +200,7 @@ function vsBuscarClienteSunat() {
 }
 // --- Orden de Servicio del taller ---
 function vsElegirOS(o) {
+    vsOsActual = o;
     document.getElementById('vs_os_id').value = o.id;
     document.getElementById('vs_os_sug').style.display = 'none';
     document.getElementById('vs_os_caja').style.display = 'none';
@@ -170,6 +242,9 @@ function vsValidar() {
         Swal.fire('Falta el cliente', 'Sale como venta: busca y elige el cliente al que se le vende (RUC o DNI). Si el material vuelve al inventario, desmarca "Sale como VENTA".', 'warning');
         return false;
     }
+    if (vsModoVenta && !vsId('vs_servicio').value) { Swal.fire('Falta el servicio', 'Elige qué servicio tuvo el material (galvanizado, zincado...).', 'warning'); return false; }
+    if (vsId('vs_servicio').value && vsId('vs_como').value.trim().length < 5) { Swal.fire('Falta cómo se entregó', 'Escribe la descripción con la que se le entregó al cliente.', 'warning'); return false; }
+    if (vsModoVenta && vsId('input_ruc_proveedor').value.trim() === vsId('vs_cliente_ruc').value) { Swal.fire('Revisa el taller', 'Abajo va el taller que hizo el servicio, no el cliente.', 'warning'); return false; }
     return true;
 }
 </script>

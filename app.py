@@ -7614,7 +7614,8 @@ _COLUMNAS_MOV_NUEVAS = [('proceso_oc_id', 'INTEGER'), ('etapa_proceso', 'VARCHAR
                         ('detalle_motivo', 'VARCHAR(100)'), ('observacion', 'VARCHAR(300)'),
                         ('orden_compra_id', 'INTEGER'), ('orden_item_id', 'INTEGER'),
                         ('venta_servicio', 'BOOLEAN'), ('cliente_ruc', 'VARCHAR(20)'), ('cliente_razon', 'VARCHAR(200)'),
-                        ('oc_cliente', 'VARCHAR(50)'), ('orden_servicio_id', 'INTEGER')]
+                        ('oc_cliente', 'VARCHAR(50)'), ('orden_servicio_id', 'INTEGER'),
+                        ('servicio_previo', 'VARCHAR(80)'), ('entregado_como', 'VARCHAR(500)'), ('entregado_sku', 'VARCHAR(50)')]
 _kardex_extras_ok = False
 
 
@@ -7916,7 +7917,7 @@ def _preparar_extras_movimiento(origen, tipo_kardex, motivo_nombre, prod_id, can
         etapa_motivo = _etapa_oc_por_nombre(motivo_nombre, tipo_kardex)
     # --- SALIDA A SERVICIO QUE SALE COMO VENTA (modulos/kardex/venta_servicio.py): el material no vuelve,
     #     así que NO se abre proceso por OC; se pide el cliente (y opcionalmente su OC y la Orden de Servicio) ---
-    venta_srv, error_vs = _vs_preparar(f, tipo_kardex, etapa_motivo)
+    venta_srv, error_vs = _vs_preparar(f, tipo_kardex, etapa_motivo, motivo_nombre)
     if error_vs:
         return None, error_vs
     if venta_srv:

@@ -214,7 +214,7 @@
                         <input class="form-check-input" type="checkbox" role="switch" id="soloVentaSrv"
                                name="venta_srv" value="1" {% if request.args.get('venta_srv') == '1' %}checked{% endif %}
                                onchange="document.getElementById('formFiltroKardex').submit()">
-                        <label class="form-check-label small" for="soloVentaSrv" title="Salidas a maestranza / transformación que salieron como venta">
+                        <label class="form-check-label small" for="soloVentaSrv" title="Ventas que pasaron antes por un servicio: galvanizado, maestranza, transformación...">
                             Solo ventas tras servicio <i class="bi bi-info-circle text-muted"></i>
                         </label>
                     </div>
@@ -368,7 +368,7 @@
                     <td class="kx-motivo">
                         {% if m.venta_servicio %}{{ kv.motivo(m, os_por_mov, puede_editar_venta) }}{% else %}
                         {{ m.motivo }}{% if m.detalle_motivo %} · <span class="fw-semibold">{{ m.detalle_motivo }}</span>{% endif %}{% endif %}
-                        {% if m.referencia %}<span class="fw-bold text-dark">/ {{ m.referencia }}</span>{% endif %}
+                        {% if m.referencia and not (m.venta_servicio and m.referencia == m.oc_cliente) %}<span class="fw-bold text-dark">/ {{ m.referencia }}</span>{% endif %}
                         {% if m.proceso_oc %}
                         <div class="mt-1">
                             <a href="{{ url_for(request.endpoint, oc=m.proceso_oc_id) }}" class="kx-oc" title="Ver todo el flujo de esta OC">
@@ -385,6 +385,7 @@
                             {% else %}<span class="kx-oc"><i class="bi bi-cart-check-fill"></i> {{ ocm.codigo }}</span>{% endif %}
                         </div>
                         {% endif %}
+                        {{ kv.marcar(m, puede_editar_venta) }}
                         {% if m.observacion %}<div class="kx-obs"><i class="bi bi-chat-left-text"></i> {{ m.observacion }}</div>{% endif %}
                         {% set docs_m = docs_por_mov.get(m.id, []) %}
                         {% if (docs_m and puede_ver_docs) or puede_adjuntar %}
@@ -460,7 +461,7 @@
         <nav aria-label="Navegación">
             <ul class="pagination justify-content-center mb-0 pagination-sm">
                 <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-                    <a class="page-link" href="{{ url_for('ver_kardex_importbolts', page=pagination.prev_num, busqueda=request.args.get('busqueda',''), categoria=cat_filtro, calidad=calidad_filtro, proveedor=request.args.get('proveedor','todos'), tipo=request.args.get('tipo',''), fecha_inicio=request.args.get('fecha_inicio',''), fecha_fin=request.args.get('fecha_fin',''), ocultar_iniciales=request.args.get('ocultar_iniciales',''), solo_interempresa=request.args.get('solo_interempresa',''), motivo=request.args.get('motivo',''), motivo_id=request.args.get('motivo_id',''), manual=request.args.get('manual',''), motivo_cat=request.args.get('motivo_cat',''), desde=request.args.get('desde',''), oc=request.args.get('oc',''), oc_cliente=request.args.get('oc_cliente',''), os=request.args.get('os',''), venta_srv=request.args.get('venta_srv','')) }}">Anterior</a>
+                    <a class="page-link" href="{{ url_for('ver_kardex_importbolts', page=pagination.prev_num, busqueda=request.args.get('busqueda',''), categoria=cat_filtro, calidad=calidad_filtro, proveedor=request.args.get('proveedor','todos'), tipo=request.args.get('tipo',''), fecha_inicio=request.args.get('fecha_inicio',''), fecha_fin=request.args.get('fecha_fin',''), ocultar_iniciales=request.args.get('ocultar_iniciales',''), solo_interempresa=request.args.get('solo_interempresa',''), motivo=request.args.get('motivo',''), motivo_id=request.args.get('motivo_id',''), manual=request.args.get('manual',''), motivo_cat=request.args.get('motivo_cat',''), desde=request.args.get('desde',''), oc=request.args.get('oc',''), oc_cliente=request.args.get('oc_cliente',''), os=request.args.get('os',''), venta_srv=request.args.get('venta_srv',''), servicio=request.args.get('servicio','')) }}">Anterior</a>
                 </li>
                 <li class="page-item disabled">
                     <span class="page-link text-muted">
@@ -469,7 +470,7 @@
                     </span>
                 </li>
                 <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-                    <a class="page-link" href="{{ url_for('ver_kardex_importbolts', page=pagination.next_num, busqueda=request.args.get('busqueda',''), categoria=cat_filtro, calidad=calidad_filtro, proveedor=request.args.get('proveedor','todos'), tipo=request.args.get('tipo',''), fecha_inicio=request.args.get('fecha_inicio',''), fecha_fin=request.args.get('fecha_fin',''), ocultar_iniciales=request.args.get('ocultar_iniciales',''), solo_interempresa=request.args.get('solo_interempresa',''), motivo=request.args.get('motivo',''), motivo_id=request.args.get('motivo_id',''), manual=request.args.get('manual',''), motivo_cat=request.args.get('motivo_cat',''), desde=request.args.get('desde',''), oc=request.args.get('oc',''), oc_cliente=request.args.get('oc_cliente',''), os=request.args.get('os',''), venta_srv=request.args.get('venta_srv','')) }}">Siguiente</a>
+                    <a class="page-link" href="{{ url_for('ver_kardex_importbolts', page=pagination.next_num, busqueda=request.args.get('busqueda',''), categoria=cat_filtro, calidad=calidad_filtro, proveedor=request.args.get('proveedor','todos'), tipo=request.args.get('tipo',''), fecha_inicio=request.args.get('fecha_inicio',''), fecha_fin=request.args.get('fecha_fin',''), ocultar_iniciales=request.args.get('ocultar_iniciales',''), solo_interempresa=request.args.get('solo_interempresa',''), motivo=request.args.get('motivo',''), motivo_id=request.args.get('motivo_id',''), manual=request.args.get('manual',''), motivo_cat=request.args.get('motivo_cat',''), desde=request.args.get('desde',''), oc=request.args.get('oc',''), oc_cliente=request.args.get('oc_cliente',''), os=request.args.get('os',''), venta_srv=request.args.get('venta_srv',''), servicio=request.args.get('servicio','')) }}">Siguiente</a>
                 </li>
             </ul>
         </nav>

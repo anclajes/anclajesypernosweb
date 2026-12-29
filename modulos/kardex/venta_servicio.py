@@ -11,6 +11,9 @@
 #   - en el Kardex sale como VENTA y cuenta como venta en los dashboards de toneladas;
 #   - se puede vincular con la Orden de Servicio del taller (módulo Compras), desde el movimiento o desde la OS
 #     (una OS puede tener varios movimientos: el Kardex es producto por producto).
+# v49 · VENTA QUE PASÓ POR UN SERVICIO: también con el motivo VENTA. Sale UNA vez del stock, como el material que había (F.N), y queda
+#   anotado el servicio (GALVANIZADO...), cómo se entregó (entregado_como / entregado_sku, informativos: el código galvanizado NO se
+#   mueve), el taller y el cliente. Una venta ya registrada se completa después desde el Kardex (vs_editar_movimiento).
 # Este archivo NO se importa: app.py lo carga en su lugar (lista MODULOS_EN_ARCHIVOS). Ver MAPA.md.
 # =====================================================================================
 ROLES_VENTA_SERVICIO = ['admin', 'almacen', 'logistica']        # registran / editan la venta en el Kardex
@@ -43,34 +46,99 @@ def _vs_os_valida(os_id):
     return o, None
 
 
-def _vs_preparar(f, tipo_kardex, etapa_motivo):
-    """Valida la venta tras servicio ANTES de tocar el stock. Solo aplica a una SALIDA cuyo motivo inicia un proceso
-    (Catálogos -> Motivos -> Proceso OC = Inicia) y que viene marcada 'venta_servicio'. Devuelve (datos | None, error | None)."""
-    if not (tipo_kardex == 'SALIDA' and etapa_motivo == 'INICIO' and f.get('venta_servicio') == '1'):
+def _vs_es_venta(nombre):
+    """Motivo de venta normal al cliente (no la venta entre las dos empresas)."""
+    t = _txt_sin_tildes(nombre)
+    return 'VENTA' in t and 'INTER' not in t
+
+
+def _vs_marcable(m):
+    """Venta ya registrada a la que se le puede anotar que pasó por un servicio."""
+    return bool(m and m.tipo == 'SALIDA' and not m.venta_servicio and _vs_es_venta(m.motivo))
+
+
+_VS_ACABADOS = (('GALVANI', 'GALV.', 'GALV'), ('ZINCAD', 'ZINC.', 'ZINC'), ('PAVON', 'PAV.', 'PAVON'))
+_VS_NEGRO = r'(?<![A-Z0-9])(F\.?\s?N\.?|FIERRO NEGRO|ACABADO NEGRO|NEGROS?|BLACK)(?![A-Z0-9])'
+
+
+def _vs_servicios():
+    return [v.valor for v in _oc_catalogo('OC_SERVICIO')] or list(_OC_INICIALES['OC_SERVICIO'])
+
+
+def _vs_entregado(origen, prod, servicio):
+    """(descripción, código) propuestos: cambia F.N por el acabado y, si ese producto existe en el catálogo, da su código."""
+    if not prod:
+        return '', ''
+    nombre = ' '.join((prod.nombre or '').split())
+    s = _txt_sin_tildes(servicio)
+    ac = next((x for x in _VS_ACABADOS if x[0] in s), None)
+    if not ac:
+        return nombre, ''                       # corte, roscado...: la descripción la ajusta quien registra
+    P = ProductImportBolts if origen == 'IMPORTBOLTS' else Product
+    quita = re.compile(_VS_NEGRO + r'|(?<![A-Z0-9])' + ac[2] + r'[A-Z]*\.?')
+    norma = lambda t: re.sub(r'[^A-Z0-9/]+', '', quita.sub(' ', _txt_sin_tildes(t)))
+    clave, clase = norma(nombre), _txt_sin_tildes(prod.categoria)
+    iguales = [p for p in P.query.filter(P.id != prod.id, P.activo.is_(True), or_(P.nombre.ilike(f'%{ac[2]}%'), P.calidad.ilike(f'%{ac[2]}%'))).all() if norma(p.nombre) == clave]
+    if iguales:
+        p = sorted(iguales, key=lambda x: (_txt_sin_tildes(x.categoria) != clase, x.sku))[0]
+        n = ' '.join(p.nombre.split())
+        return (n if ac[2] in _txt_sin_tildes(n) else f'{n} {ac[1]}'), p.sku
+    nuevo, k = re.subn(_VS_NEGRO, ac[1], nombre.upper(), count=1)
+    if not k and ac[2] not in _txt_sin_tildes(nombre):
+        nuevo = f'{nombre} {ac[1]}'
+    return nuevo[:500], ''
+
+
+def _vs_leer_servicio(f, obligatorio):
+    """({servicio_previo, entregado_como, entregado_sku}, error)"""
+    servicio = ' '.join((f.get('servicio_previo') or '').split()).upper()[:80]
+    como = ' '.join((f.get('entregado_como') or '').split()).upper()[:500]
+    if servicio and servicio not in {x.upper() for x in _vs_servicios()}:
+        return None, '⛔ Elige el servicio de la lista.'
+    if obligatorio and not servicio:
+        return None, '⛔ Elige qué servicio tuvo el material (galvanizado, zincado...).'
+    if servicio and len(como) < 5:
+        return None, '⛔ Escribe cómo se le entregó al cliente (ej. el mismo producto, pero GALV.).'
+    return {'servicio_previo': servicio or None, 'entregado_como': como if servicio else None,
+            'entregado_sku': (' '.join((f.get('entregado_sku') or '').split()).upper()[:50] or None) if servicio else None}, None
+
+
+def _vs_preparar(f, tipo_kardex, etapa_motivo, motivo_nombre=''):
+    """Valida la venta tras servicio ANTES de tocar el stock. Aplica a una SALIDA marcada 'venta_servicio' cuyo motivo inicia un
+    proceso (Catálogos -> Motivos -> Proceso OC = Inicia) o es VENTA (v49). Devuelve (datos | None, error | None)."""
+    es_venta = etapa_motivo != 'INICIO' and _vs_es_venta(motivo_nombre)
+    if not (tipo_kardex == 'SALIDA' and (etapa_motivo == 'INICIO' or es_venta) and f.get('venta_servicio') == '1'):
         return None, None
     ruc = _vs_digitos(f.get('cliente_ruc'))
     razon = ' '.join((f.get('cliente_razon') or '').split()).upper()[:200]
     if len(ruc) not in (8, 11) or len(razon) < 3:
         return None, '⛔ Sale como venta: busca y elige el CLIENTE al que se le vende (RUC o DNI y razón social).'
+    if es_venta and _vs_digitos(f.get('ruc_proveedor')) == ruc:
+        return None, '⛔ El taller y el cliente son el mismo RUC: abajo va el TALLER que hizo el servicio.'
+    srv, error = _vs_leer_servicio(f, es_venta)
+    if error:
+        return None, error
     orden_os = None
     if (f.get('orden_servicio_id') or '').strip():
         orden_os, error = _vs_os_valida(f.get('orden_servicio_id'))
         if error:
             return None, error
-    return {'cliente_ruc': ruc, 'cliente_razon': razon, 'oc_cliente': _vs_norm_oc(f.get('oc_cliente')) or None, 'os': orden_os}, None
+    oc = _vs_norm_oc(f.get('oc_cliente')) or (_vs_norm_oc(f.get('referencia')) if es_venta else '')
+    return {'cliente_ruc': ruc, 'cliente_razon': razon, 'oc_cliente': oc or None, 'os': orden_os, **srv}, None
 
 
 def _vs_aplicar(mov, vs):
     mov.venta_servicio = True
     mov.cliente_ruc, mov.cliente_razon, mov.oc_cliente = vs['cliente_ruc'], vs['cliente_razon'], vs['oc_cliente']
     mov.orden_servicio_id = vs['os'].id if vs['os'] else None
+    mov.servicio_previo, mov.entregado_como, mov.entregado_sku = vs['servicio_previo'], vs['entregado_como'], vs['entregado_sku']
     if vs['os']:
         _oc_evento(vs['os'], 'KARDEX_OS', f"Vinculada al Kardex al registrar la salida: {mov.product.sku if mov.product else ''} "
                                        f"-{mov.cantidad} · venta a {mov.cliente_razon}" + (f" (OC {mov.oc_cliente})" if mov.oc_cliente else ''))
 
 
 def _vs_resumen(mov):
-    return (f"Sale como VENTA a {mov.cliente_razon}" + (f" · OC del cliente {mov.oc_cliente}" if mov.oc_cliente else ' · sin OC del cliente (puedes ponerla después)')
+    return ((f"{mov.servicio_previo}: entregado como {mov.entregado_como} · " if mov.servicio_previo else '') + f"Sale como VENTA a {mov.cliente_razon}" + (f" · OC del cliente {mov.oc_cliente}" if mov.oc_cliente else ' · sin OC del cliente (puedes ponerla después)')
             + (f" · vinculada a la {_oc_codigo(OrdenCompra.query.get(mov.orden_servicio_id))}" if mov.orden_servicio_id else ''))
 
 
@@ -98,6 +166,10 @@ def _vs_filtro_kardex(query, Modelo):
     if a.get('venta_srv') == '1':
         query = query.filter(Modelo.venta_servicio.is_(True))
         info['solo'] = True
+    srv = ' '.join((a.get('servicio') or '').split()).upper()
+    if srv:
+        query = query.filter(Modelo.venta_servicio.is_(True), Modelo.servicio_previo == srv)
+        info['servicio'] = srv
     return query, (info or None)
 
 
@@ -122,6 +194,7 @@ def _vs_mov_dict(origen, m, orden=None):
             'taller': m.razon_social_proveedor or '', 'taller_ruc': m.ruc_proveedor or '',
             'cliente': m.cliente_razon or '', 'cliente_ruc': m.cliente_ruc or '', 'oc_cliente': m.oc_cliente or '',
             'peso': round((p.peso_kg or 0) * (m.cantidad or 0), 2) if p else 0,
+            'servicio': m.servicio_previo or '', 'entregado_como': m.entregado_como or '', 'entregado_sku': m.entregado_sku or '',
             'os_id': m.orden_servicio_id, 'os_txt': _oc_codigo(orden) if orden else ''}
 
 
@@ -224,6 +297,62 @@ def vs_api_os_buscar():
     return {'status': 'success', 'ordenes': res[:15]}
 
 
+def _vs_poner_proveedor(m, ruc, razon):
+    """Taller (o cliente, al quitar el servicio) en los datos de proveedor del movimiento; enlaza la ficha si ya existe."""
+    p = Proveedor.query.filter_by(documento=ruc).first() if ruc else None
+    m.proveedor_id, m.ruc_proveedor, m.razon_social_proveedor = (p.id if p else None), ruc or None, razon or None
+    m.tipo_proveedor = (p.tipo_proveedor if p else 'NACIONAL') if ruc else None
+
+
+@app.route('/kardex/api/entregado_como')
+def vs_api_entregado_como():
+    """Cómo se entregaría el producto tras el servicio (F.N → GALV.) y su código si existe. Con ?mov= usa el producto de ese movimiento."""
+    if session.get('role') not in ROLES_VENTA_SERVICIO:
+        return {'status': 'error', 'msg': 'No autorizado'}, 403
+    origen = 'IMPORTBOLTS' if (request.args.get('origen') or '').upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+    if request.args.get('mov', type=int):
+        m = db.session.get(_vs_modelo(origen), request.args.get('mov', type=int))
+        prod = m.product if m else None
+    else:
+        prod = db.session.get(ProductImportBolts if origen == 'IMPORTBOLTS' else Product, request.args.get('prod', type=int) or 0)
+    nombre, sku = _vs_entregado(origen, prod, request.args.get('servicio') or '')
+    return {'status': 'success', 'nombre': nombre, 'sku': sku, 'original': prod.nombre if prod else ''}
+
+
+@app.route('/kardex/<origen>/ventas-servicio.xlsx')
+def vs_excel(origen):
+    """Excel de las ventas que pasaron por un servicio (?servicio=GALVANIZADO&fecha_inicio=&fecha_fin=)."""
+    if session.get('role') not in ROLES_VEN_DOCUMENTOS_KARDEX:
+        return 'Acceso denegado', 403
+    origen = 'IMPORTBOLTS' if origen.upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+    Modelo, a = _vs_modelo(origen), request.args
+    q, _info = _vs_filtro_kardex(Modelo.query.filter(Modelo.venta_servicio.is_(True)), Modelo)
+    for clave, fin in (('fecha_inicio', False), ('fecha_fin', True)):
+        try:
+            d = datetime.strptime(a.get(clave) or '', '%Y-%m-%d')
+        except ValueError:
+            continue
+        q = q.filter(Modelo.fecha < d + timedelta(days=1)) if fin else q.filter(Modelo.fecha >= d)
+    movs = q.order_by(Modelo.fecha.desc(), Modelo.id.desc()).limit(10000).all()
+    os_ = {}
+    ids = list({m.orden_servicio_id for m in movs if m.orden_servicio_id})
+    for k in range(0, len(ids), 500):
+        os_.update({o.id: _oc_codigo(o) for o in OrdenCompra.query.filter(OrdenCompra.id.in_(ids[k:k + 500])).all()})
+    from openpyxl import Workbook
+    wb = Workbook()
+    _xlsx_hoja(wb, 'Ventas tras servicio', ['Fecha', 'Código que salió', 'Material que salió', 'Servicio', 'Entregado como', 'Código entregado', 'Cantidad', 'Peso kg', 'Cliente', 'RUC / DNI', 'OC del cliente', 'Taller', 'RUC taller', 'Orden de servicio', 'Referencia', 'Observación'],
+               [[m.fecha.date() if m.fecha else None, m.product.sku if m.product else '', m.product.nombre if m.product else '', m.servicio_previo or m.motivo or '', m.entregado_como or '', m.entregado_sku or '', m.cantidad,
+                 round((m.product.peso_kg or 0) * m.cantidad, 2) if m.product else 0, m.cliente_razon or '', m.cliente_ruc or '', m.oc_cliente or '', m.razon_social_proveedor or '', m.ruc_proveedor or '',
+                 os_.get(m.orden_servicio_id, ''), m.referencia or '', m.observacion or ''] for m in movs],
+               anchos=dict(enumerate([12, 18, 48, 16, 48, 18, 11, 11, 36, 14, 18, 36, 14, 18, 18, 40])), formatos={0: 'dd/mm/yyyy', 6: '#,##0', 7: '#,##0.00'}, primera=True)
+    return _xlsx_respuesta(wb, f"ventas_tras_servicio_{origen.lower()}_{hora_peru().strftime('%Y%m%d')}.xlsx")
+
+
+app.add_template_global(_vs_marcable, 'vs_marcable')
+app.add_template_global(_vs_servicios, 'vs_servicios')
+app.add_template_global(_vs_es_venta, 'vs_es_venta_txt')
+
+
 @app.route('/kardex/<origen>/movimiento/<int:mov_id>/venta_servicio', methods=['POST'])
 def vs_editar_movimiento(origen, mov_id):
     """Corrige o completa después: N° de OC del cliente, cliente y Orden de Servicio de una venta tras servicio."""
@@ -235,10 +364,33 @@ def vs_editar_movimiento(origen, mov_id):
         flash('⛔ No tienes permiso para editar este movimiento.')
         return redirect(volver)
     m = _vs_modelo(origen).query.get_or_404(mov_id)
-    if not m.venta_servicio:
-        flash('⛔ Solo se edita así una salida a servicio marcada como venta.')
+    marcar = _vs_marcable(m)                    # v49: venta ya registrada que pasó por un servicio
+    if not m.venta_servicio and not marcar:
+        flash('⛔ Solo se edita así una venta o una salida a servicio marcada como venta.')
         return redirect(volver)
     f = request.form
+    sku = m.product.sku if m.product else mov_id
+    if f.get('quitar_servicio') == '1':         # se marcó por error: vuelve a ser una venta normal al cliente
+        if marcar or not _vs_es_venta(m.motivo):
+            flash('⛔ Este movimiento no es una venta marcada con servicio.')
+            return redirect(volver)
+        if m.orden_servicio_id:
+            anterior = OrdenCompra.query.get(m.orden_servicio_id)
+            if anterior:
+                _oc_evento(anterior, 'KARDEX_OS', f"Se quitó del Kardex: {sku} -{m.cantidad} (por {session.get('nombre', '')})")
+        era = f"{m.servicio_previo or 'servicio'}, taller {m.razon_social_proveedor or '—'}"
+        _vs_poner_proveedor(m, m.cliente_ruc, m.cliente_razon)
+        m.referencia = m.referencia or m.oc_cliente
+        m.venta_servicio = m.cliente_ruc = m.cliente_razon = m.oc_cliente = m.orden_servicio_id = None
+        m.servicio_previo = m.entregado_como = m.entregado_sku = None
+        registrar_log(f"Quitó el servicio de una venta del Kardex {origen.title()} ({sku}): era {era}", 'bi-arrow-counterclockwise', 'text-warning')
+        db.session.commit()
+        flash(f'✅ {sku}: queda como venta normal, sin servicio. El stock no cambió.')
+        return redirect(volver)
+    srv, error = _vs_leer_servicio(f, marcar or (_vs_es_venta(m.motivo)))
+    if error:
+        flash(error)
+        return redirect(volver)
     ruc, razon = _vs_digitos(f.get('cliente_ruc')), ' '.join((f.get('cliente_razon') or '').split()).upper()[:200]
     if len(ruc) not in (8, 11) or len(razon) < 3:
         flash('⛔ El cliente necesita RUC (o DNI) y razón social.')
@@ -249,7 +401,14 @@ def vs_editar_movimiento(origen, mov_id):
         if error:
             flash(error)
             return redirect(volver)
-    antes = (m.oc_cliente, m.cliente_ruc, m.orden_servicio_id)
+    t_ruc, t_razon = _vs_digitos(f.get('taller_ruc')), ' '.join((f.get('taller_razon') or '').split()).upper()[:200]
+    if marcar or t_ruc or t_razon:
+        if (t_ruc or t_razon) and (len(t_ruc) not in (8, 11) or len(t_razon) < 3):
+            flash('⛔ Taller: completa el RUC y la razón social, o deja los dos vacíos.')
+            return redirect(volver)
+        if t_ruc and t_ruc == ruc:
+            flash('⛔ El taller y el cliente son el mismo RUC: revisa cuál es cuál.')
+            return redirect(volver)
     nuevo_oc = _vs_norm_oc(f.get('oc_cliente')) or None
     cambios = []
     if (m.oc_cliente or None) != nuevo_oc:
@@ -264,10 +423,21 @@ def vs_editar_movimiento(origen, mov_id):
             _oc_evento(anterior, 'KARDEX_OS', f"Se quitó del Kardex: {m.product.sku if m.product else ''} -{m.cantidad} (por {session.get('nombre', '')})")
         if orden_os:
             _oc_evento(orden_os, 'KARDEX_OS', f"Vinculada desde el Kardex: {m.product.sku if m.product else ''} -{m.cantidad} · venta a {razon}")
+    if marcar:
+        cambios.append(f"pasó por {srv['servicio_previo']}")
+    elif (m.servicio_previo or None) != srv['servicio_previo']:
+        cambios.append(f"servicio: {m.servicio_previo or '—'} → {srv['servicio_previo'] or '—'}")
+    if (m.entregado_como or None) != srv['entregado_como'] or (m.entregado_sku or None) != srv['entregado_sku']:
+        cambios.append(f"entregado como: {srv['entregado_como'] or '—'}" + (f" ({srv['entregado_sku']})" if srv['entregado_sku'] else ''))
+    if marcar or (t_ruc and t_ruc != _vs_digitos(m.ruc_proveedor)):
+        cambios.append(f"taller: {t_razon or 'sin indicar'}")
+        _vs_poner_proveedor(m, t_ruc, t_razon)
     if not cambios:
         flash('No había nada que cambiar.')
         return redirect(volver)
     m.oc_cliente, m.cliente_ruc, m.cliente_razon, m.orden_servicio_id = nuevo_oc, ruc, razon, nuevo_os
+    m.venta_servicio = True
+    m.servicio_previo, m.entregado_como, m.entregado_sku = srv['servicio_previo'], srv['entregado_como'], srv['entregado_sku']
     registrar_log(f"Editó la venta tras servicio del Kardex {origen.title()} ({m.product.sku if m.product else mov_id}): " + '; '.join(cambios),
                   'bi-pencil-square', 'text-primary')
     db.session.commit()

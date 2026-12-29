@@ -190,6 +190,9 @@ class ProductMovement(db.Model):
     cliente_razon = db.Column(db.String(200), nullable=True)
     oc_cliente = db.Column(db.String(50), nullable=True, index=True)   # N° de OC del cliente (opcional; se puede poner después)
     orden_servicio_id = db.Column(db.Integer, nullable=True, index=True)   # Orden de Servicio (módulo Compras) del taller
+    servicio_previo = db.Column(db.String(80), nullable=True)      # v49: servicio que tuvo antes de entregarse (GALVANIZADO, ZINCADO...)
+    entregado_como = db.Column(db.String(500), nullable=True)      # v49: cómo se le entregó al cliente (sale del stock como F.N, se entrega GALV.)
+    entregado_sku = db.Column(db.String(50), nullable=True)        # v49: código equivalente, solo informativo (no mueve su stock)
 
     proveedor = db.relationship('Proveedor')
     proceso_oc = db.relationship('ProcesoOC')
@@ -572,6 +575,9 @@ class ProductMovementImportBolts(db.Model):
     cliente_razon = db.Column(db.String(200), nullable=True)
     oc_cliente = db.Column(db.String(50), nullable=True, index=True)   # N° de OC del cliente (opcional; se puede poner después)
     orden_servicio_id = db.Column(db.Integer, nullable=True, index=True)   # Orden de Servicio (módulo Compras) del taller
+    servicio_previo = db.Column(db.String(80), nullable=True)      # v49: servicio que tuvo antes de entregarse (GALVANIZADO, ZINCADO...)
+    entregado_como = db.Column(db.String(500), nullable=True)      # v49: cómo se le entregó al cliente (sale del stock como F.N, se entrega GALV.)
+    entregado_sku = db.Column(db.String(50), nullable=True)        # v49: código equivalente, solo informativo (no mueve su stock)
 
     proveedor = db.relationship('Proveedor')
     proceso_oc = db.relationship('ProcesoOC')
