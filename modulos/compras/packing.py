@@ -577,7 +577,7 @@ def _pk_revertir(emp, movimiento_id):
     for pid in tocados:                                       # la ubicación ya no nombra las paletas que se fueron
         prod, quedan = _pal_producto(emp, pid), _pal_lista(emp, pid, iniciar=False)
         if prod and [x.clave for x in quedan] == ['ANTERIOR']:
-            prod.ubicacion = quedan[0].almacen
+            prod.ubicacion = quedan[0].almacen or ''
         elif prod:
             prod.ubicacion = _pal_ubic_txt(quedan)
 

@@ -43,7 +43,14 @@ class StockPaleta(db.Model):
     doc = db.relationship('VerifDoc')
 
     @property
+    def es_anterior(self):
+        """Lo que ya había del producto antes de su primera paleta (v47.1): está en su ubicación de siempre, o suelto si no tenía."""
+        return self.clave == 'ANTERIOR' and (self.numero or '') == 'STOCK ANTERIOR'
+
+    @property
     def ref(self):
+        if self.es_anterior:
+            return 'Stock anterior' if self.almacen else 'Stock anterior (suelto)'
         if self.tipo == 'PALETA':
             nums = ' + '.join('#' + x.strip() for x in (self.numero or '').split('+') if x.strip()) or '#?'
             return f"{nums} ({self.doc.etiqueta_corta})" if self.doc else nums
@@ -200,9 +207,12 @@ def _pal_lista(emp, pid, iniciar=True):
 def _pal_ubic_txt(paletas):
     """'ALMACEN 2 · PALETAS #18 (02-09), #19 (02-09)' (+ ' + ' otro almacén / sueltos), como la verificación."""
     por_alm = {}
+    anterior = next((p for p in paletas if p.es_anterior), None)       # v47.1: conserva su ubicación tal cual; sin ubicación, nada
     for p in paletas:
+        if p.es_anterior:
+            continue
         por_alm.setdefault(p.almacen or '', []).append(p)
-    partes = []
+    partes = [anterior.almacen] if anterior and anterior.almacen else []
     for alm, ps in por_alm.items():
         pal = [p.ref for p in ps if p.tipo == 'PALETA']
         sue = [p.ref.upper() for p in ps if p.tipo != 'PALETA']
@@ -440,10 +450,10 @@ def _pal_revertir_mov(origen, movimiento_id):
 
 def _pal_stock_anterior(emp, prod, stock_antes):
     """v47 · El producto tenía stock pero ninguna paleta y ahora entra una: lo que ya había queda como bulto suelto "STOCK
-    ANTERIOR" en su ubicación de siempre. Así la suma de paletas sigue siendo el stock y se distingue lo nuevo de lo viejo."""
+    ANTERIOR" en la ubicación que tenía registrada (sin ubicación = suelto, con la ubicación vacía). Así la suma de paletas sigue siendo el stock y se distingue lo nuevo de lo viejo."""
     if (stock_antes or 0) <= 0 or StockPaleta.query.filter_by(empresa=emp, product_id=prod.id, activo=True).first():
         return None
-    p = StockPaleta(empresa=emp, product_id=prod.id, tipo='SUELTO', numero='STOCK ANTERIOR', almacen=(prod.ubicacion or 'ALMACÉN')[:100],
+    p = StockPaleta(empresa=emp, product_id=prod.id, tipo='SUELTO', numero='STOCK ANTERIOR', almacen=' '.join((prod.ubicacion or '').split())[:100] or None,
                     cantidad=0, creado_por=_pal_quien(), origen='Lo que había antes de la primera paleta', clave='ANTERIOR')
     db.session.add(p)
     _pal_mov(p, int(stock_antes), 'INICIO', 'Stock que ya había, sin paleta')
@@ -548,7 +558,7 @@ def _pal_vivo(emp, pid):
     total = sum(p.cantidad or 0 for p in pal)
     prod = _pal_producto(emp, pid)
     stock = int(prod.stock_actual or 0) if prod else total
-    return {'paletas': [{'ref': p.ref, 'cantidad': p.cantidad or 0, 'bultos': [p.almacen or '']} for p in pal],
+    return {'paletas': [{'ref': p.ref + (f' · {p.almacen}' if p.es_anterior and p.almacen else ''), 'cantidad': p.cantidad or 0, 'bultos': [p.almacen or '']} for p in pal],
             'total': total, 'etiqueta': 'stock por paleta' + ('' if total == stock else f' · ⚠ suman {total:,} y el stock es {stock:,}'),
             'por_imp': [{'tag': r['tag'], 'txt': r['txt'], 'entro': r['entro'], 'queda': r['queda']}
                         for r in _pal_por_importacion(emp, pid)] if any(p.doc_id for p in pal) else [],

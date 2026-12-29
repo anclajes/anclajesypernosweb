@@ -1174,7 +1174,8 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   verif_doc lo avisa. INGRESO (entregas.py oc_kardex_ingresar): `_pk_para_ingreso` da las paletas al modal, `_pk_validar` exige
   que las marcadas sumen lo que entra (o pk_sin_<id>=1), `_pk_ingresar` las crea en StockPaleta. Eliminar / revertir el movimiento →
   `_pal_revertir_mov` llama a `_pk_revertir`: vuelven a pendientes. La importación sin fecha toma la de la llegada (el 2.º packing, la
-  de la 2.ª entrega). `_pal_stock_anterior`: si el producto tenía stock sin paletas, lo viejo queda como suelto "STOCK ANTERIOR".
+  de la 2.ª entrega). `_pal_stock_anterior`: si el producto tenía stock sin paletas, lo viejo queda como "Stock anterior" en la ubicación
+  que tenía registrada (v47.1: sin ubicación = suelto y ubicación vacía); se elige en las salidas como una paleta más.
   `_pal_por_importacion`: entró / queda por importación (paletas_producto.html y "N paletas" de los inventarios).
 
 ## Pruebas (en el entorno de Claude)
