@@ -304,6 +304,63 @@ def _vs_poner_proveedor(m, ruc, razon):
     m.tipo_proveedor = (p.tipo_proveedor if p else 'NACIONAL') if ruc else None
 
 
+def _vs_empresas(rol, q, limite=40):
+    """TALLERES o CLIENTES registrados, con los usados hace poco primero. Sin texto: la lista; con texto: por RUC o por palabras."""
+    num = _vs_digitos(q)
+    es_num = bool(num) and len(num) == len(q.replace(' ', ''))
+    res, vistos = [], set()
+
+    def filtrar(query, ruc, razon):
+        if not q:
+            return query
+        return query.filter(ruc.like(f'{num}%') if es_num else _filtro_busqueda_flexible(q, razon, ruc))
+
+    def agregar(ruc, razon, origen):
+        ruc, razon = _vs_digitos(ruc), ' '.join((razon or '').split()).upper()
+        if len(ruc) in (8, 11) and razon and ruc not in vistos and len(res) < limite:
+            vistos.add(ruc)
+            res.append({'ruc': ruc, 'razon': razon, 'origen': origen})
+
+    def usados(Modelo, ruc, razon, cond, origen):
+        ult = func.max(Modelo.fecha)
+        for r, z, _f in filtrar(db.session.query(ruc, func.max(razon), ult).filter(ruc.isnot(None), *cond), ruc, razon).group_by(ruc).order_by(ult.desc()).limit(limite).all():
+            agregar(r, z, origen)
+    movs = (ProductMovement, ProductMovementImportBolts)
+    if rol == 'taller':
+        for M in movs:
+            usados(M, M.ruc_proveedor, M.razon_social_proveedor, [M.venta_servicio.is_(True)], 'Ya hizo servicios')
+        usados(OrdenCompra, OrdenCompra.ruc, OrdenCompra.razon_social, [OrdenCompra.tipo == 'OS'], 'Órdenes de servicio')
+    else:
+        for M in movs:
+            usados(M, M.cliente_ruc, M.cliente_razon, [M.venta_servicio.is_(True)], 'Cliente en ventas')
+            usados(M, M.ruc_proveedor, M.razon_social_proveedor, [M.tipo == 'SALIDA', M.venta_servicio.isnot(True), M.motivo.ilike('%venta%'), ~M.motivo.ilike('%inter%')], 'Cliente en ventas')
+        usados(OrdenCompra, OrdenCompra.cliente_ruc, OrdenCompra.cliente_razon, [], 'Cliente en órdenes')
+        for c in filtrar(Client.query, Client.documento, Client.nombre).order_by(Client.id.desc()).limit(limite).all():
+            agregar(c.documento, c.nombre, 'Cartera de clientes')
+    if rol == 'taller' or q:                    # al buscar un cliente, también los RUC ya validados en el sistema
+        for p in filtrar(Proveedor.query.filter(Proveedor.tipo_proveedor == 'NACIONAL', Proveedor.documento.isnot(None)), Proveedor.documento, Proveedor.razon_social).order_by(Proveedor.razon_social).limit(limite).all():
+            agregar(p.documento, p.razon_social, 'Proveedor registrado' if rol == 'taller' else 'RUC registrado')
+    return res
+
+
+@app.route('/kardex/api/empresas')
+def vs_api_empresas():
+    """Lista / búsqueda de TALLERES (rol=taller) o CLIENTES (rol=cliente). Con sunat=1 y un RUC o DNI que no está, consulta SUNAT."""
+    if session.get('role') not in ROLES_VENTA_SERVICIO:
+        return {'status': 'error', 'msg': 'No autorizado', 'empresas': []}, 403
+    _asegurar_oc()
+    rol = 'taller' if request.args.get('rol') == 'taller' else 'cliente'
+    q = ' '.join((request.args.get('q') or '').split())[:100]
+    res = _vs_empresas(rol, q)
+    num = _vs_digitos(q)
+    if request.args.get('sunat') == '1' and len(num) in (8, 11) and not res:
+        datos, err = _sunat_consulta_externa(num)
+        if err:
+            return {'status': 'error', 'msg': err, 'empresas': []}
+        res = [{'ruc': num, 'razon': (datos['razon_social'] or '').upper(), 'origen': 'SUNAT'}]
+    return {'status': 'success', 'empresas': res}
+
+
 @app.route('/kardex/api/entregado_como')
 def vs_api_entregado_como():
     """Cómo se entregaría el producto tras el servicio (F.N → GALV.) y su código si existe. Con ?mov= usa el producto de ese movimiento."""

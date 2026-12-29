@@ -599,6 +599,8 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
   descripción (F.N → GALV.) y el código si existe. "Usar los datos de la salida anterior" repite cliente, taller y servicio (sessionStorage).
   Venta ya registrada: "¿Pasó por galvanizado?" en el Kardex (y "No pasó por servicio" lo deshace). Filtro `?servicio=GALVANIZADO` y Excel
   (`/kardex/<origen>/ventas-servicio.xlsx`). Si el material VUELVE al almacén no se usa esto: ahí sí debe ingresar como GALV.
+  v49.1: en los dos formularios el orden es servicio → TALLER → cómo se entregó → CLIENTE, y ambos se eligen con el mismo buscador
+  (`templates/_elegir_empresa.html`, `/kardex/api/empresas?rol=taller|cliente`): lista de registrados, búsqueda y SUNAT.
 - **Eliminar un movimiento registrado por error** (botón "Eliminar" en la columna Usuario de los dos Kardex): Gerencia cualquiera;
   Jefe de Almacén (rol `almacen`) solo de los últimos 7 días (`DIAS_ELIMINAR_ALMACEN`). Pide motivo; revierte el stock (salida vuelve,
   entrada se descuenta) y corrige el saldo de los posteriores; no deja stock negativo. No se eliminan los de OC, proceso por OC, pedidos (NP-),

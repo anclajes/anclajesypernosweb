@@ -1,6 +1,7 @@
 {# Movimiento de Kardex (inventario Anclajes e Import Bolts): salida a MAESTRANZA / TRANSFORMACIÓN que sale como VENTA.
    v49: también con el motivo VENTA (apagado por defecto): "pasó por un servicio antes de entregarse" (galvanizado...).
    Aparece con un motivo de salida que "Inicia una OC" (Catálogos -> Motivos). Ver modulos/kardex/venta_servicio.py #}
+{% include '_elegir_empresa.html' %}
 <style>
     .vs-box { background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 12px; padding: 10px 12px; }
     .vs-box .form-check-label { color: #14532d; }
@@ -12,6 +13,7 @@
     .vs-sug { z-index: 1065; max-height: 220px; overflow-y: auto; }
     .vs-sug .list-group-item { font-size: .76rem; }
     .vs-sug .mismo { font-size: .6rem; font-weight: 800; background: #dcfce7; color: #166534; border-radius: 5px; padding: 0 5px; }
+    .vs-oculto { display: none !important; }
 </style>
 <div class="mb-3 d-none vs-box" id="bloqueVentaServicio">
     <input type="hidden" name="venta_servicio" id="vs_flag" value="">
@@ -24,27 +26,8 @@
     <div id="vs_campos">
         <label class="small fw-bold mt-2 mb-1" for="vs_servicio"><i class="bi bi-gear-wide-connected"></i> Servicio que tuvo <span id="vs_srv_req">*</span></label>
         <select name="servicio_previo" id="vs_servicio" class="form-select form-select-sm" onchange="vsProponer()"><option value="">-- Elige el servicio --</option>{% for s in vs_servicios() %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
-        <div id="vs_entrega" style="display:none;">
-            <label class="small fw-bold mt-2 mb-1" for="vs_como"><i class="bi bi-box-seam"></i> Se entregó como *</label>
-            <textarea name="entregado_como" id="vs_como" rows="2" maxlength="500" class="form-control form-control-sm text-uppercase"></textarea>
-            <input type="hidden" name="entregado_sku" id="vs_sku">
-            <div class="form-text mt-0" style="font-size:.68rem;" id="vs_como_info"></div>
-        </div>
-        <label class="small fw-bold mt-2 mb-1"><i class="bi bi-person-badge"></i> Cliente al que se le vende *</label>
-        <div class="position-relative" id="vs_cliente_caja">
-            <div class="input-group input-group-sm">
-                <input type="text" id="vs_cliente_buscar" class="form-control" placeholder="RUC / DNI o nombre del cliente" autocomplete="off" oninput="vsSugerirClientes(this.value)">
-                <button type="button" class="btn btn-outline-primary" onclick="vsBuscarClienteSunat()" title="Buscar en la cartera o en SUNAT"><i class="bi bi-search"></i></button>
-            </div>
-            <div id="vs_cliente_sug" class="list-group position-absolute w-100 shadow-sm vs-sug" style="display:none;"></div>
-        </div>
-        <input type="hidden" name="cliente_ruc" id="vs_cliente_ruc"><input type="hidden" name="cliente_razon" id="vs_cliente_razon">
-        <div id="vs_cliente_elegido" class="vs-chip d-none"></div>
-        <div id="vs_cliente_msg" class="small mt-1"></div>
-
-        <div id="vs_oc_caja"><label class="small fw-bold mt-2 mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente <span class="text-muted fw-normal">(opcional)</span></label>
-        <input type="text" name="oc_cliente" id="vs_oc_cliente" maxlength="50" class="form-control form-control-sm text-uppercase" placeholder="Ej: OC-4512 (si llega después, se pone en el Kardex)"></div>
-
+        <label class="small fw-bold mt-2 mb-1"><i class="bi bi-building-gear"></i> Taller que hizo el servicio *</label>
+        <input type="hidden" id="vs_taller_ruc"><input type="hidden" id="vs_taller_razon"><div id="vs_taller_caja"></div>
         <label class="small fw-bold mt-2 mb-1"><i class="bi bi-tools"></i> Orden de Servicio del taller <span class="text-muted fw-normal">(opcional)</span></label>
         <div class="position-relative" id="vs_os_caja">
             <input type="text" id="vs_os_buscar" class="form-control form-control-sm" placeholder="Busca si ya existe: número, taller o servicio" autocomplete="off"
@@ -54,18 +37,52 @@
         <input type="hidden" name="orden_servicio_id" id="vs_os_id">
         <div id="vs_os_elegida" class="vs-chip d-none"></div>
         <div class="form-text" style="font-size:.68rem;">Si la OS aún no existe, después se vincula desde el Kardex o desde la misma orden de servicio.</div>
+        <div id="vs_entrega" style="display:none;">
+            <label class="small fw-bold mt-2 mb-1" for="vs_como"><i class="bi bi-box-seam"></i> Se entregó como *</label>
+            <textarea name="entregado_como" id="vs_como" rows="2" maxlength="500" class="form-control form-control-sm text-uppercase"></textarea>
+            <input type="hidden" name="entregado_sku" id="vs_sku">
+            <div class="form-text mt-0" style="font-size:.68rem;" id="vs_como_info"></div>
+        </div>
+        <label class="small fw-bold mt-2 mb-1"><i class="bi bi-person-badge"></i> Cliente al que se le vende *</label>
+        <input type="hidden" name="cliente_ruc" id="vs_cliente_ruc"><input type="hidden" name="cliente_razon" id="vs_cliente_razon"><div id="vs_cliente_caja"></div>
+        <div id="vs_oc_caja"><label class="small fw-bold mt-2 mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente <span class="text-muted fw-normal">(opcional)</span></label>
+        <input type="text" name="oc_cliente" id="vs_oc_cliente" maxlength="50" class="form-control form-control-sm text-uppercase" placeholder="Ej: OC-4512 (si llega después, se pone en el Kardex)"></div>
     </div>
 </div>
 <script>
 // ---------- SALE COMO VENTA (salida a maestranza / transformación) ----------
-let vsTimer = null, vsOsTimer = null, vsOsActual = null;
+let vsOsTimer = null, vsOsActual = null;
 function vsEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function vsVisible() { return !document.getElementById('bloqueVentaServicio').classList.contains('d-none'); }
 function vsActivo() { return vsVisible() && document.getElementById('vs_check').checked; }
 let vsModoVenta = false, vsProvAntes = null, vsPropuesto = '', vsPedido = 0;      // vsModoVenta: el motivo es VENTA (v49)
 const vsId = i => document.getElementById(i);
+const vsCliente = crearElegirEmpresa(vsId('vs_cliente_caja'), { rol: 'cliente', ruc: vsId('vs_cliente_ruc'), razon: vsId('vs_cliente_razon'), manual: true, alElegir: () => vsPintar(), alQuitar: () => vsPintar() });
+const vsTaller = crearElegirEmpresa(vsId('vs_taller_caja'), { rol: 'taller', ruc: vsId('vs_taller_ruc'), razon: vsId('vs_taller_razon'), alElegir: vsTallerElegido, alQuitar: vsSinProveedor });
+function vsSinProveedor() { seleccionarProveedorSugerido({ id: '', documento: '', razon_social: '', direccion: '' }); vsId('proveedor_msg').innerHTML = ''; }
+// el taller queda como el proveedor (validado) del movimiento; si no tiene ficha, se crea con SUNAT
+let vsTallerPedido = Promise.resolve();
+function vsTallerElegido(p) {
+    vsSinProveedor();
+    vsTallerPedido = fetch('/api/consultar_proveedor', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `numero=${encodeURIComponent(p.ruc)}&force=false` }).then(r => r.json()).then(d => {
+        if (vsId('vs_taller_ruc').value !== p.ruc) return;
+        if (d.status !== 'success') { vsTaller.limpiar(); return vsTaller.mensaje(vsEsc(d.msg || 'No se pudo validar ese RUC.')); }
+        vsTaller.poner(p.ruc, d.razon_social);
+        seleccionarProveedorSugerido({ id: d.proveedor_id, documento: p.ruc, razon_social: d.razon_social, direccion: d.direccion || '' });
+    }).catch(() => { vsTaller.limpiar(); vsTaller.mensaje('No se pudo validar el taller. Revisa tu conexión.'); });
+}
+// el bloque general de Proveedor se oculta mientras el taller y el cliente se eligen aquí
+let vsProvBloque = null;
+function vsOcultarProveedor(si) {
+    if (!vsProvBloque) {
+        const ini = vsId('label_proveedor_seccion').parentElement, fin = vsId('auditoria_proveedor'); if (!fin || ini.parentElement !== fin.parentElement) return;
+        vsProvBloque = [ini]; while (vsProvBloque[vsProvBloque.length - 1] !== fin) { const s = vsProvBloque[vsProvBloque.length - 1].nextElementSibling; if (!s) break; vsProvBloque.push(s); }
+    }
+    vsProvBloque.forEach(x => { x.hidden = si; x.classList.toggle('vs-oculto', si); });
+}
 function vsPintar() {
     const on = vsActivo();
+    vsOcultarProveedor(on);
     vsId('vs_flag').value = on ? '1' : '';
     vsId('vs_campos').style.display = on ? '' : 'none';
     vsId('bloqueVentaServicio').classList.toggle('apagado', !on);
@@ -74,8 +91,8 @@ function vsPintar() {
     vsId('vs_entrega').style.display = vsId('vs_servicio').value ? '' : 'none';
     vsId('vs_oc_caja').style.display = vsModoVenta && !vsId('bloqueReferenciaMovimiento').classList.contains('d-none') ? 'none' : '';      // en VENTA la OC va en "Orden de Compra"
     vsId('vs_ayuda').innerHTML = vsModoVenta
-        ? (on ? 'Sale <b>una sola vez</b> del stock, como está registrado. Queda anotado cómo se entregó. Abajo va el <b>taller</b> que hizo el servicio.' : 'Márcalo si compraste o tenías el material en F.N y se lo entregaste galvanizado al cliente.')
-        : on ? 'El material va al taller y de ahí al cliente: <b>no vuelve al inventario</b> (no se abre proceso por OC). En el Kardex sale como <b>VENTA</b>. Abajo, en <b>Proveedor</b>, va el <b>taller</b> que hace el servicio.'
+        ? (on ? 'Sale <b>una sola vez</b> del stock, como está registrado. Queda anotado cómo se entregó.' : 'Márcalo si compraste o tenías el material en F.N y se lo entregaste galvanizado al cliente.')
+        : on ? 'El material va al taller y de ahí al cliente: <b>no vuelve al inventario</b> (no se abre proceso por OC). En el Kardex sale como <b>VENTA</b>.'
         : 'Desmarcado: el material <b>vuelve</b> al inventario después del servicio (proceso por OC: salida → reingreso → venta final).';
     const u = vsUltimo(), b = vsId('vs_repetir');
     b.classList.toggle('d-none', !(u && vsVisible() && !vsId('vs_cliente_ruc').value));
@@ -84,22 +101,26 @@ function vsPintar() {
 function vsMostrar(mostrar, esVenta) {
     if (mostrar && !!esVenta !== vsModoVenta) { vsModoVenta = !!esVenta; vsId('vs_check').checked = !esVenta; }      // en VENTA empieza apagado
     vsId('bloqueVentaServicio').classList.toggle('d-none', !mostrar);
+    if (vsActivo()) vsEmpezar();
     vsPintar();
 }
 function vsCambio() {
-    if (vsModoVenta) {
-        if (vsActivo()) {
-            // lo que ya estaba elegido abajo era el cliente: sube a su lugar, y abajo queda el taller
-            if (vsId('stock_proveedor_id').value && !vsId('vs_cliente_ruc').value) {
-                vsProvAntes = { id: vsId('stock_proveedor_id').value, documento: vsId('input_ruc_proveedor').value, razon_social: vsId('input_razon_social_proveedor').value, direccion: vsId('input_direccion_proveedor').value };
-                vsElegirCliente(vsProvAntes.documento, vsProvAntes.razon_social);
-                seleccionarProveedorSugerido({ id: '', documento: '', razon_social: '', direccion: '' }); vsId('proveedor_msg').innerHTML = '';
-            }
-            if (!vsId('vs_servicio').value) { const g = [...vsId('vs_servicio').options].find(o => /GALVANI/i.test(o.value)); if (g) { vsId('vs_servicio').value = g.value; vsProponer(); } }
-        } else if (vsProvAntes) { seleccionarProveedorSugerido(vsProvAntes); vsProvAntes = null; vsLimpiarCliente(); }
+    if (vsActivo()) vsEmpezar();
+    else if (vsModoVenta) {      // vuelve a ser una venta normal: abajo queda el cliente, no el taller
+        const p = vsProvAntes; vsProvAntes = null; vsTaller.limpiar(); vsCliente.limpiar();
+        if (p) seleccionarProveedorSugerido(p); else vsSinProveedor();
     }
     vsPintar();
     seleccionarMotivo();     // recalcula proceso por OC, etiqueta del proveedor y documentos sugeridos
+}
+function vsEmpezar() {
+    if (!vsId('radioNacional').checked) { vsId('radioNacional').checked = true; cambioTipoProveedor(); }
+    const p = { id: vsId('stock_proveedor_id').value, documento: vsId('input_ruc_proveedor').value, razon_social: vsId('input_razon_social_proveedor').value, direccion: vsId('input_direccion_proveedor').value };
+    if (p.id && !vsId('vs_taller_ruc').value) {
+        if (!vsModoVenta) vsTaller.poner(p.documento, p.razon_social);
+        else if (!vsId('vs_cliente_ruc').value) { vsProvAntes = p; vsCliente.poner(p.documento, p.razon_social); vsSinProveedor(); }      // en una venta, lo elegido era el cliente
+    }
+    if (vsModoVenta && !vsId('vs_servicio').value) { const g = [...vsId('vs_servicio').options].find(o => /GALVANI/i.test(o.value)); if (g) { vsId('vs_servicio').value = g.value; vsProponer(); } }
 }
 // "F.N" → "GALV." y su código, si ese producto existe en el catálogo
 function vsProponer() {
@@ -128,75 +149,22 @@ function vsRecordar() {
 function vsRepetir() {
     const u = vsUltimo(); if (!u) return;
     vsId('vs_check').checked = true; vsProvAntes = null;
-    vsElegirCliente(u.ruc, u.razon); vsId('vs_servicio').value = u.servicio; vsId('vs_oc_cliente').value = u.oc;
+    vsCliente.poner(u.ruc, u.razon); vsId('vs_servicio').value = u.servicio; vsId('vs_oc_cliente').value = u.oc;
     if (u.ref && !vsId('bloqueReferenciaMovimiento').classList.contains('d-none')) vsId('stock_referencia').value = u.ref;
     if (u.os) vsElegirOS(u.os);
-    if (u.taller_id && vsId('radioNacional').checked) seleccionarProveedorSugerido({ id: u.taller_id, documento: u.taller_ruc, razon_social: u.taller, direccion: u.taller_dir });
+    if (!vsId('radioNacional').checked) { vsId('radioNacional').checked = true; cambioTipoProveedor(); }
+    if (u.taller_id) { vsTaller.poner(u.taller_ruc, u.taller); seleccionarProveedorSugerido({ id: u.taller_id, documento: u.taller_ruc, razon_social: u.taller, direccion: u.taller_dir }); }
     vsProponer(); vsCambio();
-}
-function vsLimpiarCliente() {
-    vsId('vs_cliente_ruc').value = vsId('vs_cliente_razon').value = ''; vsId('vs_cliente_elegido').classList.add('d-none'); vsId('vs_cliente_caja').style.display = '';
 }
 function vsReiniciar() {
     vsModoVenta = false; vsProvAntes = null; vsPropuesto = ''; vsPedido++; vsOsActual = null;
     document.getElementById('vs_check').checked = true;
     ['vs_servicio', 'vs_como', 'vs_sku'].forEach(i => document.getElementById(i).value = ''); document.getElementById('vs_como_info').innerHTML = '';
-    ['vs_cliente_buscar', 'vs_cliente_ruc', 'vs_cliente_razon', 'vs_oc_cliente', 'vs_os_buscar', 'vs_os_id'].forEach(i => document.getElementById(i).value = '');
-    ['vs_cliente_elegido', 'vs_os_elegida'].forEach(i => { const e = document.getElementById(i); e.classList.add('d-none'); e.innerHTML = ''; });
-    document.getElementById('vs_cliente_caja').style.display = '';
+    vsCliente.limpiar(); vsTaller.limpiar();
+    ['vs_oc_cliente', 'vs_os_buscar', 'vs_os_id'].forEach(i => document.getElementById(i).value = '');
+    ['vs_os_elegida'].forEach(i => { const e = document.getElementById(i); e.classList.add('d-none'); e.innerHTML = ''; });
     document.getElementById('vs_os_caja').style.display = '';
-    document.getElementById('vs_cliente_msg').innerHTML = '';
     vsMostrar(false);
-}
-// --- Cliente (cartera de clientes, clientes usados en órdenes o SUNAT) ---
-function vsElegirCliente(ruc, razon) {
-    document.getElementById('vs_cliente_ruc').value = ruc;
-    document.getElementById('vs_cliente_razon').value = razon;
-    document.getElementById('vs_cliente_sug').style.display = 'none';
-    document.getElementById('vs_cliente_msg').innerHTML = '';
-    document.getElementById('vs_cliente_caja').style.display = 'none';
-    const chip = document.getElementById('vs_cliente_elegido');
-    chip.innerHTML = `<i class="bi bi-person-check-fill text-success"></i><span><b>${vsEsc(razon)}</b><br><span class="text-muted">${vsEsc(ruc)}</span></span>
-        <button type="button" class="btn btn-link p-0" title="Cambiar cliente" onclick="vsQuitarCliente()"><i class="bi bi-x-circle-fill"></i></button>`;
-    chip.classList.remove('d-none');
-}
-function vsQuitarCliente() {
-    document.getElementById('vs_cliente_ruc').value = '';
-    document.getElementById('vs_cliente_razon').value = '';
-    document.getElementById('vs_cliente_elegido').classList.add('d-none');
-    document.getElementById('vs_cliente_caja').style.display = '';
-    document.getElementById('vs_cliente_buscar').focus();
-    vsPintar();
-}
-function vsPintarClientes(lista) {
-    const cont = document.getElementById('vs_cliente_sug');
-    if (!lista.length) { cont.style.display = 'none'; return; }
-    cont.innerHTML = lista.map((c, i) => `<button type="button" class="list-group-item list-group-item-action py-1 px-2" data-i="${i}">
-        <b>${vsEsc(c.ruc)}</b> — ${vsEsc(c.razon)} <span class="text-muted">· ${vsEsc(c.origen || '')}</span></button>`).join('');
-    cont.querySelectorAll('button').forEach(b => b.onclick = () => { const c = lista[+b.dataset.i]; vsElegirCliente(c.ruc, c.razon); });
-    cont.style.display = 'block';
-}
-function vsSugerirClientes(txt, sunat) {
-    clearTimeout(vsTimer);
-    const q = (txt || '').trim();
-    document.getElementById('vs_cliente_msg').innerHTML = '';
-    if (q.length < 2 && !sunat) { document.getElementById('vs_cliente_sug').style.display = 'none'; return; }
-    vsTimer = setTimeout(() => {
-        fetch(`/ordenes/api/cliente?q=${encodeURIComponent(q)}${sunat ? '&sunat=1' : ''}`).then(r => r.json()).then(d => {
-            if (d.status !== 'success') { document.getElementById('vs_cliente_msg').innerHTML = `<span class="text-danger">${vsEsc(d.msg || 'No se encontró')}</span>`; return; }
-            const lista = d.clientes || [];
-            if (sunat && lista.length === 1 && lista[0].ruc === q.replace(/\D/g, '')) return vsElegirCliente(lista[0].ruc, lista[0].razon);
-            if (sunat && !lista.length) document.getElementById('vs_cliente_msg').innerHTML = '<span class="text-danger">No se encontró ese RUC/DNI.</span>';
-            vsPintarClientes(lista);
-        }).catch(() => { document.getElementById('vs_cliente_msg').innerHTML = '<span class="text-danger">No se pudo buscar el cliente.</span>'; });
-    }, sunat ? 0 : 280);
-}
-function vsBuscarClienteSunat() {
-    const q = document.getElementById('vs_cliente_buscar').value.trim();
-    const num = q.replace(/\D/g, '');
-    if (num.length === 8 || num.length === 11) vsSugerirClientes(num, true);
-    else if (q.length >= 2) vsSugerirClientes(q);
-    else document.getElementById('vs_cliente_msg').innerHTML = '<span class="text-muted">Escribe el RUC (11), DNI (8) o el nombre del cliente.</span>';
 }
 // --- Orden de Servicio del taller ---
 function vsElegirOS(o) {
@@ -231,20 +199,21 @@ function vsBuscarOS(txt) {
     }, 250);
 }
 document.addEventListener('click', e => {
-    ['vs_cliente_sug', 'vs_os_sug'].forEach(id => {
+    ['vs_os_sug'].forEach(id => {
         const c = document.getElementById(id);
         if (c && !c.parentElement.contains(e.target)) c.style.display = 'none';
     });
 });
 function vsValidar() {
     if (!vsActivo()) return true;
+    if (!vsId('stock_proveedor_id').value) { Swal.fire('Falta el taller', 'Elige el taller que hizo el servicio: de la lista de registrados o por su RUC.', 'warning'); return false; }
     if (!document.getElementById('vs_cliente_ruc').value) {
         Swal.fire('Falta el cliente', 'Sale como venta: busca y elige el cliente al que se le vende (RUC o DNI). Si el material vuelve al inventario, desmarca "Sale como VENTA".', 'warning');
         return false;
     }
     if (vsModoVenta && !vsId('vs_servicio').value) { Swal.fire('Falta el servicio', 'Elige qué servicio tuvo el material (galvanizado, zincado...).', 'warning'); return false; }
     if (vsId('vs_servicio').value && vsId('vs_como').value.trim().length < 5) { Swal.fire('Falta cómo se entregó', 'Escribe la descripción con la que se le entregó al cliente.', 'warning'); return false; }
-    if (vsModoVenta && vsId('input_ruc_proveedor').value.trim() === vsId('vs_cliente_ruc').value) { Swal.fire('Revisa el taller', 'Abajo va el taller que hizo el servicio, no el cliente.', 'warning'); return false; }
+    if (vsModoVenta && vsId('input_ruc_proveedor').value.trim() === vsId('vs_cliente_ruc').value) { Swal.fire('Revisa el taller', 'El taller y el cliente tienen el mismo RUC.', 'warning'); return false; }
     return true;
 }
 </script>

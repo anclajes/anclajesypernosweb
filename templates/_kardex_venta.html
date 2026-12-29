@@ -67,6 +67,7 @@
 
 {# Ventana para editar después: OC del cliente, cliente y orden de servicio #}
 {% macro modal(origen) %}
+{% include '_elegir_empresa.html' %}
 <div class="modal fade" id="modalKardexVenta" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -80,29 +81,9 @@
                     <div class="small text-muted mb-2" id="kv_mov"></div>
                     <label class="small fw-bold mb-1" for="kv_srv"><i class="bi bi-gear-wide-connected"></i> Servicio que tuvo <span id="kv_srv_req"></span></label>
                     <select name="servicio_previo" id="kv_srv" class="form-select form-select-sm" onchange="kvProponer()"><option value="">-- Ninguno / no indicado --</option>{% for s in vs_servicios() %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
-                    <div id="kv_entrega"><label class="small fw-bold mt-2 mb-1" for="kv_como"><i class="bi bi-box-seam"></i> Se entregó como *</label>
-                        <textarea name="entregado_como" id="kv_como" rows="2" maxlength="500" class="form-control form-control-sm text-uppercase" oninput="if (this.value !== kvPropuesto) kvId('kv_sku').value = ''; kvInfo();"></textarea>
-                        <input type="hidden" name="entregado_sku" id="kv_sku"><div class="form-text mt-0" style="font-size:.68rem;" id="kv_info"></div></div>
                     <label class="small fw-bold mt-2 mb-1"><i class="bi bi-building-gear"></i> Taller que hizo el servicio</label>
-                    <div class="row g-2 mb-1">
-                        <div class="col-5"><input type="text" name="taller_ruc" id="kv_t_ruc" maxlength="11" inputmode="numeric" class="form-control form-control-sm" placeholder="RUC"></div>
-                        <div class="col-7"><div class="input-group input-group-sm"><input type="text" name="taller_razon" id="kv_t_razon" maxlength="200" class="form-control text-uppercase" placeholder="Razón social">
-                            <button type="button" class="btn btn-outline-primary" onclick="kvBuscarCliente('kv_t_ruc', 'kv_t_razon', 'kv_t_msg')" title="Completar con la cartera o SUNAT"><i class="bi bi-search"></i></button></div></div>
-                    </div>
-                    <div id="kv_t_msg" class="small mb-2"></div>
-                    <label class="small fw-bold mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente</label>
-                    <input type="text" name="oc_cliente" id="kv_oc" maxlength="50" class="form-control form-control-sm text-uppercase mb-1" placeholder="Ej: OC-4512 (vacío = sin OC)">
-                    <div class="form-text mb-2" style="font-size:.68rem;">Con la misma OC se agrupan todas sus salidas en el Kardex (clic en el número).</div>
-
-                    <label class="small fw-bold mb-1"><i class="bi bi-person-badge"></i> Cliente *</label>
-                    <div class="row g-2">
-                        <div class="col-5"><input type="text" name="cliente_ruc" id="kv_ruc" maxlength="11" inputmode="numeric" class="form-control form-control-sm" placeholder="RUC / DNI"></div>
-                        <div class="col-7"><div class="input-group input-group-sm"><input type="text" name="cliente_razon" id="kv_razon" maxlength="200" class="form-control text-uppercase" placeholder="Razón social">
-                            <button type="button" class="btn btn-outline-primary" onclick="kvBuscarCliente()" title="Completar con la cartera o SUNAT"><i class="bi bi-search"></i></button></div></div>
-                    </div>
-                    <div id="kv_cli_msg" class="small mt-1"></div>
-
-                    <label class="small fw-bold mt-3 mb-1"><i class="bi bi-tools"></i> Orden de Servicio del taller <span class="fw-normal text-muted">(opcional)</span></label>
+                    <input type="hidden" name="taller_ruc" id="kv_t_ruc"><input type="hidden" name="taller_razon" id="kv_t_razon"><div id="kv_t_caja"></div>
+                    <label class="small fw-bold mt-2 mb-1"><i class="bi bi-tools"></i> Orden de Servicio del taller <span class="fw-normal text-muted">(opcional)</span></label>
                     <input type="hidden" name="orden_servicio_id" id="kv_os_id">
                     <div class="position-relative" id="kv_os_caja">
                         <input type="text" id="kv_os_buscar" class="form-control form-control-sm" placeholder="Busca la OS: número, taller o servicio" autocomplete="off"
@@ -110,6 +91,14 @@
                         <div id="kv_os_sug" class="list-group position-absolute w-100 shadow-sm kv-sug" style="display:none;"></div>
                     </div>
                     <div id="kv_os_chip" class="kv-chip d-none"></div>
+                    <div id="kv_entrega"><label class="small fw-bold mt-2 mb-1" for="kv_como"><i class="bi bi-box-seam"></i> Se entregó como *</label>
+                        <textarea name="entregado_como" id="kv_como" rows="2" maxlength="500" class="form-control form-control-sm text-uppercase" oninput="if (this.value !== kvPropuesto) kvId('kv_sku').value = ''; kvInfo();"></textarea>
+                        <input type="hidden" name="entregado_sku" id="kv_sku"><div class="form-text mt-0" style="font-size:.68rem;" id="kv_info"></div></div>
+                    <label class="small fw-bold mt-2 mb-1"><i class="bi bi-person-badge"></i> Cliente al que se le vendió *</label>
+                    <input type="hidden" name="cliente_ruc" id="kv_ruc"><input type="hidden" name="cliente_razon" id="kv_razon"><div id="kv_cli_caja"></div>
+                    <label class="small fw-bold mt-2 mb-1"><i class="bi bi-receipt"></i> N° de OC del cliente</label>
+                    <input type="text" name="oc_cliente" id="kv_oc" maxlength="50" class="form-control form-control-sm text-uppercase mb-1" placeholder="Ej: OC-4512 (vacío = sin OC)">
+                    <div class="form-text mb-2" style="font-size:.68rem;">Con la misma OC se agrupan todas sus salidas en el Kardex (clic en el número).</div>
                 </div>
                 <div class="modal-footer p-2"><button type="submit" name="quitar_servicio" value="1" class="btn btn-outline-danger btn-sm" id="kv_quitar" formnovalidate title="Se marcó por error: vuelve a ser una venta normal. No cambia el stock.">No pasó por servicio</button><button class="btn btn-success flex-fill fw-bold" id="kv_btn"><i class="bi bi-save"></i> Guardar</button></div>
             </form>
@@ -119,18 +108,18 @@
 <script>
 let kvTallerRuc = '', kvTimer = null, kvMov = 0, kvPropuesto = '';
 const kvId = i => document.getElementById(i);
+const kvCliente = crearElegirEmpresa(kvId('kv_cli_caja'), { rol: 'cliente', ruc: kvId('kv_ruc'), razon: kvId('kv_razon'), manual: true });
+const kvTaller = crearElegirEmpresa(kvId('kv_t_caja'), { rol: 'taller', ruc: kvId('kv_t_ruc'), razon: kvId('kv_t_razon'), manual: true, alElegir: p => kvTallerRuc = p.ruc, alQuitar: () => kvTallerRuc = '' });
 function kvEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function kvAbrir(d) {
     const f = document.getElementById('formKardexVenta');
     f.action = `/kardex/{{ origen }}/movimiento/${d.id}/venta_servicio`;
     document.getElementById('kv_mov').textContent = `${d.sku} · salida de ${d.cant}`;
     document.getElementById('kv_oc').value = d.oc;
-    document.getElementById('kv_ruc').value = d.ruc;
-    document.getElementById('kv_razon').value = d.razon;
-    document.getElementById('kv_cli_msg').innerHTML = '';
+    if (/^\d{8}(\d{3})?$/.test(d.ruc) && d.razon) kvCliente.poner(d.ruc, d.razon); else kvCliente.limpiar();
     kvTallerRuc = d.taller_ruc || '';
     kvMov = d.id; kvPropuesto = d.como; kvId('kv_como').value = d.como; kvId('kv_sku').value = d.ent_sku;
-    kvId('kv_t_ruc').value = /^\d{8}(\d{3})?$/.test(d.taller_ruc) ? d.taller_ruc : ''; kvId('kv_t_razon').value = kvId('kv_t_ruc').value ? d.taller : ''; kvId('kv_t_msg').innerHTML = '';
+    if (/^\d{8}(\d{3})?$/.test(d.taller_ruc) && d.taller) kvTaller.poner(d.taller_ruc, d.taller); else kvTaller.limpiar();
     kvId('kv_srv_req').textContent = d.venta ? '*' : '(opcional)'; kvId('kv_quitar').style.display = d.venta && !d.nuevo ? '' : 'none';
     kvId('kv_btn').innerHTML = '<i class="bi bi-save"></i> Guardar';
     if (d.srv && ![...kvId('kv_srv').options].some(o => o.value === d.srv)) kvId('kv_srv').add(new Option(d.srv, d.srv));
@@ -140,7 +129,7 @@ function kvAbrir(d) {
     if (d.os_id) kvPonerOS(d.os_id, d.os_txt); else kvQuitarOS();
     document.getElementById('kv_btn').disabled = false;
     new bootstrap.Modal(document.getElementById('modalKardexVenta')).show();
-    setTimeout(() => document.getElementById(d.nuevo ? 'kv_t_ruc' : 'kv_oc').focus(), 350);
+    if (!d.nuevo) setTimeout(() => document.getElementById('kv_oc').focus(), 350);
 }
 function kvInfo() { const s = kvId('kv_sku').value; kvId('kv_info').innerHTML = s ? `Código equivalente: <b>${kvEsc(s)}</b> (su stock no se mueve).` : 'Solo informativo: no mueve el stock de otro código.'; }
 function kvProponer() {
@@ -179,17 +168,6 @@ function kvBuscarOS(txt) {
         cont.style.display = 'block';
     }), 250);
 }
-function kvBuscarCliente(iRuc = 'kv_ruc', iRazon = 'kv_razon', iMsg = 'kv_cli_msg') {
-    const ruc = document.getElementById(iRuc).value.replace(/\D/g, '');
-    const msg = document.getElementById(iMsg);
-    if (ruc.length !== 8 && ruc.length !== 11) { msg.innerHTML = '<span class="text-danger">Escribe el RUC (11) o DNI (8).</span>'; return; }
-    msg.innerHTML = '<span class="text-muted">Buscando...</span>';
-    fetch(`/ordenes/api/cliente?q=${ruc}&sunat=1`).then(r => r.json()).then(d => {
-        const c = (d.clientes || []).find(x => x.ruc === ruc);
-        if (c) { document.getElementById(iRazon).value = c.razon; msg.innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill"></i> ${kvEsc(c.origen)}</span>`; }
-        else msg.innerHTML = `<span class="text-danger">${kvEsc(d.msg || 'No se encontró: escribe la razón social.')}</span>`;
-    }).catch(() => { msg.innerHTML = '<span class="text-danger">No se pudo buscar.</span>'; });
-}
 document.addEventListener('click', e => {
     const c = document.getElementById('kv_os_sug');
     if (c && !c.parentElement.contains(e.target)) c.style.display = 'none';
@@ -201,7 +179,7 @@ function kvValidar(ev) {
     if (kvId('kv_t_ruc').value.trim() && kvId('kv_t_ruc').value.trim() === kvId('kv_ruc').value.trim()) { Swal.fire('Revisa el taller', 'El taller y el cliente tienen el mismo RUC.', 'warning'); return false; }
     const ruc = document.getElementById('kv_ruc').value.replace(/\D/g, '');
     if ((ruc.length !== 8 && ruc.length !== 11) || document.getElementById('kv_razon').value.trim().length < 3) {
-        Swal.fire('Falta el cliente', 'Escribe el RUC (o DNI) y la razón social del cliente.', 'warning');
+        Swal.fire('Falta el cliente', 'Elige el cliente: de la lista de registrados o por su RUC.', 'warning');
         return false;
     }
     const b = document.getElementById('kv_btn'); b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando...';

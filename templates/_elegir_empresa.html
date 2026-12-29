@@ -1,0 +1,65 @@
+{# v49.1 · Elegir una empresa por RUC / DNI o nombre: lista de registradas al entrar, búsqueda al escribir y SUNAT para una nueva.
+   Lo usan _mov_venta_servicio.html (inventario) y _kardex_venta.html (Kardex), igual para TALLER y CLIENTE.
+   crearElegirEmpresa(contenedor, {rol: 'taller'|'cliente', ruc: input oculto, razon: input oculto, manual: bool, alElegir(p), alQuitar()}) #}
+<style>
+    .ee-sug { z-index: 1066; max-height: 250px; overflow-y: auto; top: 100%; }
+    .ee-sug .cab { font-size: .66rem; font-weight: 700; color: #64748b; background: #f8fafc; padding: 3px 9px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; }
+    .ee-sug .list-group-item { font-size: .78rem; padding: 5px 9px; }
+    .ee-chip { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 5px 9px; font-size: .78rem; }
+    .ee-chip b { overflow-wrap: anywhere; }
+</style>
+<script>
+window.crearElegirEmpresa = window.crearElegirEmpresa || function (cont, C) {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const taller = C.rol === 'taller', que = taller ? 'taller' : 'cliente', varios = taller ? 'talleres' : 'clientes';
+    cont.innerHTML = `<div class="position-relative ee-caja"><div class="input-group input-group-sm">
+        <input type="text" class="form-control ee-q" placeholder="RUC${taller ? '' : ' / DNI'} o nombre del ${que}" autocomplete="off" aria-label="Buscar ${que} por RUC o nombre">
+        <button type="button" class="btn btn-outline-secondary ee-lista" title="Ver los registrados" aria-label="Ver ${varios} registrados"><i class="bi bi-list-ul"></i></button>
+        <button type="button" class="btn btn-outline-primary ee-buscar" title="Buscar en los registrados o en SUNAT" aria-label="Buscar"><i class="bi bi-search"></i></button></div>
+        <div class="list-group position-absolute w-100 shadow ee-sug" style="display:none;"></div></div>
+        <div class="ee-chip" style="display:none;"></div><div class="small mt-1 ee-msg"></div>`;
+    const el = c => cont.querySelector(c), q = el('.ee-q'), sug = el('.ee-sug'), msg = el('.ee-msg'), chip = el('.ee-chip'), caja = el('.ee-caja');
+    let timer = null, turno = 0;
+    const cerrar = () => { sug.style.display = 'none'; };
+    const mensaje = (t, tipo) => { msg.innerHTML = t ? `<span class="text-${tipo || 'danger'}">${t}</span>` : ''; };
+    function poner(ruc, razon) {
+        C.ruc.value = ruc; C.razon.value = razon; cerrar(); mensaje('');
+        chip.innerHTML = `<i class="bi ${taller ? 'bi-building-gear' : 'bi-person-check-fill'} text-success"></i><span><b>${esc(razon)}</b><br><span class="text-muted">${esc(ruc)}</span></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 ms-auto text-nowrap">Cambiar</button>`;
+        chip.querySelector('button').onclick = () => { limpiar(); if (C.alQuitar) C.alQuitar(); q.focus(); };
+        chip.style.display = ''; caja.style.display = 'none';
+    }
+    function limpiar() { turno++; clearTimeout(timer); C.ruc.value = C.razon.value = q.value = ''; chip.style.display = 'none'; caja.style.display = ''; cerrar(); mensaje(''); }
+    function elegir(p) { poner(p.ruc, p.razon); if (C.alElegir) C.alElegir(p); }
+    function buscar(sunat) {
+        const t = q.value.trim(), n = ++turno;
+        if (sunat) mensaje('<span class="spinner-border spinner-border-sm"></span> Buscando...', 'muted');
+        fetch(`/kardex/api/empresas?rol=${C.rol}&q=${encodeURIComponent(t)}${sunat ? '&sunat=1' : ''}`).then(r => r.json()).then(d => {
+            if (n !== turno) return;
+            const l = d.empresas || []; mensaje('');
+            if (sunat && l.length === 1 && l[0].ruc === t.replace(/\D/g, '')) return elegir(l[0]);
+            sug.innerHTML = `<div class="cab">${t ? (l.length ? 'Coincidencias' : 'No está registrado') : (l.length ? varios.toUpperCase() + ' REGISTRADOS · los más recientes primero' : 'Todavía no hay registrados')}</div>` +
+                l.map((p, i) => `<button type="button" class="list-group-item list-group-item-action" data-i="${i}"><b>${esc(p.razon)}</b><br><span class="text-muted">${esc(p.ruc)} · ${esc(p.origen)}</span></button>`).join('') +
+                (l.length ? '' : '<div class="list-group-item text-muted">Escribe el RUC completo y pulsa la lupa para traerlo de SUNAT.</div>');
+            sug.querySelectorAll('button').forEach(b => b.onclick = () => elegir(l[+b.dataset.i]));
+            sug.scrollTop = 0; sug.style.display = 'block';
+            if (sunat && d.msg) { cerrar(); aMano(t.replace(/\D/g, ''), d.msg); }
+        }).catch(() => { if (n === turno) mensaje('No se pudo buscar. Revisa tu conexión.'); });
+    }
+    function aMano(num, texto) {      // SUNAT no responde: donde se permite, se escribe la razón social
+        mensaje(esc(texto));
+        if (!C.manual || (num.length !== 8 && num.length !== 11)) return;
+        msg.innerHTML += `<div class="input-group input-group-sm mt-1"><input type="text" class="form-control text-uppercase" maxlength="200" placeholder="Escribe la razón social"><button type="button" class="btn btn-outline-primary">Usar</button></div>`;
+        const i = msg.querySelector('input'), usar = () => { const r = i.value.trim().toUpperCase(); if (r.length > 2) elegir({ ruc: num, razon: r }); };
+        msg.querySelector('button').onclick = usar; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); usar(); } };
+    }
+    const lupa = () => { clearTimeout(timer); const t = q.value.trim(), n = t.replace(/\D/g, ''); buscar(n.length === t.length && (n.length === 8 || n.length === 11)); };
+    q.addEventListener('input', () => { clearTimeout(timer); mensaje(''); timer = setTimeout(() => buscar(false), 250); });
+    q.addEventListener('focus', () => { if (sug.style.display === 'none') { clearTimeout(timer); timer = setTimeout(() => buscar(false), 120); } });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lupa(); } else if (e.key === 'Escape' && sug.style.display !== 'none') { e.stopPropagation(); cerrar(); } });
+    el('.ee-buscar').onclick = lupa;
+    el('.ee-lista').onclick = () => { clearTimeout(timer); if (sug.style.display !== 'none' && !q.value) return cerrar(); q.value = ''; buscar(false); };
+    document.addEventListener('click', e => { if (!caja.contains(e.target)) { clearTimeout(timer); cerrar(); } });
+    return { poner, limpiar, mensaje, enfocar: () => q.focus() };
+};
+</script>
