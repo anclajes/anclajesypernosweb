@@ -15,7 +15,11 @@
   .pal .cab .ref { width: 220px; font-weight: 600; }
   .pal .cab .alm { width: 140px; }
   .pal .lin { display: grid; grid-template-columns: minmax(180px, 1fr) 76px 86px 104px 22px; gap: 8px; padding: 6px 10px 0; align-items: end; }
-  .pal .lin + .lin label.l { display: none; }
+  .pal .lin ~ .lin label.l { display: none; }
+  .pal .sal { display: grid; grid-template-columns: minmax(180px, 1fr) 76px 86px 104px 22px; gap: 8px; padding: 4px 10px 0; align-items: center; font-size: .78rem; }
+  .pal .sal .it { text-align: right; color: #64748b; }
+  .pal .sal .st { font-weight: 700; padding-left: 9px; }
+  .pal .mm { padding: 2px 10px 0; font-size: .78rem; }
   .pal .pie { padding: 4px 10px 6px; }
   .pal .pie button { font-size: .8rem; }
   .pk details.nota summary { cursor: pointer; }
@@ -25,8 +29,10 @@
   @media (max-width: 767px) {
     .pal .lin { grid-template-columns: 1fr 1fr 1fr 22px; }
     .pal .lin .it { grid-column: 1 / -1; }
-    .pal .lin + .lin { border-top: 1px dashed #e2e8f0; margin-top: 6px; }
-    .pal .lin + .lin label.l { display: block; }
+    .pal .sal { grid-template-columns: 1fr 1fr 1fr 22px; }
+    .pal .sal .it { grid-column: 1 / -1; text-align: left; }
+    .pal .lin ~ .lin { border-top: 1px dashed #e2e8f0; margin-top: 6px; }
+    .pal .lin ~ .lin label.l { display: block; }
     .pal .cab .ref { flex: 1 1 150px; width: auto; }
     .pal .cab .alm { flex: 1 1 90px; width: auto; min-width: 0; }
     .pk .barra { padding-bottom: 14px; }
@@ -149,14 +155,43 @@ window.crearEditorPacking = function (C) {
             '<div><label class="l">Cajas</label><input class="form-control form-control-sm" inputmode="numeric" data-l="cajas" value="' + esc(l.cajas) + '"' + (d ? ' readonly' : '') + ' aria-label="Cajas"></div>' +
             '<div><label class="l">Pzas / caja</label><input class="form-control form-control-sm" inputmode="numeric" data-l="por_caja" value="' + esc(l.por_caja) + '"' + (d ? ' readonly' : '') + ' aria-label="Piezas por caja"></div>' +
             '<div><label class="l">Total piezas</label><input class="form-control form-control-sm fw-bold" inputmode="numeric" data-l="cantidad" value="' + esc(l.cantidad) + '"' + (d ? ' readonly' : '') + ' aria-label="Total de piezas"></div>' +
-            '<div>' + (d ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="lin" title="Quitar ítem"><i class="bi bi-x-lg"></i></button>') + '</div></div>';
+            '<div>' + (d ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="lin" title="Quitar ítem"><i class="bi bi-x-lg"></i></button>') + '</div></div>' +
+            (l.saldos || []).map(function (s, c) {
+              return '<div class="sal" data-b="' + b + '" data-s="' + c + '"><div class="it"><i class="bi bi-arrow-return-right"></i> Caja con otra cantidad</div><input class="form-control form-control-sm" inputmode="numeric" data-l="cajas" value="' + esc(s.cajas) + '"' + (d ? ' readonly' : '') + ' aria-label="Cuántas cajas así">' +
+                '<input class="form-control form-control-sm" inputmode="numeric" data-l="por_caja" value="' + esc(s.por_caja) + '"' + (d ? ' readonly' : '') + ' placeholder="Pzas" aria-label="Piezas en esa caja"><span class="st" data-st></span>' +
+                '<div>' + (d ? '' : '<button type="button" class="btn btn-sm btn-link text-danger p-0" data-x="qsal" title="Quitar esta caja" aria-label="Quitar esta caja"><i class="bi bi-x-lg"></i></button>') + '</div></div>';
+            }).join('') +
+            (d ? '' : '<div class="mm" data-b="' + b + '"><button type="button" class="btn btn-sm btn-link p-0" style="font-size:.78rem;" data-x="sal"><i class="bi bi-plus"></i> Caja con otra cantidad (saldo)</button> <span data-h></span></div>');
         }).join('') +
         (PUEDE ? '<div class="pie"><button type="button" class="btn btn-sm btn-link p-0" data-x="mas"><i class="bi bi-plus"></i> Otra medida en ' + (sue ? 'este bulto' : 'esta paleta') + '</button></div>' : '<div class="pb-2"></div>') + '</div>';
     }).join('') || '<div class="caja text-center text-muted">Todavía no hay paletas. Agrega la primera, o usa «Crear varias iguales» si llegaron con la misma cantidad.</div>';
     sumar();
     if (foco) { var e = document.querySelector(foco); if (e) { e.focus(); e.scrollIntoView({block: 'nearest'}); } }
   }
+  function porCajas(l) { return (l.saldos || []).reduce(function (t, s) { return t + ent(s.cajas) * ent(s.por_caja); }, ent(l.cajas) * ent(l.por_caja)); }
+  function recalcular(l, a, b) {      // total = cajas iguales + cajas con otra cantidad
+    if (!!ent(l.cajas) !== !!ent(l.por_caja) || !porCajas(l)) return;
+    l.cantidad = porCajas(l); var i = document.querySelector('.pal[data-a="' + a + '"] .lin[data-b="' + b + '"] [data-l=cantidad]'); if (i) i.value = l.cantidad;
+  }
+  // el total escrito no calza con las cajas: ¿la última trae menos?
+  function sugerir(l) {
+    var c = ent(l.cajas), p = ent(l.por_caja), t = ent(l.cantidad), d = t - c * p;
+    if (!c || !p || !t || !d || (l.saldos || []).length) return null;
+    if (d < 0 && -d < p) return {cajas: c - 1, pz: p + d, txt: 'La última caja trae ' + n(p + d)};
+    if (d > 0 && d < p) return {cajas: c, pz: d, txt: 'Hay una caja más con ' + n(d)};
+    return {txt: ''};
+  }
+  function pintarSaldos() {
+    pals.forEach(function (p, a) { p.lineas.forEach(function (l, b) {
+      var q = '.pal[data-a="' + a + '"] ', h = document.querySelector(q + '.mm[data-b="' + b + '"] [data-h]'), s = sugerir(l), suma = porCajas(l);
+      (l.saldos || []).forEach(function (x, c) { var e = document.querySelector(q + '.sal[data-b="' + b + '"][data-s="' + c + '"] [data-st]'); if (e) e.textContent = ent(x.cajas) * ent(x.por_caja) ? '+ ' + n(ent(x.cajas) * ent(x.por_caja)) : ''; });
+      if (!h) return;
+      if (s) h.innerHTML = '<span class="text-warning-emphasis ms-1"><i class="bi bi-exclamation-triangle"></i> ' + n(l.cajas) + ' × ' + n(l.por_caja) + ' = ' + n(ent(l.cajas) * ent(l.por_caja)) + ', no ' + n(l.cantidad) + '.</span>' + (s.txt ? ' <button type="button" class="btn btn-sm btn-outline-warning text-dark py-0" style="font-size:.76rem;" data-x="sug">' + s.txt + '</button>' : '');
+      else h.innerHTML = (l.saldos || []).length && !!ent(l.cajas) === !!ent(l.por_caja) && suma !== ent(l.cantidad) ? '<span class="text-danger ms-1">Las cajas suman ' + n(suma) + ' y el total dice ' + n(l.cantidad) + '.</span>' : '';
+    }); });
+  }
   function sumar() {
+    pintarSaldos();
     var tot = 0, np = 0, ns = 0, por = {};
     pals.forEach(function (p, a) { var s = 0; p.lineas.forEach(function (l) { s += ent(l.cantidad); por[ent(l.item_id)] = (por[ent(l.item_id)] || 0) + ent(l.cantidad); }); tot += s; if (p.tipo === 'PALETA') np++; else ns++;
       var t = document.querySelector('.pal[data-a="' + a + '"] [data-t]'); if (t) t.textContent = (p.lineas.length > 1 ? p.lineas.length + ' medidas · ' : '') + n(s) + ' pzas'; });
@@ -176,8 +211,9 @@ window.crearEditorPacking = function (C) {
     var a = e.target.closest('.pal'), p = a && pals[a.dataset.a]; if (!p) return; sucio = true;
     if (e.target.dataset.c) p[e.target.dataset.c] = e.target.value;
     if (e.target.dataset.l) {
-      var li = e.target.closest('.lin'), l = p.lineas[li.dataset.b]; l[e.target.dataset.l] = e.target.value;
-      if (e.target.dataset.l === 'cajas' || e.target.dataset.l === 'por_caja') { if (ent(l.cajas) && ent(l.por_caja)) { l.cantidad = ent(l.cajas) * ent(l.por_caja); li.querySelector('[data-l=cantidad]').value = l.cantidad; } }
+      var li = e.target.closest('.lin, .sal'), b = ent(li.dataset.b), l = p.lineas[b], k = e.target.dataset.l;
+      (li.dataset.s === undefined ? l : l.saldos[li.dataset.s])[k] = e.target.value;
+      if (k === 'cajas' || k === 'por_caja') recalcular(l, a.dataset.a, b);
     }
     sumar();
   });
@@ -185,6 +221,10 @@ window.crearEditorPacking = function (C) {
     var b = e.target.closest('[data-x]'); if (!b) return; var a = ent(b.closest('.pal').dataset.a), p = pals[a]; sucio = true;
     if (b.dataset.x === 'pal') pals.splice(a, 1);
     if (b.dataset.x === 'lin') { p.lineas.splice(ent(b.closest('.lin').dataset.b), 1); if (!p.lineas.length) pals.splice(a, 1); }
+    var fl = b.closest('.mm, .sal'), nl = fl ? ent(fl.dataset.b) : 0, l = p.lineas[nl];
+    if (b.dataset.x === 'sal') { l.saldos = (l.saldos || []).concat([{cajas: 1, por_caja: ''}]); return pintar('.pal[data-a="' + a + '"] .sal[data-b="' + nl + '"][data-s="' + (l.saldos.length - 1) + '"] [data-l="por_caja"]'); }
+    if (b.dataset.x === 'qsal') { l.saldos.splice(ent(fl.dataset.s), 1); recalcular(l, a, nl); }
+    if (b.dataset.x === 'sug') { var s = sugerir(l); l.cajas = s.cajas || ''; if (!s.cajas) l.por_caja = ''; l.saldos = [{cajas: 1, por_caja: s.pz}]; }
     if (b.dataset.x === 'mas') { p.lineas.push({item_id: '', cajas: '', por_caja: '', cantidad: ''}); return pintar('.pal[data-a="' + a + '"] .lin[data-b="' + (p.lineas.length - 1) + '"] select'); }
     pintar();
   });
@@ -240,6 +280,8 @@ window.crearEditorPacking = function (C) {
         ls.forEach(function (l) {
           if (!ITEMS.some(function (i) { return i.id === ent(l.item_id); })) err.push(q + ': elige el ítem de la orden.');
           else if (!(ent(l.cantidad) > 0)) err.push(q + ': escribe cuántas piezas trae.');
+          else if ((l.saldos || []).some(function (s) { return !ent(s.por_caja) !== !ent(s.cajas); })) err.push(q + ': en la caja con otra cantidad escribe cuántas piezas trae (o quítala).');
+          else if ((l.saldos || []).length && !!ent(l.cajas) === !!ent(l.por_caja) && porCajas(l) !== ent(l.cantidad)) err.push(q + ': las cajas suman ' + n(porCajas(l)) + ' y el total dice ' + n(l.cantidad) + '.');
           var k = p.tipo + '|' + num.toUpperCase() + '|' + ent(l.item_id); if (num && ent(l.item_id) && vistas[k]) err.push(q + ': tiene el mismo ítem dos veces. Súmalo en una sola línea.'); vistas[k] = 1;
         });
       });

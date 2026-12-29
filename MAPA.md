@@ -1187,6 +1187,9 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
   orden sin CO., LTD, fecha y Nº). Regla en _pk_titulo_auto / _pk_prov_corto (packing.py) y, para verlo al escribir, en _packing_editor.html:
   cambiar LAS DOS. imp_titulo_auto=1 = lo arma el servidor; si se escribe otro nombre se respeta. Sin fecha, se completa con la llegada.
   oc_form.html: el contacto del proveedor se crea / edita en el modal #mContacto, la lista se pliega al elegir uno y las cuentas van plegadas.
+- v47.4 · CAJAS CON OTRA CANTIDAD (saldo): en cada ítem de la paleta, además de "40 cajas x 100", filas de cajas menores. Se guardan en
+  oc_packing_fila.saldo ('1x60+2x35', columna nueva que se crea sola); total = todas las cajas. total_cajas y cajas_txt salen en la hoja A4
+  y en el ingreso. Si el total escrito no calza con cajas x piezas, el editor ofrece "La última caja trae N".
 
 ## Pruebas (en el entorno de Claude)
 

@@ -54,6 +54,7 @@ class OCPackingFila(db.Model):
     almacen = db.Column(db.String(100))
     cajas = db.Column(db.Integer)
     por_caja = db.Column(db.Integer)
+    saldo = db.Column(db.String(120))                                      # cajas con otra cantidad: '1x60+2x35' (v47.4)
     cantidad = db.Column(db.Integer, nullable=False)
     # ingreso al Kardex
     origen_mov = db.Column(db.String(12))
@@ -66,6 +67,21 @@ class OCPackingFila(db.Model):
         if self.tipo == 'PALETA':
             return ' + '.join('#' + x for x in (self.numero or '').split('+') if x)
         return 'Suelto ' + (self.numero or '')
+
+    @property
+    def saldos(self):
+        """Cajas menores o con saldo: [(cajas, piezas por caja), ...]."""
+        return [tuple(int(y) for y in x.split('x')) for x in (self.saldo or '').split('+') if x]
+
+    @property
+    def total_cajas(self):
+        return (self.cajas or 0) + sum(c for c, _p in self.saldos)
+
+    @property
+    def cajas_txt(self):
+        """39 cajas x 100 + 1 caja x 60"""
+        partes = ([(self.cajas, self.por_caja)] if self.cajas and self.por_caja else []) + self.saldos
+        return ' + '.join(f"{c:,} caja{'s' if c != 1 else ''} x {p:,}" for c, p in partes)
 
 
 _pk_listo = False
@@ -80,6 +96,7 @@ def _pk_asegurar():
             return False
         for modelo in (OCPacking, OCPackingFila):
             modelo.__table__.create(bind=db.engine, checkfirst=True)
+        _agregar_columnas_si_faltan('oc_packing_fila', [('saldo', 'VARCHAR(120)')])
         _pk_listo = True
     except Exception:
         db.session.rollback()
@@ -162,7 +179,7 @@ def _pk_grupos(filas):
                                                  'filas': [], 'total': 0, 'cajas': 0, 'ingresadas': 0})
         g_['filas'].append(f)
         g_['total'] += f.cantidad or 0
-        g_['cajas'] += f.cajas or 0
+        g_['cajas'] += f.total_cajas
         g_['ingresadas'] += 1 if f.mov_id else 0
     return list(res.values())
 
@@ -354,7 +371,7 @@ def _pk_datos_json(pk, num_de=None):
             'almacen': (pk.almacen if pk else None) or 'ALMACEN 2',
             'paletas': [{'tipo': g_['tipo'], 'numero': g_['numero'], 'almacen': g_['almacen'],
                          'lineas': [{'id': r.id, 'item_id': (num_de.get(r.item_id, '') if num_de is not None else r.item_id), 'cajas': r.cajas or '',
-                                     'por_caja': r.por_caja or '', 'cantidad': r.cantidad, 'ingresada': bool(r.mov_id)} for r in g_['filas']]}
+                                     'por_caja': r.por_caja or '', 'saldos': [{'cajas': c, 'por_caja': p} for c, p in r.saldos], 'cantidad': r.cantidad, 'ingresada': bool(r.mov_id)} for r in g_['filas']]}
                         for g_ in (_pk_grupos(pk.filas) if pk else [])]}
 
 
@@ -414,13 +431,22 @@ def _pk_leer(lista_items, f):
             if cajas is None or por is None or not cant:
                 errores.append(f'{quien} · ítem {it.item}: la cantidad debe ser un número entero mayor a 0.')
                 continue
+            saldos = [(_pk_int(s.get('cajas')), _pk_int(s.get('por_caja'))) for s in (x.get('saldos') or []) if s.get('cajas') or s.get('por_caja')]
+            if any(not c or not p for c, p in saldos) or len(saldos) > 8 or len('+'.join(f'{c}x{p_}' for c, p_ in saldos)) > 120:
+                errores.append(f'{quien} · ítem {it.item}: en las cajas con otra cantidad escribe cuántas cajas y cuántas piezas (máximo 8 filas).')
+                continue
+            suma = (cajas or 0) * (por or 0) + sum(c * p for c, p in saldos)
+            if saldos and bool(cajas) == bool(por) and suma != cant:
+                errores.append(f'{quien} · ítem {it.item}: las cajas suman {suma:,} y el total dice {cant:,}.')
+                continue
             clave = (tipo, numero, it.id)
             if numero and clave in vistas:
                 errores.append(f'{quien}: el ítem {it.item} está dos veces. Súmalo en una sola línea.')
                 continue
             vistas.add(clave)
             filas.append({'id': _pk_int(x.get('id')) or None, 'item': it, 'tipo': tipo, 'numero': numero, 'almacen': _pk_txt(p.get('almacen'))[:100],
-                          'cajas': cajas or None, 'por_caja': por or None, 'cantidad': cant})
+                          'cajas': cajas or None, 'por_caja': por or None, 'cantidad': cant,
+                          'saldo': '+'.join(f'{c}x{p}' for c, p in saldos)[:120] or None})
     if len(filas) > PK_MAX_FILAS:
         errores.append(f'Máximo {PK_MAX_FILAS} líneas por packing.')
     return filas, errores
@@ -508,7 +534,7 @@ def _pk_guardar(orden, pk, f, claves, avisar=True):
         it = x['item']
         o.item_id, o.item_num, o.item_codigo, o.item_desc = it.id, it.item, it.codigo, it.descripcion
         o.tipo, o.numero, o.almacen = x['tipo'], x['numero'], x['almacen'] or pk.almacen
-        o.cajas, o.por_caja, o.cantidad = x['cajas'], x['por_caja'], x['cantidad']
+        o.cajas, o.por_caja, o.saldo, o.cantidad = x['cajas'], x['por_caja'], x['saldo'], x['cantidad']
     for i, o in actuales.items():
         if i not in usados:
             pk.filas.remove(o)
@@ -622,7 +648,7 @@ def _pk_para_ingreso(orden, item, cantidad):
                 marcadas = {f.id for f in suyas}
                 break
     return [{'id': f.id, 'ref': f.nombre + (f" ({pk.doc.etiqueta_corta})" if pk.doc else ''), 'almacen': f.almacen or pk.almacen or '',
-             'cajas': f.cajas or 0, 'cantidad': f.cantidad, 'sel': f.id in marcadas, 'imp': pk.doc.info_corta if pk.doc else ''}
+             'cajas': f.total_cajas, 'cantidad': f.cantidad, 'sel': f.id in marcadas, 'imp': pk.doc.info_corta if pk.doc else ''}
             for pk, f in sorted(pend, key=lambda t: (t[0].id,) + _pk_orden_num(t[1]))]
 
 
@@ -709,10 +735,10 @@ def _pk_revertir(emp, movimiento_id):
 
 
 # ------------------------------------------------------------------ hojas A4 por paleta
-def _pk_medida(emp_txt, sku, desc, cantidad, cajas, por_caja, et, fila1, url, doc, tambien, quien, pk_txt=''):
+def _pk_medida(emp_txt, sku, desc, cantidad, cajas, detalle, et, fila1, url, doc, tambien, quien, pk_txt=''):
     return {'b': _PkNS(packing_doc=doc, cantidad_packing=None, packing_ref=None, es_lote=False, paleta_txt=''), 'id': 0,
             'sku': sku or 'SIN CÓDIGO', 'desc': (desc or '')[:120], 'empresa': emp_txt, 'fecha': hora_peru().strftime('%d/%m/%Y'),
-            'contado': f"{cantidad or 0:,}", 'lote': '', 'detalle': f"{cajas:,} cajas x {por_caja:,}" if cajas and por_caja else '',
+            'contado': f"{cantidad or 0:,}", 'lote': '', 'detalle': detalle or '',
             'cajas': f"{cajas:,}" if cajas else '', 'tambien': tambien, 'por': quien or '', 'url': url, 'cant_et': et, 'fila1': fila1, 'pk_txt': pk_txt}
 
 
@@ -776,7 +802,7 @@ def oc_packing_hojas(pk_id):
             tot = sum(x.cantidad or 0 for x in pk.filas if x.item_id == f.item_id)
             n_p = len({(x.tipo, x.numero) for x in pk.filas if x.item_id == f.item_id})
             medidas.append(_pk_medida(EMPRESAS_OC[orden.empresa or 'ANCLAJES']['corto'], (pr.sku if pr else f.item_codigo), pr.nombre if pr else f.item_desc,
-                                      pal.cantidad if pal else f.cantidad, f.cajas, f.por_caja, 'STOCK' if pal else 'SEGÚN PACKING',
+                                      pal.cantidad if pal else f.cantidad, f.total_cajas, f.cajas_txt, 'STOCK' if pal else 'SEGÚN PACKING',
                                       'STOCK AL IMPRIMIR' if pal else 'INGRESO (PACKING)', url_for('oc_packing_qr', fila_id=f.id, _external=True), pk.doc,
                                       ' · '.join(otras[:4]) + (f' · +{len(otras) - 4} más' if len(otras) > 4 else ''), session.get('nombre') or '',
                                       f"{tot:,} en {n_p} paleta(s) / bulto(s)"))
