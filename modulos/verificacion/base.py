@@ -1001,12 +1001,21 @@ def verif_bulto(bid):
                 ficha['mov_desde'] = _verif_mov_desde(b.empresa, pid, b.fecha)
             except Exception:
                 db.session.rollback()
+    # v48.2: un solo botón para pasar TODO al inventario, y qué otros productos de la verificación faltan
+    paquete, faltan_otros = None, []
+    if not b.anulado and b.producto and _verif_rol() in VERIF_ROLES_GESTION:
+        emp_, pid_ = b.empresa, b.producto.id
+        paquete = _verif_paquete(b.campana, emp_, b.producto, _verif_bultos_producto(b.campana_id, emp_, pid_))
+        db.session.commit()                                                # guarda las huellas de las fotos
+        faltan_otros = [k for k, v in _verif_falta_productos().items() if v['falta'] and v['cid'] == b.campana_id and k != (emp_, pid_)]
     misma_paleta = []
     for num in b.paletas:                                                 # v43.12: también los lotes que cubren la paleta
         for x in _verif_bultos_paleta(b.campana_id, num, b.packing_doc_id, excluir=b.id):
             if x not in misma_paleta:
                 misma_paleta.append(x)
-    return render_template('verif_bulto.html', b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
+    de_paleta = {(x.empresa, x.product_importbolts_id if x.empresa == 'IMPORTBOLTS' else x.product_id): x.sku for x in misma_paleta}
+    return render_template('verif_bulto.html', paquete=paquete, faltan_otros=len(faltan_otros),
+                           faltan_paleta=[de_paleta[k] for k in faltan_otros if k in de_paleta], b=b, c=b.campana, ficha=ficha, misma_paleta=misma_paleta,
                            puede_editar=_verif_puede_editar(b), puede_verificar=_verif_puede(),
                            inv_b=_verif_inv_por_bulto(b.campana, [b]).get(b.id), campos_txt=VERIF_CAMPOS_TXT,
                            pal_otros_picking=_verif_pal_otros_picking(b),
@@ -1693,6 +1702,13 @@ def verif_actualizar(cid, emp, pid):
     f = request.form
     accion = f.get('accion')
     destino = url_for('verif_actualizar', cid=c.id, emp=emp, pid=pid)
+    if (f.get('desde_bulto') or '').isdigit() and int(f['desde_bulto']) in {b.id for b in bultos}:      # v48.2: el botón del bulto
+        destino = url_for('verif_bulto', bid=int(f['desde_bulto']))
+        # La página pudo quedar abierta: si mientras tanto hubo una venta, otro bulto o una corrección, no se guarda lo viejo
+        if accion == 'aplicar' and es_gerencia and f.get('visto') != _verif_paquete(c, emp, prod, bultos)['visto']:
+            db.session.commit()
+            flash('No se cambió nada: el stock o los datos del producto cambiaron mientras tenías la página abierta. Ya están al día aquí; revisa y vuelve a presionar.', 'warning')
+            return redirect(destino)
     if accion == 'enviar':
         per, error = _verif_periodo(c, f.get('periodo'))
         if error:

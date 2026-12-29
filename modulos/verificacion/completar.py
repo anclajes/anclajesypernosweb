@@ -300,6 +300,8 @@ def verif_completar(cid):
                     hechos.append(f"{r['copiadas']} foto(s)" + (f", {r['quitadas']} repetida(s) quitadas" if r['quitadas'] else ''))
                     n_fotos += r['copiadas']
             if hechos:
+                if _verif_packing_historial(c, emp, prod, bultos):
+                    hechos.append('packing list')
                 for b in bultos:
                     b.anotar(session.get('nombre'), 'INVENTARIO COMPLETADO', ', '.join(hechos))
                 registrar_log(f"Completó en el inventario {VERIF_EMPRESAS[emp]} de {sku} (verificación «{c.nombre}»): " + ', '.join(hechos),
@@ -322,3 +324,95 @@ def verif_completar(cid):
     if not (listos or avisos or sin_tiempo):
         flash('No había nada que cambiar: ya estaba igual.', 'info')
     return redirect(destino)
+
+
+# ------------------------------------------------ v48.2 · un solo toque: todo lo del producto ------------------------------------------------
+def _verif_paquete(c, emp, prod, bultos):
+    """Lo que "Comparar y actualizar" trae marcado de entrada, listo para enviarlo con UN botón desde el bulto:
+    {'campos': [(nombre, valor)...] del formulario de verif_actualizar, 'textos': [lo que va a cambiar]}. Vacío = no hay nada."""
+    comp = _verif_comparacion(c, emp, prod, bultos)
+    campos, textos = [], []
+    if comp['envio']['estado'] != 'APLICADO' and comp['sugerido'] != comp['stock']:
+        campos += [('ap_stock', '1'), ('stock', comp['sugerido'])]
+        textos.append(f"Stock: {comp['stock']:,} → {comp['sugerido']:,} ({comp['sugerido'] - comp['stock']:+,}, queda en el Kardex)")
+    if comp['ubic_prop'] and comp['ubic_prop'].upper() != comp['ubic_actual'].upper():
+        campos += [('ap_ubicacion', '1'), ('ubicacion', comp['ubic_prop'])]
+        textos.append(f"Ubicación: {comp['ubic_actual'] or 'vacía'} → {comp['ubic_prop']}")
+    fe = comp['fotos_estado']
+    if fe['sugeridas']:
+        campos += [('foto', i) for i in sorted(fe['sugeridas'])]
+        textos.append(f"Fotos: +{len(fe['sugeridas'])} a la galería del producto")
+    if fe['repetidas']:
+        campos.append(('quitar_repetidas', '1'))
+        textos.append(f"Fotos: se quitan {len(fe['repetidas'])} repetida(s)")
+    if comp['imp_verif'] and not comp['imp_actual']:
+        campos += [('ap_importacion', '1'), ('importacion', '1')]
+        textos.append('Importación: se marca')
+    docs = [d for d in comp['docs'] if d.id not in comp['docs_hechos']]
+    if docs:
+        campos += [('doc', d.id) for d in docs]
+        textos.append('Packing list: ' + ', '.join(('Nº ' + d.numero_importacion) if d.numero_importacion else (d.titulo or d.nombre or '') for d in docs))
+    visto = _verif_hashlib.sha1(repr((comp['stock'], comp['total'], [b.id for b in bultos], campos)).encode()).hexdigest()
+    return {'campos': campos, 'textos': textos, 'visto': visto}
+
+
+def _verif_packing_historial(c, emp, prod, bultos):
+    """Deja en el historial del producto los packing list de sus bultos que aún no estaban. Devuelve cuántos."""
+    hechos = set()
+    for (det,) in db.session.query(VerifCambio.detalle).filter_by(empresa=emp, product_id=prod.id, campo='PACKING').all():
+        m = re.search(r'verificación #(\d+)$', det or '')
+        if m:
+            hechos.add(int(m.group(1)))
+    n = 0
+    for d in {b.packing_doc.id: b.packing_doc for b in bultos if b.packing_doc}.values():
+        if d.id not in hechos:
+            _verif_cambio(emp, prod, c, None, 'PACKING', None, d.titulo or d.nombre,
+                          f"Guardado en el historial del producto. Documento de la verificación #{d.id}", bultos)
+            n += 1
+    return n
+
+
+def _verif_falta_productos():
+    """{(empresa, product_id): {'falta': ['ubicación', 'fotos'], 'cid': verificación donde falta}} de todos los productos con
+    bultos vigentes (en g). 'falta' vacía = todo lo verificado ya está en la ficha."""
+    if 'verif_falta_prod' not in g:
+        res = {}
+        try:
+            if _asegurar_verif():
+                por_c = {}
+                for b in (VerifBulto.query.filter(VerifBulto.anulado.is_(False), VerifBulto.empresa.in_(('ANCLAJES', 'IMPORTBOLTS')))
+                          .order_by(VerifBulto.id).all()):
+                    por_c.setdefault(b.campana_id, []).append(b)
+                for bs in por_c.values():
+                    inv = _verif_inv_por_bulto(bs[0].campana, bs)
+                    for b in bs:
+                        pid = b.product_importbolts_id if b.empresa == 'IMPORTBOLTS' else b.product_id
+                        if not pid:
+                            continue
+                        it = res.setdefault((b.empresa, pid), {'falta': [], 'cid': b.campana_id, 'revision': False})
+                        it['revision'] = it['revision'] or inv[b.id]['estado'] == 'REVISION'
+                        for k in inv[b.id].get('falta') or []:
+                            if VERIF_FALTA_TXT[k] not in it['falta']:
+                                it['falta'].append(VERIF_FALTA_TXT[k])
+                                it['cid'] = b.campana_id
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Verificación: no se pudo ver qué falta pasar al inventario")
+            res = {}
+        g.verif_falta_prod = res
+    return g.verif_falta_prod
+
+
+def verif_al_dia(origen, pid):
+    """Para los inventarios: None (sin bultos vigentes) o {'falta': [...], 'url': comparar y actualizar (si su rol puede)}."""
+    try:
+        emp = 'IMPORTBOLTS' if str(origen).upper() == 'IMPORTBOLTS' else 'ANCLAJES'
+        it = _verif_falta_productos().get((emp, int(pid)))
+    except (TypeError, ValueError):
+        return None
+    if not it:
+        return None
+    return {**it, 'url': url_for('verif_actualizar', cid=it['cid'], emp=emp, pid=int(pid)) if _verif_rol() in VERIF_ROLES_GESTION else None}
+
+
+app.add_template_global(verif_al_dia, 'verif_al_dia')

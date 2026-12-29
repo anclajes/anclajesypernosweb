@@ -18,10 +18,9 @@
 
   {% if request.args.get('nuevo') or request.args.get('editado') %}
   <div class="card mt-2 mb-3" style="background:#ecfdf3;"><div class="card-body">
-    <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado' if request.args.get('nuevo') else 'Cambios guardados' }}: {{ b.numero }}</div>
+    <div class="fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i> {{ 'Bulto guardado en la verificación' if request.args.get('nuevo') else 'Cambios guardados en la verificación' }}: {{ b.numero }}</div>
     {% if b.reimprimir %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-arrow-repeat me-1"></i>La etiqueta pegada tiene los datos de antes: <b>reimprímela</b> (sale con el mismo número {{ b.numero }}) y pégala encima de la vieja.</div>{% endif %}
     {% if b.paletas %}{% set _hj0 = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}{% if _hj0.estado == 'DESACTUALIZADA' %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-file-earmark-text me-1"></i>La hoja A4 de la paleta {{ b.paleta_txt }} ya no tiene los datos de hoy (se agregó o cambió una medida): <b>reimprímela</b> y cámbiala en la mica, pasando las salidas que ya anotaron.</div>{% endif %}{% endif %}
-    {% if puede_act and inv_b and inv_b.falta %}<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i>El bulto está guardado en la verificación, pero <b>todavía no está en el inventario: {{ vm.falta_txt(inv_b) }}</b>. Para pasarlo, usa «Comparar y actualizar inventario».</div>{% endif %}
     <div class="d-grid gap-2 d-sm-flex">
       <button class="btn btn-dark btn-lg" type="button" onclick="verifImprimir([{{ b.id }}], 'etiquetas')"><i class="bi bi-printer me-1"></i> {{ 'Imprimir etiqueta' if not b.impresiones else 'Reimprimir etiqueta' }}</button>
       {% if c.abierta and puede_verificar %}
@@ -33,8 +32,49 @@
       {% if b.paletas %}{% set _hj = verif_hoja_estado(c.id, b.paletas[0], b.packing_doc_id) %}
       <a class="btn btn-outline-dark btn-lg" href="{{ url_for('verif_hoja', cid=c.id, bulto=b.id) }}" target="_blank"><i class="bi bi-file-earmark-text me-1"></i> Terminé la paleta {{ b.paleta_txt }}: hoja A4 ({{ _hj.medidas }} medida{{ 's' if _hj.medidas != 1 }})</a>
       {% endif %}
-      {% if puede_act %}<a class="btn btn-success btn-lg" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar y actualizar inventario</a>{% endif %}
     </div>
+  </div></div>
+  {% endif %}
+
+  {# v48.2 · ¿está en el inventario o no? y el botón que pasa todo de una vez #}
+  {% if inv_b and not b.anulado and inv_b.estado != 'NO_APLICA' %}
+  {% set _nada = not inv_b.falta %}
+  <div class="card mt-2 mb-3" id="vEstado" style="border-left:6px solid {{ '#198754' if _nada else '#f59e0b' }}"><div class="card-body">
+    {% if _nada %}
+    <div class="fw-bold text-success fs-5"><i class="bi bi-check-circle-fill me-1"></i> SÍ está en el inventario</div>
+    <div class="small text-muted">Stock, ubicación{{ ' y fotos' if b.fotos }} de este bulto ya están en la ficha de {{ b.sku }}.</div>
+    {% else %}
+    <div class="fw-bold fs-5" style="color:#b45309"><i class="bi bi-exclamation-triangle-fill me-1"></i> TODAVÍA NO está en el inventario</div>
+    <div class="mb-2">Falta pasar: <b>{{ vm.falta_txt(inv_b) }}</b>.{% if inv_b.estado == 'REVISION' %} Está en Revisión de Conteos.{% endif %}</div>
+    {% endif %}
+    {% if paquete and paquete.textos and not _nada %}
+      {% if session.get('role') == 'admin' %}
+      <form method="post" action="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id) }}" id="fPasar">
+        <input type="hidden" name="accion" value="aplicar"><input type="hidden" name="confirmo" value="1"><input type="hidden" name="desde_bulto" value="{{ b.id }}"><input type="hidden" name="visto" value="{{ paquete.visto }}">
+        {% for k, v in paquete.campos %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <div class="d-grid gap-2 d-sm-flex">
+          <button class="btn btn-success btn-lg" id="bPasar"><i class="bi bi-cloud-check me-1"></i> Pasar todo al inventario</button>
+          <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Comparar antes</a>
+        </div>
+      </form>
+      <script>
+      document.getElementById('fPasar').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var f = this, caja = document.createElement('ul'); caja.className = 'text-start small';
+        {{ paquete.textos|tojson }}.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; caja.appendChild(li); });
+        Swal.fire({ title: '¿Pasar al inventario?', html: caja, icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, pasar todo',
+                    cancelButtonText: 'Volver', confirmButtonColor: '#198754' })
+          .then(function (r) {
+            if (!r.isConfirmed) return;
+            var bt = document.getElementById('bPasar'); bt.disabled = true;
+            bt.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Pasando…'; f.submit();
+          });
+      });
+      </script>
+      {% else %}<div class="small text-muted">Gerencia lo pasa al inventario. <a href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}">Comparar y enviar a revisión</a></div>{% endif %}
+    {% elif paquete and not _nada %}<a class="btn btn-success" href="{{ url_for('verif_actualizar', cid=c.id, emp=b.empresa, pid=b.producto.id, volver=url_for('verif_bulto', bid=b.id)) }}"><i class="bi bi-arrow-left-right me-1"></i> Revisar qué falta</a>
+    {% endif %}
+    {% if faltan_otros %}<div class="small mt-2 pt-2 border-top"><i class="bi bi-list-check me-1"></i>{% if faltan_paleta %}De esta misma paleta también falta{{ 'n' if faltan_paleta|length > 1 }}: <b>{{ faltan_paleta|join(', ') }}</b>. {% endif %}En toda la verificación falta{{ 'n' if faltan_otros > 1 }} {{ faltan_otros }} producto{{ 's' if faltan_otros > 1 }} más: <a href="{{ url_for('verif_completar', cid=c.id) }}">ver y pasar</a></div>{% endif %}
   </div></div>
   {% endif %}
 

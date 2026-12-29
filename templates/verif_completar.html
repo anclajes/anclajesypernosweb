@@ -24,7 +24,7 @@
 <div class="vc">
   <a href="{{ url_for('verif_campana', cid=c.id) }}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> {{ c.nombre }}</a>
   <h3 class="fw-bold mt-2 mb-1">Completar lo que faltó</h3>
-  <p class="text-muted">Productos verificados con datos que no están en el inventario. La ubicación y las fotos se pasan juntas desde aquí;
+  <p class="text-muted">Productos verificados con datos que no están en el inventario. La ubicación, las fotos y el packing list se pasan juntos desde aquí;
     el stock se revisa uno por uno, porque pudo haber ventas después del conteo.</p>
 
   {% if not filas %}

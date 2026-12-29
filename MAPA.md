@@ -1217,6 +1217,11 @@ intacto (código, tablas Order/OrderDetail, picking, dashboards): solo salió de
     fotos terminen de reducirse (antes podían quedarse fuera).
   · base.html: el color del aviso sale de la CATEGORÍA de flash (antes todo salía verde salvo que dijera "error"); se muestran uno tras otro y
     los errores / advertencias duran 10 s.
+- v48.2 · ¿ESTÁ O NO EN EL INVENTARIO? Guardar un bulto NO toca la ficha: IMPORTACIÓN Nº, proveedor, fecha, PDF y las cantidades por paleta que se ven en
+  el inventario salen de la verificación. Para que no parezca actualizado: etiqueta del inventario "CONTADO · FALTA PASAR: …" (ámbar, abre
+  Comparar) o "VERIFICADO Y ACTUALIZADO" (`verif_al_dia` / `_verif_falta_productos`, una vez por página en g). En el bulto, tarjeta #vEstado
+  "SÍ está" / "TODAVÍA NO está" con el botón "Pasar todo al inventario" (solo admin): `_verif_paquete` arma los mismos campos que Comparar trae
+  marcados y los envía a verif_actualizar con `desde_bulto` y `visto` (si algo cambió con la página abierta, no guarda y avisa). Completar también deja el packing list en el historial (`_verif_packing_historial`).
 
 ## Pruebas (en el entorno de Claude)
 
