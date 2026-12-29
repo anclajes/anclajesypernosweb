@@ -320,10 +320,16 @@ def insumos_ingreso_guardar():
           + '.' + (' Sin N° de factura: puedes agregarlo después en el ingreso.' if not numero_factura else ''))
     if pend_hechos:
         flash('🔁 Se descontaron salidas PENDIENTES (material que ya se había entregado): ' + '; '.join(pend_hechos) + '.')
-    herr = [i['ins'].codigo for i in items if (i['ins'].categoria or '').upper() == 'HERRAMIENTAS']
-    if herr:      # v30: las herramientas no se gastan: se pasan al registro de herramientas (cada unidad con su código)
-        flash(f'🔨 {", ".join(herr[:4])}{"…" if len(herr) > 4 else ""} son HERRAMIENTAS: pásalas al registro de herramientas '
-              '(Insumos → Herramientas → "Pasar desde el stock de insumos") para controlar quién las tiene.')
+    # v42: las HERRAMIENTAS CON CÓDIGO entran al stock como cualquier insumo; la codificación (marca, modelo, serie, código HER) se hace
+    # DESPUÉS, dentro de Insumos → Herramientas → "Por codificar" (no al ingresar la OC). Aquí solo se avisa.
+    herr = [i['ins'].codigo for i in items if i['ins'].control == 'ACTIVO']
+    if herr:
+        flash(f'🔨 {", ".join(herr[:4])}{"…" if len(herr) > 4 else ""} son herramientas con código: quedaron en Insumos → Herramientas → '
+              '"Por codificar" para ponerles marca, modelo, serie y su código HER cuando las revises.')
+    por_clasif = [i['ins'].codigo for i in items if not i['ins'].control]
+    if por_clasif:
+        flash(f'🏷️ {", ".join(por_clasif[:4])}{"…" if len(por_clasif) > 4 else ""}: falta decir si se gastan o son herramientas con código '
+              '(Insumos → Herramientas → Clasificar).')
     return redirect(url_for('insumos_ingreso_detalle', ingreso_id=ing.id))
 
 
@@ -682,6 +688,10 @@ def _salida_insumos_crear(f, antes_de_commit=None):
             continue
         if emp not in EMPRESAS_INSUMOS:
             errores.append(f'Fila {n} ({ins.codigo}): elige de qué inventario sale.')
+            continue
+        if ins.control == 'ACTIVO':      # v42: un taladro no "se gasta": se presta desde Herramientas (queda quién lo tiene)
+            errores.append(f'Fila {n} ({ins.codigo}): es una HERRAMIENTA CON CÓDIGO, no sale como consumo. Pásala al registro '
+                           f'(Insumos → Herramientas → Por codificar) y préstala desde ahí.')
             continue
         if cs is None or cs <= 0:
             errores.append(f'Fila {n} ({ins.codigo}): la cantidad solicitada debe ser mayor a 0.')

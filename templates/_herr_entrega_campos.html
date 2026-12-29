@@ -1,0 +1,52 @@
+{#- v42 · campos de una ENTREGA de herramienta(s): préstamo o dotación, a quién / qué área, fecha para devolver.
+    Lo usan la ficha (una) y la lista (varias). Espera: trabajadores, areas, tipos_asig, condiciones, hoy, sufijo (para ids únicos). -#}
+{% set sx = sufijo|default('') %}
+<div class="d-flex gap-2 mb-2">
+    {% for k, t in tipos_asig.items() %}
+    <label class="btn btn-sm btn-outline-{{ 'primary' if k == 'PRESTAMO' else 'dark' }} flex-fill text-start">
+        <input type="radio" name="tipo" value="{{ k }}" class="form-check-input me-1" {{ 'checked' if loop.first }} onchange="herrTipo('{{ sx }}')">
+        <b>{{ t.txt }}</b><div class="fw-normal" style="font-size:.7rem;">{{ t.ayuda }}</div></label>
+    {% endfor %}
+</div>
+<label class="small fw-bold">¿Quién la recibe? <span id="herrReq{{ sx }}">*</span></label>
+<select name="trabajador_id" class="form-select mb-2" id="herrTrab{{ sx }}"><option value="">— Elige —</option>
+    {% for t in trabajadores %}<option value="{{ t.id }}">{{ t.nombre }}{{ (' · ' ~ t.area.nombre) if t.area }}</option>{% endfor %}</select>
+<div class="row g-2 mb-2">
+    <div class="col-7"><label class="small fw-bold">Área</label><select name="area_id" class="form-select form-select-sm" id="herrAreaSel{{ sx }}"><option value="">La del trabajador</option>
+        {% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select>
+        <div class="form-text" id="herrAreaAyuda{{ sx }}" style="display:none;">En dotación puedes dejarla solo al área (sin persona).</div></div>
+    <div class="col-5"><label class="small fw-bold">Cómo se entrega</label><select name="condicion" class="form-select form-select-sm">
+        {% for k, t in condiciones.items() if k != 'MALOGRADA' %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>
+</div>
+<div id="herrFecha{{ sx }}" class="mb-2">
+    <label class="small fw-bold">¿Hasta cuándo? <span class="fw-normal text-muted">(opcional: si se pasa, sale como vencido)</span></label>
+    <div class="d-flex flex-wrap gap-1 align-items-center">
+        {% for n, t in [(0, 'Hoy'), (1, 'Mañana'), (7, '1 semana'), (30, '1 mes')] %}
+        <button type="button" class="btn btn-sm btn-light border py-0" onclick="herrDias('{{ sx }}', {{ n }})">{{ t }}</button>{% endfor %}
+        <input type="date" name="devolver_hasta" id="herrHasta{{ sx }}" min="{{ hoy.isoformat() }}" class="form-control form-control-sm" style="width:150px;">
+        <button type="button" class="btn btn-sm btn-link py-0" onclick="document.getElementById('herrHasta{{ sx }}').value = ''">sin fecha</button>
+    </div>
+</div>
+<input name="nota" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Nota (opcional): para qué trabajo, accesorios que lleva…">
+<script>
+window.herrTipo = window.herrTipo || function (sx) {
+    const f = document.getElementById('herrTrab' + sx).form;
+    const dot = f.querySelector('input[name=tipo]:checked').value === 'DOTACION';
+    document.getElementById('herrFecha' + sx).style.display = dot ? 'none' : '';
+    document.getElementById('herrAreaAyuda' + sx).style.display = dot ? '' : 'none';
+    document.getElementById('herrReq' + sx).textContent = dot ? '(o solo el área)' : '*';
+    if (dot) document.getElementById('herrHasta' + sx).value = '';
+};
+window.herrDias = window.herrDias || function (sx, n) {
+    const d = new Date(); d.setDate(d.getDate() + n);
+    document.getElementById('herrHasta' + sx).value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+window.herrValidar = window.herrValidar || function (form) {
+    const dot = form.querySelector('input[name=tipo]:checked').value === 'DOTACION';
+    if (!form.trabajador_id.value && !(dot && form.area_id.value)) {
+        alert(dot ? 'Elige la persona o el área que se queda con la herramienta.' : 'Elige a quién se presta.');
+        return false;
+    }
+    return true;
+};
+</script>

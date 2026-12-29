@@ -32,7 +32,8 @@
                 <tr class="{{ 'opacity-50' if not i.activo }}">
                     <td class="ps-3 fw-bold text-nowrap">{{ i.codigo }}</td>
                     <td>{{ i.descripcion }}</td>
-                    <td>{{ i.categoria or '-' }}</td>
+                    <td>{{ i.categoria or '-' }}{% if i.control == 'ACTIVO' %} <span class="badge text-bg-primary" title="Herramienta con código: se presta y se devuelve"><i class="bi bi-hammer"></i> con código</span>
+                        {% elif not i.control %} <span class="badge text-bg-warning" title="Falta decir si se gasta o es herramienta con código (Herramientas → Clasificar)">por clasificar</span>{% endif %}</td>
                     <td>{{ i.unidad }}</td>
                     {% for clave, e in empresas.items() %}{% set s = stocks.get(i.id, {}).get(clave) %}
                     <td class="text-center num">{{ s.stock_actual|cant if s else '0' }}</td>
@@ -41,7 +42,7 @@
                     <td class="pe-3 text-end text-nowrap">
                         {% if puede_editar %}
                         <button class="btn btn-sm btn-outline-primary py-0" title="Editar"
-                                onclick="abrirInsumo({{ {'id': i.id, 'codigo': i.codigo, 'descripcion': i.descripcion, 'categoria': i.categoria or '', 'unidad': i.unidad or ''}|tojson|forceescape }})"><i class="bi bi-pencil"></i></button>
+                                onclick="abrirInsumo({{ {'id': i.id, 'codigo': i.codigo, 'descripcion': i.descripcion, 'categoria': i.categoria or '', 'unidad': i.unidad or '', 'control': i.control or ''}|tojson|forceescape }})"><i class="bi bi-pencil"></i></button>
                         <button class="btn btn-sm btn-outline-secondary py-0" title="Activar / desactivar" onclick="toggleInsumo({{ i.id }})"><i class="bi {{ 'bi-toggle-on' if i.activo else 'bi-toggle-off' }}"></i></button>
                         <button class="btn btn-sm btn-outline-danger py-0" title="Borrar" onclick="borrarInsumo({{ i.id }}, {{ (i.codigo ~ ' — ' ~ i.descripcion)|tojson|forceescape }})"><i class="bi bi-trash"></i></button>
                         {% endif %}

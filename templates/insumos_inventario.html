@@ -110,7 +110,7 @@
                 <tr class="{{ 'opacity-50' if not f.i.activo }}">
                     <td class="ps-3 fw-bold text-nowrap"><a class="text-dark text-decoration-none" href="{{ url_for('insumos_ficha', insumo_id=f.i.id, empresa=empresa) }}" title="Lotes, precios e historial">{{ f.i.codigo }}</a></td>
                     <td>{{ f.i.descripcion }}{% if not f.i.activo %} <span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
-                    <td><span class="badge bg-light text-dark border">{{ f.i.categoria or '-' }}</span></td>
+                    <td><span class="badge bg-light text-dark border">{{ f.i.categoria or '-' }}</span>{% if f.i.control == 'ACTIVO' %} <i class="bi bi-hammer text-primary" title="Herramienta con código: pásala al registro de herramientas"></i>{% endif %}</td>
                     <td class="text-center text-nowrap"><span class="stock-chip num {{ 'bajo' if f.bajo }} {{ 'cero' if not f.stock }}">{{ f.stock|cant }}</span> <span class="text-muted">{{ f.i.unidad }}</span>{{ camino.badge(ec, f.i.id) }}
                         {% if f.stock_sc > 0.000001 %}<div><a href="{{ url_for('insumos_ingresos', empresa=empresa, pend=1) }}" class="badge text-decoration-none" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-size:.62rem;" title="Lotes con precio pendiente: no suman al valor hasta que se les ponga el precio">{{ f.stock_sc|cant }} sin precio</a></div>{% endif %}</td>
                     <td class="text-center num">{{ f.minimo|cant if f.minimo else '-' }}</td>
@@ -124,7 +124,7 @@
                     <td class="text-end num fw-semibold text-nowrap">{% if f.valor or f.valor_usd %}{% if f.valor or not f.valor_usd %}<div>{{ f.valor|soles }}</div>{% endif %}{% if f.valor_usd %}<div style="color:#0f766e;">US$ {{ '{:,.2f}'.format(f.valor_usd) }}</div>{% endif %}{% else %}-{% endif %}</td>
                     <td class="text-muted">{{ f.s.almacen if f.s and f.s.almacen else '-' }}</td>
                     <td class="pe-3 text-end text-nowrap">
-                        {% if puede_editar and (f.i.categoria or '')|upper == 'HERRAMIENTAS' and f.stock >= 1 %}<a class="btn btn-sm btn-outline-primary py-0" title="Pasar al registro de herramientas (activos): cada unidad con su código, para controlar quién la tiene" href="{{ url_for('herramientas_desde_insumos', insumo_id=f.i.id, empresa=empresa) }}"><i class="bi bi-hammer"></i></a>{% endif %}
+                        {% if puede_editar and f.i.control == 'ACTIVO' and f.stock >= 1 %}<a class="btn btn-sm btn-outline-primary py-0" title="Pasar al registro de herramientas (activos): cada unidad con su código, para controlar quién la tiene" href="{{ url_for('herramientas_desde_insumos', insumo_id=f.i.id, empresa=empresa) }}"><i class="bi bi-hammer"></i></a>{% endif %}
                         <a class="btn btn-sm btn-outline-success py-0" title="Lotes, precios e historial" href="{{ url_for('insumos_ficha', insumo_id=f.i.id, empresa=empresa) }}"><i class="bi bi-tags"></i></a>
                         <a class="btn btn-sm btn-outline-secondary py-0" title="Kardex" href="{{ url_for('insumos_kardex', empresa=empresa, insumo_id=f.i.id) }}"><i class="bi bi-clock-history"></i></a>
                         {% if puede_editar %}

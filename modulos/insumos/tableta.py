@@ -276,7 +276,7 @@ def tableta_datos():
             'insumos': [{'id': i.id, 'codigo': i.codigo, 'descripcion': i.descripcion, 'unidad': i.unidad or '', 'categoria': i.categoria or 'OTROS',
                          'hay': round(tot.get(i.id, 0), 3), 'por': por_emp.get(i.id, {})}
                         for i in Insumo.query.filter_by(activo=True).order_by(Insumo.descripcion).all()
-                        if (i.categoria or '').upper() != 'HERRAMIENTAS'],
+                        if i.control != 'ACTIVO' and (i.categoria or '').upper() != CATEGORIA_HERR_ANTIGUA],   # v42: las herramientas menores SÍ (se gastan)
             'top': _insumos_frecuentes(), 'firma': _firma_tableta()}
 
 

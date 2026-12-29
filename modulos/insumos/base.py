@@ -42,7 +42,8 @@ ROLES_INSUMOS_REVIERTEN = ['admin', 'logistica', 'almacen']
 CATALOGOS_INSUMOS = {'INSUMO_CATEGORIA': 'Categorías', 'INSUMO_UNIDAD': 'Unidades de medida',
                      'INSUMO_MOTIVO': 'Necesario para (motivos)', 'INSUMO_ALMACEN': 'Almacenes / ubicaciones'}
 _INSUMOS_INICIALES = {
-    'INSUMO_CATEGORIA': ['EPP / SEGURIDAD', 'LIMPIEZA', 'OFICINA', 'HERRAMIENTAS', 'REPUESTOS', 'LUBRICANTES', 'SOLDADURA', 'ELÉCTRICOS'],
+    'INSUMO_CATEGORIA': ['EPP / SEGURIDAD', 'LIMPIEZA', 'OFICINA', 'HERRAMIENTAS MENORES', 'EQUIPOS Y HERRAMIENTAS', 'REPUESTOS', 'LUBRICANTES',
+                         'SOLDADURA', 'ELÉCTRICOS'],
     'INSUMO_UNIDAD': ['UND', 'PAR', 'CAJA', 'PAQUETE', 'KG', 'LT', 'GLN', 'MT', 'ROLLO'],
     'INSUMO_MOTIVO': ['PRODUCCIÓN', 'MANTENIMIENTO DE MÁQUINAS', 'MEJORA DE INFRAESTRUCTURA', 'LIMPIEZA',
                       'SEGURIDAD (EPP)', 'OFICINA / ADMINISTRATIVO'],
@@ -51,6 +52,33 @@ _INSUMOS_INICIALES = {
 _AREAS_INICIALES = ['PRODUCCIÓN', 'ALMACÉN', 'MANTENIMIENTO', 'ADMINISTRACIÓN', 'VENTAS', 'LOGÍSTICA']
 FORMATO_SALIDA_DEF = {'codigo': 'LAL-FO-0001', 'version': '01'}
 _insumos_ok = False
+
+# v42 · HERRAMIENTAS EN DOS TIPOS. Lo decide el campo insumo.control (no el texto de la categoría):
+#   CONSUMO = herramienta menor que se gasta (cúter, wincha, discos, brocas...): stock y salida normal, aparece en la tableta.
+#   ACTIVO  = equipo / herramienta con código HER que se presta y se devuelve (taladro, amoladora...): pasa al registro de herramientas.
+#   None    = POR CLASIFICAR (lo que estaba en la antigua categoría "HERRAMIENTAS"): Insumos → Herramientas → Clasificar.
+# La categoría solo pone el valor por defecto al crear o al cambiarla; en el maestro se puede elegir a mano.
+CATEGORIA_HERR_CONSUMO = 'HERRAMIENTAS MENORES'
+CATEGORIA_HERR_ACTIVO = 'EQUIPOS Y HERRAMIENTAS'
+CATEGORIA_HERR_ANTIGUA = 'HERRAMIENTAS'
+CONTROLES_INSUMO = {'CONSUMO': 'Se gasta (salida normal)', 'ACTIVO': 'Herramienta con código (se presta y se devuelve)'}
+
+
+def _control_por_categoria(categoria):
+    c = ' '.join((categoria or '').split()).upper()
+    if c == CATEGORIA_HERR_ACTIVO:
+        return 'ACTIVO'
+    if c == CATEGORIA_HERR_ANTIGUA:
+        return None
+    return 'CONSUMO'
+
+
+def _es_herr_activo(ins):
+    return bool(ins) and getattr(ins, 'control', None) == 'ACTIVO'
+
+
+app.add_template_global(_es_herr_activo, 'es_herr_activo')
+app.add_template_global(CATEGORIA_HERR_ACTIVO, 'CATEGORIA_HERR_ACTIVO')
 
 
 def _agregar_columnas_si_faltan(tabla, columnas):
@@ -111,6 +139,8 @@ def _asegurar_insumos():
     _agregar_columnas_si_faltan('insumo_salida_detalle', [('cantidad_pendiente', 'FLOAT DEFAULT 0'), ('pendiente_empresa', 'VARCHAR(15)'),
                                                           ('pendiente_oc_id', 'INTEGER'), ('pendiente_nota', 'VARCHAR(255)'),
                                                           ('regulariza_detalle_id', 'INTEGER')])
+    # v42: cómo se controla cada insumo (CONSUMO / ACTIVO = herramienta con código)
+    _agregar_columnas_si_faltan('insumo', [('control', 'VARCHAR(10)')])
     from sqlalchemy import inspect as sa_inspect
     if 'insumo_proveedor_id' not in {c['name'] for c in sa_inspect(db.engine).get_columns('insumo_ingreso')}:
         es_pg = db.engine.dialect.name == 'postgresql'

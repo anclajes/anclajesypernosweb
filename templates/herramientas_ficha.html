@@ -22,23 +22,30 @@
         <div class="small text-muted">{{ h.codigo }} · <span class="fw-bold" style="color: {{ em.get('color', '#334155') }};">{{ em.get('corto', h.empresa) }}</span>{{ (' · ' ~ h.categoria) if h.categoria }}</div>
         <h4 class="fw-bold mb-1">{{ h.nombre }}</h4>
         <span class="hf-est"><i class="bi {{ e.icono }}"></i> {{ e.txt }}</span>
-        {% if h.estado == 'ASIGNADA' %}<span class="ms-2">a <b>{{ h.asignado_a.nombre if h.asignado_a else '-' }}</b>{{ (' · ' ~ h.area.nombre) if h.area }} desde {{ h.fecha_asignacion.strftime('%d/%m/%Y') if h.fecha_asignacion }}</span>{% endif %}
+        {% if h.estado == 'ASIGNADA' %}<span class="ms-2">{{ (tipos_asig[h.tipo_asignacion].txt|lower ~ ' a') if h.tipo_asignacion in tipos_asig else 'a' }} <b>{{ herr_quien(h) }}</b> desde {{ h.fecha_asignacion.strftime('%d/%m/%Y') if h.fecha_asignacion }}</span>
+            {% if h.devolver_hasta %}<span class="ms-2 small {{ 'text-danger fw-bold' if vencida else 'text-muted' }}"><i class="bi bi-alarm"></i> {{ 'debía volver el' if vencida else 'vuelve el' }} {{ h.devolver_hasta.strftime('%d/%m/%Y') }}</span>{% endif %}{% endif %}
+        {% if h.estado == 'EN_REPARACION' and (h.reparacion_taller or h.fecha_reparacion) %}<span class="ms-2 small text-muted"><i class="bi bi-shop"></i> {{ h.reparacion_taller or 'taller' }}{{ (' desde ' ~ h.fecha_reparacion.strftime('%d/%m/%Y')) if h.fecha_reparacion }}</span>{% endif %}
         {% if vida and h.estado != 'DE_BAJA' %}<span class="ms-2 small {{ 'text-warning-emphasis fw-bold' if vida.cumplida }}"><i class="bi bi-hourglass"></i> vida útil {{ 'cumplida el' if vida.cumplida else 'hasta' }} {{ vida.fin.strftime('%d/%m/%Y') }}</span>{% endif %}
     </div>
     {% if h.foto_s3_key %}<a href="{{ url_for('herramientas_archivo', herr_id=h.id, mov_id=0, cual='foto') }}" target="_blank"><img src="{{ url_for('herramientas_archivo', herr_id=h.id, mov_id=0, cual='foto') }}" alt="" style="height:80px; border-radius:10px; object-fit:cover;"></a>{% endif %}
     {% if puede_editar and h.estado != 'DE_BAJA' %}
     <div class="d-flex flex-wrap gap-2">
         {% if h.estado == 'DISPONIBLE' %}
-        <button class="btn btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#mPrestar"><i class="bi bi-person-badge"></i> Prestar</button>
-        <form method="POST" action="{{ url_for('herramientas_reparacion', herr_id=h.id) }}" onsubmit="const n = prompt('¿Qué tiene? (opcional)'); if (n === null) return false; this.nota.value = n; return true;">
-            <input type="hidden" name="nota"><button class="btn btn-outline-warning"><i class="bi bi-wrench-adjustable"></i> A reparación</button></form>
+        <button class="btn btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#mPrestar"><i class="bi bi-person-badge"></i> Entregar</button>
+        <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#mMalograda"><i class="bi bi-exclamation-triangle"></i> Está malograda</button>
+        <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#mReparar"><i class="bi bi-wrench-adjustable"></i> A reparación</button>
         {% elif h.estado == 'ASIGNADA' %}
         <button class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#mDevolver"><i class="bi bi-box-arrow-in-down"></i> Recibir devolución</button>
+        <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#mPrestar" title="Pasa directo a otra persona / área (sin volver al almacén)"><i class="bi bi-arrow-left-right"></i> Pasar a otro</button>
+        {% if h.asignado_a_id or h.area_id %}<a class="btn btn-outline-dark" target="_blank" href="{{ url_for('herramientas_constancia', trabajador_id=h.asignado_a_id) if h.asignado_a_id else url_for('herramientas_constancia', area_id=h.area_id) }}"><i class="bi bi-printer"></i> Constancia</a>{% endif %}
+        {% elif h.estado == 'MALOGRADA' %}
+        <button class="btn btn-warning fw-bold" data-bs-toggle="modal" data-bs-target="#mReparar"><i class="bi bi-wrench-adjustable"></i> Mandar a reparar</button>
+        <form method="POST" action="{{ url_for('herramientas_malograda', herr_id=h.id) }}" onsubmit="const n = prompt('¿Qué se revisó? (opcional)'); if (n === null) return false; this.nota.value = n; return true;">
+            <input type="hidden" name="accion" value="ok"><input type="hidden" name="nota"><button class="btn btn-outline-success"><i class="bi bi-check2-circle"></i> Está bien</button></form>
         {% elif h.estado == 'EN_REPARACION' %}
-        <form method="POST" action="{{ url_for('herramientas_reparacion', herr_id=h.id) }}"><input type="hidden" name="vuelve" value="1">
-            <button class="btn btn-success fw-bold"><i class="bi bi-check2-circle"></i> Volvió de reparación</button></form>
+        <button class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#mVolvio"><i class="bi bi-check2-circle"></i> Volvió del taller</button>
         {% endif %}
-        {% if h.estado in ['DISPONIBLE', 'ASIGNADA', 'EN_REPARACION'] %}
+        {% if h.estado in ['DISPONIBLE', 'ASIGNADA', 'EN_REPARACION', 'MALOGRADA'] %}
         <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#mBaja"><i class="bi bi-x-octagon"></i> {{ 'Dar de baja' if puede_baja else 'Pedir baja' }}</button>
         {% endif %}
         <button class="btn btn-light border" data-bs-toggle="modal" data-bs-target="#mEditar"><i class="bi bi-pencil"></i> Editar</button>
@@ -59,6 +66,9 @@
         <input type="hidden" name="nota"><button class="btn btn-sm btn-outline-secondary">Rechazar</button></form>
     {% endif %}
 </div>
+{% elif h.estado == 'MALOGRADA' %}
+<div class="alert d-flex gap-2 align-items-center small" style="background:#fff7ed; border:1px solid #fdba74; color:#7c2d12;">
+    <i class="bi bi-exclamation-triangle-fill fs-5"></i><div><b>Malograda, por evaluar.</b> Decide: <b>mandarla a reparar</b>, <b>pedir su baja</b> si no tiene arreglo, o marcar que <b>está bien</b> si al revisarla funciona.</div></div>
 {% elif h.estado == 'DE_BAJA' %}
 <div class="alert alert-secondary small"><i class="bi bi-x-octagon"></i> <b>De baja</b> desde el {{ h.fecha_baja.strftime('%d/%m/%Y') if h.fecha_baja }}
     ({{ motivos_baja.get(h.baja_motivo, h.baja_motivo or '') }}{{ (': ' ~ h.baja_detalle) if h.baja_detalle }}) · pidió {{ h.baja_pedida_por or '-' }}, aprobó {{ h.baja_aprobada_por or '-' }}.</div>
@@ -76,6 +86,7 @@
                 <div class="col-6"><div class="hf-dato">Vida útil</div>{{ (h.vida_util_meses ~ ' meses') if h.vida_util_meses else '—' }}</div>
                 <div class="col-6"><div class="hf-dato">Garantía</div>{{ ('hasta ' ~ h.garantia_hasta.strftime('%d/%m/%Y')) if h.garantia_hasta else '—' }}</div>
                 <div class="col-6"><div class="hf-dato">Origen</div>{{ 'Pasó desde el stock de insumos' if h.origen == 'INSUMOS' else 'Registrada a mano' }}</div>
+                {% if costo_rep %}<div class="col-6"><div class="hf-dato">Gastado en reparaciones</div><b>S/ {{ '{:,.2f}'.format(costo_rep) }}</b></div>{% endif %}
                 <div class="col-12"><div class="hf-dato">Proveedor / factura</div>{{ h.proveedor or '—' }}{{ (' · ' ~ h.factura) if h.factura }}</div>
                 {% if h.observacion %}<div class="col-12"><div class="hf-dato">Observación</div>{{ h.observacion }}</div>{% endif %}
                 <div class="col-12 text-muted" style="font-size:.7rem;">Registrada por {{ h.creado_por or '-' }} el {{ h.fecha_creacion.strftime('%d/%m/%Y') if h.fecha_creacion }}</div>
@@ -108,12 +119,13 @@
         <div class="card border-0 shadow-sm"><div class="card-body">
             <div class="fw-bold mb-2"><i class="bi bi-clock-history"></i> Historial</div>
             <div class="hf-linea">
-            {% for m in movs %}{% set c = {'ASIGNACION': '#1d4ed8', 'DEVOLUCION': '#15803d', 'REPARACION': '#b45309', 'REPARADA': '#15803d', 'BAJA_PEDIDA': '#dc2626', 'BAJA': '#475569', 'BAJA_RECHAZADA': '#64748b', 'ALTA': '#6b21a8'}.get(m.tipo, '#94a3b8') %}
+            {% for m in movs %}{% set c = {'ASIGNACION': '#1d4ed8', 'TRASPASO': '#1d4ed8', 'DEVOLUCION': '#15803d', 'MALOGRADA': '#c2410c', 'REVISADA': '#15803d', 'REPARACION': '#b45309', 'REPARADA': '#15803d', 'BAJA_PEDIDA': '#dc2626', 'BAJA': '#475569', 'BAJA_RECHAZADA': '#64748b', 'ALTA': '#6b21a8'}.get(m.tipo, '#94a3b8') %}
                 <div class="hf-ev" style="--c: {{ c }};">
                     <div><b style="color: {{ c }};">{{ tipos_mov.get(m.tipo, m.tipo) }}</b>{% if m.trabajador %} · {{ m.trabajador.nombre }}{% endif %}{% if m.area %} <span class="text-muted">({{ m.area.nombre }})</span>{% endif %}
                         {% if m.condicion %}<span class="badge text-bg-light border ms-1">{{ condiciones.get(m.condicion, m.condicion) }}</span>{% endif %}</div>
                     <div class="text-muted" style="font-size:.72rem;">{{ m.fecha.strftime('%d/%m/%Y %H:%M') if m.fecha }} · {{ m.usuario or '-' }}</div>
                     {% if m.nota %}<div style="overflow-wrap:anywhere;">{{ m.nota }}</div>{% endif %}
+                    {% if m.taller or m.costo %}<div class="small"><i class="bi bi-shop"></i> {{ m.taller or '' }}{% if m.costo %} · costo <b>S/ {{ '{:,.2f}'.format(m.costo) }}</b>{% endif %}</div>{% endif %}
                     {% if m.firma_s3_key %}<a class="small me-2" target="_blank" href="{{ url_for('herramientas_archivo', herr_id=h.id, mov_id=m.id, cual='firma') }}"><i class="bi bi-pen"></i> firma</a>{% endif %}
                     {% if m.foto_s3_key %}<a class="small" target="_blank" href="{{ url_for('herramientas_archivo', herr_id=h.id, mov_id=m.id, cual='foto') }}"><i class="bi bi-image"></i> evidencia</a>{% endif %}
                 </div>
@@ -124,28 +136,20 @@
 </div>
 
 {% if puede_editar and h.estado != 'DE_BAJA' %}
-{#- PRESTAR -#}
+{#- ENTREGAR (o pasar a otro, si ya está en uso) -#}
 <div class="modal fade" id="mPrestar" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-<form method="POST" action="{{ url_for('herramientas_asignar', herr_id=h.id) }}" onsubmit="return firmaAntes(this, padPrestar)">
+<form method="POST" action="{{ url_for('herramientas_asignar', herr_id=h.id) }}" onsubmit="if (!herrValidar(this)) return false; return firmaAntes(this, padPrestar)">
     <input type="hidden" name="firma_png">
-    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-person-badge"></i> Prestar {{ h.codigo }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-person-badge"></i> {{ 'Pasar ' ~ h.codigo ~ ' a otra persona / área' if h.estado == 'ASIGNADA' else 'Entregar ' ~ h.codigo }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
-        <label class="small fw-bold">¿A quién? *</label>
-        <select name="trabajador_id" class="form-select mb-2" required><option value="">— Elige —</option>
-            {% for t in trabajadores %}<option value="{{ t.id }}">{{ t.nombre }}{{ (' · ' ~ t.area.nombre) if t.area }}</option>{% endfor %}</select>
-        <div class="row g-2 mb-2">
-            <div class="col-7"><label class="small fw-bold">Área</label><select name="area_id" class="form-select form-select-sm"><option value="">La del trabajador</option>
-                {% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select></div>
-            <div class="col-5"><label class="small fw-bold">Cómo se entrega</label><select name="condicion" class="form-select form-select-sm">
-                {% for k, t in condiciones.items() if k != 'MALOGRADA' %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></div>
-        </div>
-        <input name="nota" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Nota (opcional): para qué trabajo, accesorios que lleva…">
+        {% if h.estado == 'ASIGNADA' %}<div class="small text-muted mb-2">Ahora la tiene <b>{{ herr_quien(h) }}</b>. Pasa directo al nuevo responsable (queda en el historial).</div>{% endif %}
+        {% with sufijo='F' %}{% include '_herr_entrega_campos.html' %}{% endwith %}
         <div class="d-flex justify-content-between"><label class="small fw-bold">Firma de quien la recibe <span class="fw-normal">(opcional)</span></label>
             <button type="button" class="btn btn-sm btn-link p-0" onclick="padPrestar.limpiar()">Borrar</button></div>
         <canvas class="pad-firma" id="padPrestar"></canvas>
     </div>
     <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-        <button class="btn btn-primary btn-sm fw-bold"><i class="bi bi-check2"></i> Prestar</button></div>
+        <button class="btn btn-primary btn-sm fw-bold"><i class="bi bi-check2"></i> {{ 'Pasar' if h.estado == 'ASIGNADA' else 'Entregar' }}</button></div>
 </form></div></div></div>
 
 {#- DEVOLVER -#}
@@ -157,8 +161,9 @@
         <label class="small fw-bold">¿Cómo vuelve? *</label>
         <div class="d-flex gap-2 mb-2">{% for k, t in condiciones.items() %}
             <label class="btn btn-sm btn-outline-{{ 'success' if k == 'BUENA' else 'warning' if k == 'CON_DESGASTE' else 'danger' }}"><input type="radio" name="condicion" value="{{ k }}" class="form-check-input me-1" {{ 'checked' if loop.first }}> {{ t }}</label>{% endfor %}</div>
-        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="a_reparacion" value="1" id="chkRep">
-            <label class="form-check-label small" for="chkRep">Pasa a <b>reparación</b> (si está malograda pero tiene arreglo). Si ya no sirve, luego pide su baja.</label></div>
+        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="a_reparacion" value="1" id="chkRep" onchange="document.getElementById('bxTallerDev').style.display = this.checked ? '' : 'none'">
+            <label class="form-check-label small" for="chkRep">Pasa directo a <b>reparación</b>. Si vuelve <b>malograda</b> y no lo marcas, queda como “Malograda” (por evaluar).</label></div>
+        <input name="taller" id="bxTallerDev" style="display:none;" class="form-control form-control-sm mb-2 text-uppercase" maxlength="150" placeholder="Taller / técnico (opcional)">
         <input name="nota" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Nota (opcional)">
         <div class="d-flex justify-content-between"><label class="small fw-bold">Firma de quien la devuelve <span class="fw-normal">(opcional)</span></label>
             <button type="button" class="btn btn-sm btn-link p-0" onclick="padDevolver.limpiar()">Borrar</button></div>
@@ -166,6 +171,52 @@
     </div>
     <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
         <button class="btn btn-success btn-sm fw-bold"><i class="bi bi-check2"></i> Recibir</button></div>
+</form></div></div></div>
+
+{#- v42 · REPORTAR MALOGRADA (estaba en almacén) -#}
+<div class="modal fade" id="mMalograda" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="POST" action="{{ url_for('herramientas_malograda', herr_id=h.id) }}" enctype="multipart/form-data">
+    <input type="hidden" name="accion" value="reportar">
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle"></i> {{ h.codigo }} está malograda</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="small text-muted mb-2">Ya no se podrá entregar hasta que se repare o se revise. Si no tiene arreglo, pide su baja.</div>
+        <input name="nota" class="form-control form-control-sm mb-2" maxlength="300" placeholder="¿Qué tiene? Ej: no prende, carbones gastados">
+        <label class="small fw-bold">Foto <span class="fw-normal">(opcional)</span></label>
+        <input type="file" name="foto" class="form-control form-control-sm" accept="image/*,application/pdf">
+    </div>
+    <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-warning btn-sm fw-bold">Marcar malograda</button></div>
+</form></div></div></div>
+
+{#- v42 · MANDAR A REPARAR -#}
+<div class="modal fade" id="mReparar" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="POST" action="{{ url_for('herramientas_reparacion', herr_id=h.id) }}">
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-wrench-adjustable"></i> Mandar {{ h.codigo }} a reparar</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <input name="taller" class="form-control form-control-sm mb-2 text-uppercase" maxlength="150" placeholder="Taller / técnico (opcional)">
+        <input name="nota" class="form-control form-control-sm" maxlength="300" placeholder="¿Qué tiene? (opcional)">
+    </div>
+    <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-warning btn-sm fw-bold">A reparación</button></div>
+</form></div></div></div>
+
+{#- v42 · VOLVIÓ DEL TALLER -#}
+<div class="modal fade" id="mVolvio" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="POST" action="{{ url_for('herramientas_reparacion', herr_id=h.id) }}">
+    <input type="hidden" name="vuelve" value="1">
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-check2-circle"></i> {{ h.codigo }} volvió{{ (' de ' ~ h.reparacion_taller) if h.reparacion_taller }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="d-flex gap-2 mb-2">
+            <label class="btn btn-sm btn-outline-success flex-fill"><input type="radio" name="resultado" value="OK" class="form-check-input me-1" checked> Quedó bien</label>
+            <label class="btn btn-sm btn-outline-danger flex-fill"><input type="radio" name="resultado" value="SIN_ARREGLO" class="form-check-input me-1"> No tuvo arreglo</label>
+        </div>
+        <div class="row g-2">
+            <div class="col-5"><label class="small fw-bold">Costo (S/)</label><input name="costo" type="number" step="0.01" min="0" class="form-control form-control-sm" placeholder="opcional"></div>
+            <div class="col-7"><label class="small fw-bold">Nota</label><input name="nota" class="form-control form-control-sm" maxlength="300" placeholder="Qué se cambió (opcional)"></div>
+        </div>
+    </div>
+    <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-success btn-sm fw-bold">Guardar</button></div>
 </form></div></div></div>
 
 {#- BAJA -#}

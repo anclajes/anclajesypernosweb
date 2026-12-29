@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Constancia de cargo · {{ t.nombre if t else 'Área ' ~ a.nombre }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{#- v42 · ruta herramientas_constancia: hoja para imprimir (o guardar como PDF) y firmar. Página sola, sin base.html. -#}
+<style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 12px; margin: 0; background: #f1f5f9; }
+    .hoja { background: #fff; max-width: 820px; margin: 16px auto; padding: 28px 32px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    .cab { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid {{ emp.color }}; padding-bottom: 10px; margin-bottom: 14px; }
+    .cab img { height: 54px; }
+    .cab .t { flex: 1; }
+    .cab h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
+    .cab .emp { font-size: 11px; color: #475569; }
+    .cab .fecha { font-size: 11px; text-align: right; color: #475569; }
+    .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; margin-bottom: 12px; }
+    .datos b { display: inline-block; min-width: 80px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
+    th { background: #f1f5f9; text-align: left; font-size: 10.5px; text-transform: uppercase; color: #334155; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: top; }
+    td.n { text-align: right; white-space: nowrap; }
+    .comp { font-size: 11.5px; line-height: 1.5; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; background: #f8fafc; }
+    .comp ol { margin: 4px 0 0 18px; padding: 0; }
+    .firmas { display: flex; gap: 40px; margin-top: 56px; }
+    .firmas div { flex: 1; text-align: center; border-top: 1px solid #0f172a; padding-top: 4px; font-size: 11px; }
+    .pie { margin-top: 18px; font-size: 9.5px; color: #64748b; text-align: center; }
+    .barra { max-width: 820px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: flex-end; }
+    .barra button, .barra a { font: inherit; font-weight: 700; border: 1px solid #0f172a; background: #0f172a; color: #fff; padding: 7px 14px; border-radius: 8px; cursor: pointer; text-decoration: none; }
+    .barra a { background: #fff; color: #0f172a; }
+    @media print { body { background: #fff; } .hoja { box-shadow: none; margin: 0; max-width: none; padding: 0; } .barra { display: none; } }
+</style>
+</head>
+<body>
+<div class="barra"><a href="{{ url_for('herramientas_lista', trabajador_id=t.id) if t else url_for('herramientas_lista', area_id=a.id) }}">← Volver</a>
+    <button onclick="window.print()">Imprimir / guardar PDF</button></div>
+<div class="hoja">
+    <div class="cab">
+        <img src="{{ url_for('static', filename='img/' ~ emp.logo) }}" alt="">
+        <div class="t"><h1>CONSTANCIA DE ENTREGA Y CARGO DE HERRAMIENTAS</h1>
+            <div class="emp">{{ emp.nombre if emp_key else 'Anclajes y Pernos SAC · Import Bolts SAC' }}</div></div>
+        <div class="fecha">Lima, {{ ahora.strftime('%d/%m/%Y') }}<br>{{ ahora.strftime('%H:%M') }}</div>
+    </div>
+    <div class="datos">
+        {% if t %}
+        <div><b>Trabajador:</b> {{ t.nombre }}</div>
+        <div><b>DNI / código:</b> {{ t.dni or t.codigo or '______________' }}</div>
+        <div><b>Cargo:</b> {{ t.cargo or '—' }}</div>
+        <div><b>Área:</b> {{ t.area.nombre if t.area else '—' }}</div>
+        {% else %}
+        <div><b>Área:</b> {{ a.nombre }}</div>
+        <div><b>Responsable:</b> ______________________________</div>
+        {% endif %}
+    </div>
+    <div>Recibe a su cargo las siguientes herramientas de la empresa, en el estado indicado:</div>
+    <table>
+        <thead><tr><th>Código</th><th>Herramienta</th><th>Marca / modelo / serie</th><th>Entregada</th><th>Tipo</th><th>Estado</th><th class="n">Valor ref.</th></tr></thead>
+        <tbody>
+        {% for h in hs %}{% set ult = entregas.get(h.id) %}
+        <tr>
+            <td style="white-space:nowrap;"><b>{{ h.codigo }}</b></td>
+            <td>{{ h.nombre }}</td>
+            <td>{{ [h.marca, h.modelo]|select|join(' · ') or '—' }}{{ (' · S/N ' ~ h.serie) if h.serie }}</td>
+            <td>{{ h.fecha_asignacion.strftime('%d/%m/%Y') if h.fecha_asignacion }}</td>
+            <td>{{ tipos_asig[h.tipo_asignacion].txt if h.tipo_asignacion in tipos_asig else 'Préstamo' }}{{ (' hasta ' ~ h.devolver_hasta.strftime('%d/%m/%Y')) if h.devolver_hasta }}</td>
+            <td>{{ condiciones.get(ult.condicion, 'Buena') if ult and ult.condicion else 'Buena' }}</td>
+            <td class="n">{% if h.valor is not none %}{{ 'US$' if h.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(h.valor) }}{% else %}—{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center; color:#64748b; padding:16px;">No tiene herramientas a su cargo en este momento.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <div class="comp"><b>{{ 'El trabajador' if t else 'El responsable del área' }} declara haberlas recibido en el estado indicado y se compromete a:</b>
+        <ol>
+            <li>Usarlas solo para las labores de la empresa y según sus indicaciones de uso y seguridad.</li>
+            <li>Cuidarlas y guardarlas adecuadamente, sin prestarlas a terceros sin aviso a Almacén.</li>
+            <li>Informar de inmediato a Almacén cualquier daño, falla, pérdida o robo.</li>
+            <li>Devolverlas cuando Almacén lo solicite, al terminar el préstamo o al dejar de laborar en la empresa.</li>
+        </ol>
+    </div>
+    <div class="firmas">
+        <div>{{ t.nombre if t else 'Responsable del área ' ~ a.nombre }}<br>Recibe conforme{% if t %}<br>DNI: {{ t.dni or t.codigo or '' }}{% endif %}</div>
+        <div>{{ session.get('nombre', '') or 'Almacén' }}<br>Entrega (Almacén)</div>
+    </div>
+    <div class="pie">{{ hs|length }} herramienta(s) · generado por el sistema el {{ ahora.strftime('%d/%m/%Y %H:%M') }} · el historial de cada herramienta (con sus firmas) queda en el sistema.</div>
+</div>
+</body>
+</html>

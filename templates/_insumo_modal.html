@@ -29,6 +29,14 @@
                         <select name="unidad" id="ins_uni" class="form-select" required><option value="">—</option>
                             {% for u in unidades %}<option value="{{ u.valor }}">{{ u.valor }}</option>{% endfor %}</select></div>
                 </div>
+                {#- v42 · cómo se controla: se gasta o es herramienta con código (lo pone la categoría; se puede cambiar) -#}
+                <div class="mt-2" id="insControl"><label class="small fw-bold">¿Cómo se controla?</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <label class="btn btn-sm btn-outline-secondary flex-fill text-start"><input type="radio" name="control" value="CONSUMO" class="form-check-input me-1">
+                            <b>Se gasta</b><div class="fw-normal" style="font-size:.7rem;">Salida normal (cúter, wincha, discos, EPP…)</div></label>
+                        <label class="btn btn-sm btn-outline-primary flex-fill text-start"><input type="radio" name="control" value="ACTIVO" class="form-check-input me-1">
+                            <b><i class="bi bi-hammer"></i> Herramienta con código</b><div class="fw-normal" style="font-size:.7rem;">Se presta y se devuelve (taladro, amoladora…)</div></label>
+                    </div></div>
                 <div class="ins-sim" id="insSim"><div class="tit"><i class="bi bi-search"></i> Ya existen estos parecidos — revisa que no sea el mismo</div><div id="insSimLista"></div></div>
                 <div class="mt-2"><label class="small fw-bold">Código interno <span class="text-muted fw-normal">(opcional: vacío = automático, ej. INS-00025)</span></label>
                     <input name="codigo" id="ins_codigo" class="form-control text-uppercase" maxlength="50" placeholder="Ej: EPP-GUANTE-01"></div>
@@ -66,6 +74,12 @@
     }
     id('ins_desc').addEventListener('input', similares);
     id('ins_cat').addEventListener('change', similares);
+    // v42: la categoría "{{ CATEGORIA_HERR_ACTIVO }}" marca "Herramienta con código"; las demás, "Se gasta" (se puede cambiar a mano)
+    function ponerControl(v) { document.querySelectorAll('#formInsumo input[name=control]').forEach(r => { r.checked = r.value === v; }); }
+    id('ins_cat').addEventListener('change', () => {
+        const c = id('ins_cat').value.trim().toUpperCase();
+        ponerControl(c === {{ CATEGORIA_HERR_ACTIVO|tojson }} ? 'ACTIVO' : (c === 'HERRAMIENTAS' ? '' : 'CONSUMO'));
+    });
     window.abrirInsumo = function (datos) {
         const d = datos || {};
         id('tituloInsumo').textContent = d.id ? 'Editar insumo' : 'Nuevo insumo';
@@ -74,6 +88,7 @@
         id('ins_desc').value = d.descripcion || '';
         id('ins_cat').value = d.categoria || '';
         id('ins_uni').value = d.unidad || '';
+        ponerControl(d.id ? (d.control || '') : 'CONSUMO');
         id('insSim').style.display = 'none';
         (bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(id('modalInsumo')) : new bootstrap.Modal(id('modalInsumo'))).show();
         if (d.descripcion) similares();

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Herramientas{% endblock %}
-{% block subtitle %}Registro de herramientas (activos): quién las tiene y en qué estado están{% endblock %}
+{% block subtitle %}Herramientas con código: quién las tiene y en qué estado están{% endblock %}
 {% block content %}
 {% include '_insumos_nav.html' %}
 {#- v30 · modulos/insumos/herramientas.py -#}
@@ -14,32 +14,48 @@
     .her-t td { vertical-align: middle; font-size: .84rem; }
     .her-cod { font-weight: 800; font-variant-numeric: tabular-nums; text-decoration: none; }
     .her-emp { font-size: .62rem; font-weight: 800; color: #fff; border-radius: 5px; padding: 0 6px; }
+    .her-tipo { font-size: .62rem; font-weight: 800; border-radius: 5px; padding: 0 6px; border: 1px solid #cbd5e1; color: #334155; background: #f8fafc; }
+    .her-venc { color: #b91c1c; font-weight: 800; }
+    .her-barra { position: sticky; bottom: 10px; z-index: 20; display: none; }
+    .pad-firma { width: 100%; height: 150px; border: 1.5px dashed #94a3b8; border-radius: 10px; background: #fff; display: block; }
 </style>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <div class="me-auto small text-muted">Una herramienta <b>no se gasta</b>: se presta y se devuelve. Cada una tiene su código, su empresa, su orden de compra (si vino de una) y su historial.
-        Solo deja de estar activa cuando se da de <b>baja</b> (la aprueba Logística o Gerencia).</div>
+    <div class="me-auto small text-muted">Aquí van las herramientas <b>con código</b> (taladro, amoladora…): se entregan, se devuelven y duran.
+        Las <b>herramientas menores</b> (cúter, wincha, discos…) se gastan: van por <a href="{{ url_for('insumos_salidas') }}">Salidas</a> y la tableta.</div>
     {% if puede_editar %}
-    <a href="{{ url_for('herramientas_desde_insumos') }}" class="btn btn-sm btn-outline-primary fw-bold"><i class="bi bi-box-arrow-right"></i> Pasar desde el stock de insumos
+    <a href="{{ url_for('herramientas_clasificar') }}" class="btn btn-sm btn-outline-warning fw-bold text-dark"><i class="bi bi-tags"></i> Clasificar
+        {% if por_clasificar %}<span class="badge bg-danger">{{ por_clasificar|length }}</span>{% endif %}</a>
+    <a href="{{ url_for('herramientas_desde_insumos') }}" class="btn btn-sm btn-outline-primary fw-bold"><i class="bi bi-upc-scan"></i> Por codificar
         {% if pend_insumos %}<span class="badge bg-danger">{{ pend_insumos|sum(attribute=2)|cant }}</span>{% endif %}</a>
     <a href="{{ url_for('herramientas_nueva') }}" class="btn btn-sm btn-success fw-bold"><i class="bi bi-plus-circle"></i> Registrar herramienta</a>
     {% endif %}
 </div>
 
+{% if por_clasificar and puede_editar %}
+<a class="alert d-flex flex-wrap gap-2 align-items-center py-2 small text-decoration-none" style="background:#fffbeb; border:1px solid #fcd34d; color:#78350f;" href="{{ url_for('herramientas_clasificar') }}">
+    <i class="bi bi-tags-fill fs-5"></i>
+    <span class="flex-fill"><b>{{ por_clasificar|length }} ítem(s)</b> de la antigua categoría HERRAMIENTAS sin clasificar
+        ({% for i in por_clasificar[:4] %}{{ i.descripcion }}{{ ', ' if not loop.last }}{% endfor %}{{ '…' if por_clasificar|length > 4 }}).
+        Di cuáles <b>se gastan</b> y cuáles llevan <b>código</b>: ya viene una sugerencia marcada.</span>
+    <span class="btn btn-sm btn-warning fw-bold">Clasificar</span></a>
+{% endif %}
 {% if pend_insumos and puede_editar %}
 <a class="alert d-flex flex-wrap gap-2 align-items-center py-2 small text-decoration-none" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a;" href="{{ url_for('herramientas_desde_insumos') }}">
-    <i class="bi bi-info-circle-fill fs-5"></i>
-    <span class="flex-fill">Hay <b>{{ pend_insumos|sum(attribute=2)|cant }} unidad(es)</b> de la categoría HERRAMIENTAS en el stock de insumos
+    <i class="bi bi-upc-scan fs-5"></i>
+    <span class="flex-fill">Por codificar: <b>{{ pend_insumos|sum(attribute=2)|cant }} unidad(es)</b> de herramientas con código en el stock de insumos
         ({% for i, e, q in pend_insumos[:4] %}{{ i.codigo }} {{ empresas[e].corto }} ×{{ q|cant }}{{ ', ' if not loop.last }}{% endfor %}{{ '…' if pend_insumos|length > 4 }}).
-        Pásalas al registro para controlar quién las tiene.</span>
-    <span class="btn btn-sm btn-primary">Pasarlas</span></a>
+        Pásalas al registro (con su serie) para controlar quién las tiene.</span>
+    <span class="btn btn-sm btn-primary">Codificar</span></a>
 {% endif %}
 
 <div class="row g-2 mb-3">
     {% for k, t, n, c in [('activas', 'Activas', kpi.activas, '#0f172a'), ('DISPONIBLE', 'En almacén', kpi.disponibles, estados.DISPONIBLE.color),
-                         ('ASIGNADA', 'Prestadas', kpi.prestadas, estados.ASIGNADA.color), ('EN_REPARACION', 'En reparación', kpi.reparacion, estados.EN_REPARACION.color),
+                         ('ASIGNADA', 'En uso', kpi.prestadas, estados.ASIGNADA.color), ('vencidas', 'Préstamos vencidos', kpi.vencidas, '#b91c1c'),
+                         ('MALOGRADA', 'Malogradas', kpi.malogradas, estados.MALOGRADA.color), ('EN_REPARACION', 'En reparación', kpi.reparacion, estados.EN_REPARACION.color),
                          ('BAJA_PEDIDA', 'Bajas por aprobar', kpi.bajas_pend, estados.BAJA_PEDIDA.color)] %}
-    <div class="col-6 col-md"><a class="her-kpi {{ 'on' if estado == k and not vida }}" href="{{ url_for('herramientas_lista', estado=k, empresa=empresa) }}">
-        <div class="ins-dato">{{ t }}</div><div class="n" style="color: {{ c }};">{{ n }}</div></a></div>
+    <div class="col-6 col-md"><a class="her-kpi {{ 'on' if estado == k and not vida }}" href="{{ url_for('herramientas_lista', estado=k, empresa=empresa) }}"
+        {% if k == 'vencidas' %}title="Préstamos cuya fecha para devolver ya pasó"{% endif %}>
+        <div class="ins-dato">{{ t }}</div><div class="n" style="color: {{ c if n or k == 'activas' else '#94a3b8' }};">{{ n }}</div></a></div>
     {% endfor %}
     <div class="col-6 col-md"><a class="her-kpi {{ 'on' if vida }}" href="{{ url_for('herramientas_lista', vida=1, empresa=empresa) }}" title="Se cumplió la vida útil que se le puso">
         <div class="ins-dato">Vida útil cumplida</div><div class="n {{ 'text-warning' if kpi.vida }}">{{ kpi.vida }}</div></a></div>
@@ -49,29 +65,47 @@
 
 <form class="row g-2 align-items-end mb-2" method="GET">
     <input type="hidden" name="estado" value="{{ estado }}">
-    <div class="col-12 col-md-4"><input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Código, nombre, marca, serie o quién la tiene"></div>
+    <div class="col-12 col-md-3"><input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Código, nombre, marca, serie o quién la tiene"></div>
     <div class="col-6 col-md-2"><select name="empresa" class="form-select form-select-sm" onchange="this.form.submit()"><option value="TODAS">Todas las empresas</option>
         {% for k, e in empresas.items() %}<option value="{{ k }}" {{ 'selected' if k == empresa }}>{{ e.corto }}</option>{% endfor %}</select></div>
-    <div class="col-6 col-md-3"><select name="trabajador_id" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">Cualquier trabajador</option>
+    <div class="col-6 col-md-2"><select name="trabajador_id" class="form-select form-select-sm" onchange="this.form.area_id.value=''; this.form.submit()"><option value="">Cualquier trabajador</option>
         {% for t in trabajadores %}<option value="{{ t.id }}" {{ 'selected' if t.id == trabajador_id }}>{{ t.nombre }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><select name="area_id" class="form-select form-select-sm" onchange="this.form.trabajador_id.value=''; this.form.submit()"><option value="">Cualquier área</option>
+        {% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if a.id == area_id }}>{{ a.nombre }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><select class="form-select form-select-sm" onchange="location.href='?estado=' + this.value + '&empresa={{ empresa }}'">
         <option value="activas" {{ 'selected' if estado == 'activas' }}>Activas</option>{% for k, e in estados.items() %}<option value="{{ k }}" {{ 'selected' if estado == k }}>{{ e.txt }}</option>{% endfor %}
+        <option value="vencidas" {{ 'selected' if estado == 'vencidas' }}>Préstamos vencidos</option>
         <option value="todas" {{ 'selected' if estado == 'todas' }}>Todas (con las de baja)</option></select></div>
-    <div class="col-6 col-md-1"><button class="btn btn-sm btn-dark w-100"><i class="bi bi-search"></i></button></div>
+    <div class="col-12 col-md-1"><button class="btn btn-sm btn-dark w-100"><i class="bi bi-search"></i></button></div>
 </form>
+
+{% if sel_trab or sel_area %}
+<div class="card border-0 shadow-sm mb-2"><div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center small">
+    <i class="bi bi-person-badge fs-5 text-primary"></i>
+    <div class="me-auto">Herramientas a cargo de <b>{{ sel_trab.nombre if sel_trab else 'el área ' ~ sel_area.nombre }}</b>:
+        <b>{{ filas|selectattr('h.estado', 'equalto', 'ASIGNADA')|list|length }}</b> en uso.</div>
+    <a class="btn btn-sm btn-outline-dark fw-bold" target="_blank"
+       href="{{ url_for('herramientas_constancia', trabajador_id=sel_trab.id) if sel_trab else url_for('herramientas_constancia', area_id=sel_area.id) }}"><i class="bi bi-printer"></i> Constancia de cargo</a>
+</div></div>
+{% endif %}
 
 <div class="card border-0 shadow-sm"><div class="table-responsive">
 <table class="table table-hover mb-0 her-t">
-    <thead class="table-light"><tr><th class="ps-3">Código</th><th>Herramienta</th><th>Empresa</th><th>Estado</th><th>Quién la tiene / dónde</th><th class="text-end">Valor</th><th>Vida útil</th><th class="pe-3">Origen</th></tr></thead>
+    <thead class="table-light"><tr>{% if puede_editar %}<th class="ps-3" style="width:30px;"><input type="checkbox" class="form-check-input" title="Marcar todas" onchange="document.querySelectorAll('.her-chk').forEach(c => { c.checked = this.checked; }); herrSel();"></th>{% endif %}<th class="{{ '' if puede_editar else 'ps-3' }}">Código</th><th>Herramienta</th><th>Empresa</th><th>Estado</th><th>Quién la tiene / dónde</th><th class="text-end">Valor</th><th>Vida útil</th><th class="pe-3">Origen</th></tr></thead>
     <tbody>
     {% for f in filas %}{% set h = f.h %}{% set e = estados[h.estado] %}{% set em = empresas.get(h.empresa, {}) %}
     <tr style="{{ 'opacity:.6;' if h.estado == 'DE_BAJA' }}">
-        <td class="ps-3"><a class="her-cod" href="{{ url_for('herramientas_ficha', herr_id=h.id) }}">{{ h.codigo }}</a></td>
+        {% if puede_editar %}<td class="ps-3">{% if h.estado in ['DISPONIBLE', 'ASIGNADA'] %}<input type="checkbox" class="form-check-input her-chk" value="{{ h.id }}" data-estado="{{ h.estado }}" data-cod="{{ h.codigo }}" onchange="herrSel()">{% endif %}</td>{% endif %}
+        <td class="{{ '' if puede_editar else 'ps-3' }}"><a class="her-cod" href="{{ url_for('herramientas_ficha', herr_id=h.id) }}">{{ h.codigo }}</a></td>
         <td><div class="fw-semibold">{{ h.nombre }}</div><div class="text-muted small">{{ [h.marca, h.modelo]|select|join(' · ') }}{{ (' · S/N ' ~ h.serie) if h.serie }}</div></td>
         <td><span class="her-emp" style="background: {{ em.get('color', '#334155') }};">{{ em.get('corto', h.empresa) }}</span></td>
         <td><span class="her-est" style="--c: {{ e.color }};"><i class="bi {{ e.icono }}"></i> {{ e.txt }}</span></td>
-        <td>{% if h.estado == 'ASIGNADA' %}<b>{{ h.asignado_a.nombre if h.asignado_a else '-' }}</b>{% if h.area %} <span class="text-muted">· {{ h.area.nombre }}</span>{% endif %}
-                <div class="text-muted small">desde {{ h.fecha_asignacion.strftime('%d/%m/%Y') if h.fecha_asignacion }}</div>
+        <td>{% if h.estado == 'ASIGNADA' %}{% if h.asignado_a %}<a class="fw-bold text-dark text-decoration-none" href="{{ url_for('herramientas_lista', trabajador_id=h.asignado_a_id) }}">{{ h.asignado_a.nombre }}</a>{% if h.area %} <span class="text-muted">· {{ h.area.nombre }}</span>{% endif %}
+                {% else %}<a class="fw-bold text-dark text-decoration-none" href="{{ url_for('herramientas_lista', area_id=h.area_id) }}">Área {{ h.area.nombre if h.area else '-' }}</a>{% endif %}
+                <div class="small">{% if h.tipo_asignacion %}<span class="her-tipo">{{ tipos_asig[h.tipo_asignacion].txt if h.tipo_asignacion in tipos_asig else h.tipo_asignacion }}</span>{% endif %}
+                    <span class="text-muted">desde {{ h.fecha_asignacion.strftime('%d/%m/%Y') if h.fecha_asignacion }}</span>
+                    {% if h.devolver_hasta %}· {% if f.vencida %}<span class="her-venc"><i class="bi bi-alarm"></i> debía volver el {{ h.devolver_hasta.strftime('%d/%m') }}</span>{% else %}<span class="text-muted">vuelve {{ h.devolver_hasta.strftime('%d/%m') }}</span>{% endif %}{% endif %}</div>
+            {% elif h.estado == 'EN_REPARACION' %}<span class="text-muted">{{ h.reparacion_taller or 'En reparación' }}{{ (' · desde ' ~ h.fecha_reparacion.strftime('%d/%m/%Y')) if h.fecha_reparacion }}</span>
             {% else %}<span class="text-muted">{{ h.ubicacion or '—' }}</span>{% endif %}</td>
         <td class="text-end num">{% if h.valor is not none %}{{ 'US$' if h.moneda == 'USD' else 'S/' }} {{ '{:,.2f}'.format(h.valor) }}{% else %}<span class="text-muted small">sin dato</span>{% endif %}</td>
         <td class="small">{% if f.vida %}{% if f.vida.cumplida %}<span class="text-warning-emphasis fw-bold"><i class="bi bi-exclamation-triangle"></i> cumplida ({{ f.vida.fin.strftime('%m/%Y') }})</span>
@@ -79,8 +113,83 @@
         <td class="pe-3 small">{% if h.orden_compra_id %}<span class="badge text-bg-light border">{{ oc_codigo(h.orden) if h.orden else 'OC' }}</span>{% elif h.origen == 'INSUMOS' %}De insumos{% else %}<span class="text-muted">A mano</span>{% endif %}</td>
     </tr>
     {% else %}
-    <tr><td colspan="8" class="text-center text-muted py-5"><i class="bi bi-hammer display-6 opacity-25"></i><div class="mt-2">No hay herramientas con este filtro.</div></td></tr>
+    <tr><td colspan="{{ 9 if puede_editar else 8 }}" class="text-center text-muted py-5"><i class="bi bi-hammer display-6 opacity-25"></i><div class="mt-2">No hay herramientas con este filtro.</div></td></tr>
     {% endfor %}
     </tbody>
 </table></div></div>
+
+{% if puede_editar %}
+{#- v42 · acciones con VARIAS a la vez (una sola firma) -#}
+<div class="her-barra" id="herBarra"><div class="card border-0 shadow-lg"><div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+    <span class="small me-auto" id="herBarraTxt"></span>
+    <button class="btn btn-sm btn-primary fw-bold" id="btnEntVarias" data-bs-toggle="modal" data-bs-target="#mEntVarias"><i class="bi bi-person-badge"></i> Entregar</button>
+    <button class="btn btn-sm btn-success fw-bold" id="btnRecVarias" data-bs-toggle="modal" data-bs-target="#mRecVarias"><i class="bi bi-box-arrow-in-down"></i> Recibir</button>
+</div></div></div>
+
+<div class="modal fade" id="mEntVarias" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="POST" action="{{ url_for('herramientas_entregar_varias') }}" onsubmit="if (!herrValidar(this)) return false; return herrEnviar(this, 'DISPONIBLE', padEnt)">
+    <input type="hidden" name="firma_png"><div class="ids"></div>
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-person-badge"></i> Entregar <span class="n-sel"></span> herramienta(s)</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="small text-muted mb-2 cods"></div>
+        {% with sufijo='V' %}{% include '_herr_entrega_campos.html' %}{% endwith %}
+        <div class="d-flex justify-content-between"><label class="small fw-bold">Firma de quien las recibe <span class="fw-normal">(opcional)</span></label>
+            <button type="button" class="btn btn-sm btn-link p-0" onclick="padEnt.limpiar()">Borrar</button></div>
+        <canvas class="pad-firma" id="padEnt"></canvas>
+    </div>
+    <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary btn-sm fw-bold"><i class="bi bi-check2"></i> Entregar</button></div>
+</form></div></div></div>
+
+<div class="modal fade" id="mRecVarias" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form method="POST" action="{{ url_for('herramientas_recibir_varias') }}" onsubmit="return herrEnviar(this, 'ASIGNADA', padRec)">
+    <input type="hidden" name="firma_png"><div class="ids"></div>
+    <div class="modal-header py-2"><h6 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-down"></i> Recibir <span class="n-sel"></span> herramienta(s)</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="small text-muted mb-2 cods"></div>
+        <label class="small fw-bold">¿Cómo vuelven?</label>
+        <div class="d-flex gap-2 mb-1">{% for k in ['BUENA', 'CON_DESGASTE'] %}
+            <label class="btn btn-sm btn-outline-{{ 'success' if k == 'BUENA' else 'warning' }}"><input type="radio" name="condicion" value="{{ k }}" class="form-check-input me-1" {{ 'checked' if loop.first }}> {{ condiciones[k] }}</label>{% endfor %}</div>
+        <div class="form-text mb-2">Si alguna vuelve <b>malograda</b>, desmárcala y recíbela desde su ficha.</div>
+        <input name="nota" class="form-control form-control-sm mb-2" maxlength="300" placeholder="Nota (opcional)">
+        <div class="d-flex justify-content-between"><label class="small fw-bold">Firma de quien las devuelve <span class="fw-normal">(opcional)</span></label>
+            <button type="button" class="btn btn-sm btn-link p-0" onclick="padRec.limpiar()">Borrar</button></div>
+        <canvas class="pad-firma" id="padRec"></canvas>
+    </div>
+    <div class="modal-footer p-2"><button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-success btn-sm fw-bold"><i class="bi bi-check2"></i> Recibir</button></div>
+</form></div></div></div>
+
+<script src="{{ url_for('static', filename='js/firma.js') }}?v=2"></script>
+<script>
+const padEnt = FirmaPad(document.getElementById('padEnt')), padRec = FirmaPad(document.getElementById('padRec'));
+function herrMarcadas(est) { return [...document.querySelectorAll('.her-chk:checked')].filter(c => c.dataset.estado === est); }
+function herrSel() {
+    const d = herrMarcadas('DISPONIBLE').length, a = herrMarcadas('ASIGNADA').length;
+    document.getElementById('herBarra').style.display = (d || a) ? 'block' : 'none';
+    document.getElementById('btnEntVarias').style.display = d ? '' : 'none';
+    document.getElementById('btnRecVarias').style.display = a ? '' : 'none';
+    document.getElementById('btnEntVarias').innerHTML = '<i class="bi bi-person-badge"></i> Entregar ' + d + ' en almacén';
+    document.getElementById('btnRecVarias').innerHTML = '<i class="bi bi-box-arrow-in-down"></i> Recibir ' + a + ' en uso';
+    document.getElementById('herBarraTxt').textContent = (d + a) + ' marcada(s)';
+}
+[['mEntVarias', 'DISPONIBLE', padEnt], ['mRecVarias', 'ASIGNADA', padRec]].forEach(([id, est, pad]) => {
+    const m = document.getElementById(id);
+    m.addEventListener('shown.bs.modal', () => {
+        const cs = herrMarcadas(est);
+        m.querySelector('.n-sel').textContent = cs.length;
+        m.querySelector('.cods').textContent = cs.map(c => c.dataset.cod).join(', ');
+        pad.ajustar();
+    });
+});
+function herrEnviar(form, est, pad) {
+    const cs = herrMarcadas(est);
+    if (!cs.length) return false;
+    form.querySelector('.ids').innerHTML = cs.map(c => '<input type="hidden" name="herr_id" value="' + c.value + '">').join('');
+    form.firma_png.value = pad && !pad.vacia() ? pad.png() : '';
+    form.querySelector('.modal-footer button.fw-bold').disabled = true;
+    return true;
+}
+</script>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Herramientas{% endblock %}
+{% block subtitle %}Clasificar herramientas: ¿se gastan o se prestan?{% endblock %}
+{% block content %}
+{% include '_insumos_nav.html' %}
+{#- v42 · ruta herramientas_clasificar: lo que estaba en la antigua categoría HERRAMIENTAS. Cada fila trae una sugerencia marcada. -#}
+<style>
+    .cl-op { border: 2px solid #e2e8f0; border-radius: 10px; padding: 4px 10px; cursor: pointer; font-size: .8rem; font-weight: 700; white-space: nowrap;
+             display: inline-flex; align-items: center; gap: 5px; background: #fff; user-select: none; }
+    .cl-op input { display: none; }
+    .cl-op.cons:has(input:checked) { border-color: #15803d; background: #f0fdf4; color: #14532d; }
+    .cl-op.act:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; color: #1e3a8a; }
+    .cl-sug { font-size: .62rem; font-weight: 800; color: #64748b; text-transform: uppercase; }
+</style>
+<div class="row g-3 mb-3">
+    <div class="col-12 col-md-6"><div class="card border-0 shadow-sm h-100" style="border-left: 5px solid #15803d !important;"><div class="card-body small">
+        <div class="fw-bold mb-1" style="color:#15803d;"><i class="bi bi-scissors"></i> SE GASTA → {{ cat_consumo }}</div>
+        Cúter, wincha, brocas, discos, hojas de sierra, desarmadores, llaves sueltas, guantes… Se controlan por <b>cantidad</b>:
+        entran con la compra y salen con una <b>salida</b> (cargada al área). <b>Aparecen en la tableta</b> para que los pidan.
+    </div></div></div>
+    <div class="col-12 col-md-6"><div class="card border-0 shadow-sm h-100" style="border-left: 5px solid #1d4ed8 !important;"><div class="card-body small">
+        <div class="fw-bold mb-1" style="color:#1d4ed8;"><i class="bi bi-hammer"></i> CON CÓDIGO → {{ cat_activo }}</div>
+        Taladro, amoladora, rotomartillo, soldadora, nivel láser, escalera… Cada unidad tiene su <b>código HER</b> y su ficha:
+        se <b>presta o se asigna</b> (a una persona o a un área), vuelve, se repara y se da de baja. Siempre sabes <b>quién la tiene</b>.
+    </div></div></div>
+</div>
+
+{% if items %}
+<form method="POST" class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap gap-2 align-items-center">
+        <div class="me-auto small"><b>{{ items|length }}</b> ítem(s) por clasificar. Ya viene marcada una <b>sugerencia</b> según el nombre: revisa y guarda.</div>
+        <button type="button" class="btn btn-sm btn-outline-success" onclick="todos('CONSUMO')">Todos “se gasta”</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" onclick="todos('ACTIVO')">Todos “con código”</button>
+    </div>
+    <div class="table-responsive"><table class="table mb-0 align-middle" style="font-size:.85rem;">
+        <thead class="table-light"><tr><th class="ps-3">Insumo</th><th>Unidad</th><th>Stock</th><th class="pe-3">¿Cómo se controla?</th></tr></thead>
+        <tbody>{% for i in items %}{% set sug = sugerencias[i.id] %}
+        <tr>
+            <td class="ps-3"><b>{{ i.codigo }}</b> <span class="text-muted">{{ i.descripcion }}</span>{% if not i.activo %} <span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
+            <td>{{ i.unidad or '-' }}</td>
+            <td class="small text-nowrap">{% for e, q in stocks.get(i.id, {}).items() %}<div>{{ empresas[e].corto if e in empresas else e }}: <b>{{ q|cant }}</b></div>{% else %}<span class="text-muted">0</span>{% endfor %}</td>
+            <td class="pe-3"><div class="d-flex flex-wrap gap-2 align-items-center">
+                <label class="cl-op cons"><input type="radio" name="c_{{ i.id }}" value="CONSUMO" {{ 'checked' if sug == 'CONSUMO' }}><i class="bi bi-scissors"></i> Se gasta</label>
+                <label class="cl-op act"><input type="radio" name="c_{{ i.id }}" value="ACTIVO" {{ 'checked' if sug == 'ACTIVO' }}><i class="bi bi-hammer"></i> Con código</label>
+                <span class="cl-sug">sugerido: {{ 'con código' if sug == 'ACTIVO' else 'se gasta' }}</span></div></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card-footer bg-white d-flex flex-wrap gap-2 align-items-center">
+        <div class="small text-muted me-auto">Se cambian de categoría a <b>{{ cat_consumo }}</b> o <b>{{ cat_activo }}</b>. Luego puedes corregir cualquiera desde el <a href="{{ url_for('insumos_maestro') }}">Maestro</a>.
+            Las “con código” que tengan stock pasan a <b>Por codificar</b>.</div>
+        <button class="btn btn-primary fw-bold"><i class="bi bi-check2-circle"></i> Guardar clasificación</button>
+    </div>
+</form>
+<script>
+function todos(v) { document.querySelectorAll('input[type=radio][value="' + v + '"]').forEach(r => { r.checked = true; }); }
+</script>
+{% else %}
+<div class="text-center text-muted py-5 bg-white rounded-3 border"><i class="bi bi-check2-circle display-6 opacity-25"></i>
+    <p class="mt-2 mb-0">No hay nada por clasificar: cada insumo ya sabe si se gasta o si es una herramienta con código.</p></div>
+{% endif %}
+<div class="mt-3"><a href="{{ url_for('herramientas_lista') }}" class="btn btn-sm btn-light border"><i class="bi bi-arrow-left"></i> Volver a Herramientas</a></div>
+{% endblock %}

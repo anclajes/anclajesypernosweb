@@ -62,6 +62,9 @@ class Insumo(db.Model):
     fecha_creacion = db.Column(db.DateTime, default=hora_peru)
     actualizado_por = db.Column(db.String(100))
     fecha_actualizacion = db.Column(db.DateTime, nullable=True)
+    # v42 · CÓMO SE CONTROLA: 'CONSUMO' = se gasta con una salida (cúter, wincha, discos...) · 'ACTIVO' = herramienta / equipo con
+    # código HER que se presta y se devuelve (taladro, amoladora...). None = POR CLASIFICAR (lo que estaba en la categoría HERRAMIENTAS).
+    control = db.Column(db.String(10), nullable=True)
 
 
 class InsumoStock(db.Model):
@@ -347,6 +350,12 @@ class Herramienta(db.Model):
     asignado_a_id = db.Column(db.Integer, db.ForeignKey('insumo_trabajador.id'), nullable=True)
     area_id = db.Column(db.Integer, db.ForeignKey('insumo_area.id'), nullable=True)
     fecha_asignacion = db.Column(db.DateTime)
+    # v42 · PRESTAMO (temporal, con fecha para devolver) o DOTACION (fija: a un trabajador o a un área)
+    tipo_asignacion = db.Column(db.String(10))
+    devolver_hasta = db.Column(db.Date)
+    # v42 · reparación en curso: a qué taller / técnico se mandó y cuándo
+    reparacion_taller = db.Column(db.String(150))
+    fecha_reparacion = db.Column(db.DateTime)
     # baja
     baja_motivo = db.Column(db.String(30))
     baja_detalle = db.Column(db.String(500))
@@ -372,7 +381,7 @@ class HerramientaMovimiento(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     herramienta_id = db.Column(db.Integer, db.ForeignKey('herramienta.id'), nullable=False, index=True)
     fecha = db.Column(db.DateTime, nullable=False, index=True)
-    tipo = db.Column(db.String(20), nullable=False)       # ALTA / ASIGNACION / DEVOLUCION / REPARACION / REPARADA / BAJA_PEDIDA / BAJA / BAJA_RECHAZADA / EDICION
+    tipo = db.Column(db.String(20), nullable=False)       # ALTA / ASIGNACION / TRASPASO / DEVOLUCION / MALOGRADA / REVISADA / REPARACION / REPARADA / BAJA_PEDIDA / BAJA / BAJA_RECHAZADA / EDICION
     trabajador_id = db.Column(db.Integer, db.ForeignKey('insumo_trabajador.id'), nullable=True)
     area_id = db.Column(db.Integer, db.ForeignKey('insumo_area.id'), nullable=True)
     condicion = db.Column(db.String(15))                  # BUENA / CON_DESGASTE / MALOGRADA (al entregar / devolver)
@@ -381,6 +390,8 @@ class HerramientaMovimiento(db.Model):
     foto_s3_key = db.Column(db.String(300))
     usuario = db.Column(db.String(100))
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    costo = db.Column(db.Float)                           # v42 · costo de la reparación (S/), al volver del taller
+    taller = db.Column(db.String(150))                    # v42 · taller / técnico de la reparación
 
     herramienta = db.relationship('Herramienta', backref=db.backref('movimientos', lazy='dynamic', order_by='HerramientaMovimiento.id.desc()'))
     trabajador = db.relationship('InsumoTrabajador', foreign_keys=[trabajador_id])

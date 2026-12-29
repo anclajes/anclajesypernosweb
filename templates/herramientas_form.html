@@ -7,12 +7,12 @@
 <form method="POST" class="card border-0 shadow-sm" style="max-width: 900px;"><div class="card-body">
     <h5 class="fw-bold mb-1"><i class="bi bi-hammer"></i> Registrar herramienta</h5>
     <div class="small text-muted mb-3">Para las que ya están en el almacén o se compraron sin pasar por insumos. Si vino por una orden de compra y entró al stock de insumos,
-        usa <a href="{{ url_for('herramientas_desde_insumos') }}">Pasar desde el stock de insumos</a> (así queda enlazada a su OC y su precio).</div>
+        usa <a href="{{ url_for('herramientas_desde_insumos') }}">Por codificar</a> (así queda enlazada a su OC y su precio).</div>
     <div class="row g-2">
         <div class="col-12 col-md-8"><label class="small fw-bold">¿Qué herramienta es? *</label>
             <input name="nombre" class="form-control text-uppercase" maxlength="200" required placeholder="Ej: TALADRO PERCUTOR 1/2&quot; 750W"></div>
         <div class="col-6 col-md-4"><label class="small fw-bold">Categoría</label>
-            <input name="categoria" class="form-control text-uppercase" list="dlCat" value="HERRAMIENTAS" maxlength="100">
+            <input name="categoria" class="form-control text-uppercase" list="dlCat" value="{{ CATEGORIA_HERR_ACTIVO }}" maxlength="100">
             <datalist id="dlCat">{% for c in categorias %}<option value="{{ c }}">{% endfor %}</datalist></div>
         <div class="col-6 col-md-4"><label class="small fw-bold">Marca</label><input name="marca" class="form-control text-uppercase" maxlength="80"></div>
         <div class="col-6 col-md-4"><label class="small fw-bold">Modelo</label><input name="modelo" class="form-control text-uppercase" maxlength="80"></div>

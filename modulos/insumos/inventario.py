@@ -267,6 +267,7 @@ def insumos_importar():
                 unis.add(r['unidad'])
             if r['nuevo']:
                 ins = Insumo(codigo=r['codigo'] or f'TMP-{uuid.uuid4().hex[:8]}', descripcion=r['descripcion'], categoria=r['categoria'] or None,
+                             control=_control_por_categoria(r['categoria']),
                              unidad=r['unidad'] or 'UND', activo=True, creado_por=session.get('nombre', ''), fecha_creacion=ahora)
                 db.session.add(ins)
                 db.session.flush()
@@ -367,6 +368,7 @@ def insumos_maestro_guardar():
     descripcion = ' '.join((f.get('descripcion') or '').split()).upper()[:300]
     categoria = (f.get('categoria') or '').strip()[:100]
     unidad = (f.get('unidad') or '').strip()[:30]
+    control_form = f.get('control') if f.get('control') in CONTROLES_INSUMO else None     # v42: vacío = según la categoría
     if len(descripcion) < 3:
         return {'status': 'error', 'msg': 'Escribe la descripción del insumo.'}
     if not unidad:
@@ -382,6 +384,10 @@ def insumos_maestro_guardar():
         if not ins:
             return {'status': 'error', 'msg': 'El insumo no existe.'}
         antes = f'{ins.codigo} {ins.descripcion}'
+        if control_form:
+            ins.control = control_form
+        elif (ins.categoria or '') != (categoria or ''):      # v42: cambió de categoría -> toma el control por defecto de la nueva
+            ins.control = _control_por_categoria(categoria)
         ins.descripcion, ins.categoria, ins.unidad = descripcion, categoria or None, unidad
         if codigo:
             ins.codigo = codigo
@@ -389,7 +395,8 @@ def insumos_maestro_guardar():
         registrar_log(f"Editó el insumo {antes} → {ins.codigo} {ins.descripcion}", 'bi-box2', 'text-warning')
     else:
         ins = Insumo(codigo=codigo or f'TMP-{uuid.uuid4().hex[:8]}', descripcion=descripcion, categoria=categoria or None,
-                     unidad=unidad, activo=True, creado_por=session.get('nombre', ''), fecha_creacion=ahora)
+                     unidad=unidad, activo=True, creado_por=session.get('nombre', ''), fecha_creacion=ahora,
+                     control=control_form or _control_por_categoria(categoria))
         db.session.add(ins)
         db.session.flush()
         if not codigo:
@@ -401,7 +408,7 @@ def insumos_maestro_guardar():
         db.session.rollback()
         return {'status': 'error', 'msg': 'Ese código ya existe. Usa otro.'}
     return {'status': 'success', 'insumo': {'id': ins.id, 'codigo': ins.codigo, 'descripcion': ins.descripcion,
-                                            'unidad': ins.unidad, 'categoria': ins.categoria or '', 'stock': 0, 'costo': 0,
+                                            'unidad': ins.unidad, 'categoria': ins.categoria or '', 'control': ins.control or '', 'stock': 0, 'costo': 0,
                                             'almacen': '', 'minimo': 0}}
 
 
