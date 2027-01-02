@@ -19,7 +19,7 @@ def _busqueda_compacta(t):
 
 
 def _oc_busqueda_txt(o):
-    return (f"{o.tipo} {_oc_numero_txt(o)} {o.numero:06d} {o.razon_social} {o.ruc or ''} {o.cotizacion or ''} {o.numero_factura or ''} {o.numero_guia or ''} "
+    return (f"{o.tipo} {_oc_numero_txt(o)} {o.numero:06d} {o.numero_anterior or ''} {o.razon_social} {o.ruc or ''} {o.cotizacion or ''} {o.numero_factura or ''} {o.numero_guia or ''} "
                      f"{_oc_solicitante_txt(o)} {o.creado_por.nombre_completo if o.creado_por else ''} {'CONTABLE ' + (o.contable_nota or '') if o.es_contable else ''} {'IMPORTACION IMPORTACIÓN' if o.es_importacion else ''} {('USO DIRECTO ' + ' '.join(x or '' for x in (o.directo_categoria, o.directo_ubicacion, o.directo_detalle, o.directo_entregado_a))) if o.destino == 'DIRECTO' else ''} {o.cliente_razon or ''} {o.cliente_ruc or ''} {' '.join(_oc_item_busqueda_txt(i) for i in o.items)}").upper()
 
 
@@ -568,16 +568,16 @@ def _previo_desde_form(f, datos, motivo_edicion=''):
 def _oc_quien_tomo_numero(tipo, empresa, numero_txt):
     """Si el número que el usuario veía en pantalla (ej. '2026-00014') ya lo registró otra orden: esa orden."""
     try:
-        n = int((numero_txt or '').split('-')[-1])
+        anio, n = (int(x) for x in (numero_txt or '').split('-'))
     except ValueError:
         return None
-    return OrdenCompra.query.filter_by(tipo=tipo, empresa=empresa, numero=n).first()
+    return OrdenCompra.query.filter_by(tipo=tipo, empresa=empresa, anio_num=anio, numero=n).first()
 
 
 def _oc_error_unico(e):
     """Qué dato repetido hizo fallar el guardado (para dar un mensaje claro en vez de uno genérico)."""
     txt = str(getattr(e, 'orig', e))
-    if 'uq_orden_compra_emp_tipo_num' in txt or 'orden_compra_empresa_tipo_numero' in txt or ('orden_compra' in txt and 'numero' in txt):
+    if 'uq_orden_compra_emp_tipo_anio_num' in txt or 'uq_orden_compra_emp_tipo_num' in txt or 'orden_compra_empresa_tipo_numero' in txt or ('orden_compra' in txt and 'numero' in txt):
         return 'numero', txt
     return 'otro', txt
 
@@ -605,10 +605,10 @@ def _oc_guardar_datos(f, orden, datos, items, reaprobacion, motivo_edicion, volv
                 cambio_emp = None
                 if (orden.empresa or 'ANCLAJES') != datos['empresa']:
                     cambio_emp = (EMPRESAS_OC[orden.empresa or 'ANCLAJES']['corto'], _oc_codigo(orden),
-                                  _siguiente_numero_oc(orden.tipo, datos['empresa']))
+                                  _siguiente_numero_oc(orden.tipo, datos['empresa']), _oc_anio_serie(datos['empresa']) if _oc_num_anual else None)
                     # empresa y número cambian JUNTOS: si se guardara la empresa nueva con el número viejo, chocaría con la orden
                     # que esa empresa ya tiene con ese número (antes eso daba "Otro usuario registró una orden al mismo tiempo")
-                    orden.empresa, orden.numero = datos['empresa'], cambio_emp[2]
+                    orden.empresa, orden.numero, orden.anio_num = datos['empresa'], cambio_emp[2], cambio_emp[3]
                 _aplicar_datos_orden(orden, datos, items, prov, contacto)
                 if cambio_emp:
                     _oc_evento(orden, 'EMPRESA', f"Empresa cambiada: {cambio_emp[0]} → {EMPRESAS_OC[orden.empresa]['corto']} · antes {cambio_emp[1]}, "
@@ -643,6 +643,7 @@ def _oc_guardar_datos(f, orden, datos, items, reaprobacion, motivo_edicion, volv
                     _oc_evento(orden, 'EDITADA', cambios or 'Ítems o datos actualizados')
             else:
                 orden = OrdenCompra(tipo=datos['tipo'], empresa=datos['empresa'], numero=_siguiente_numero_oc(datos['tipo'], datos['empresa']),
+                                    anio_num=_oc_anio_serie(datos['empresa']) if _oc_num_anual else None,
                                     estado='BORRADOR', fecha=datos['fecha'],
                                     razon_social=datos['razon_social'], contacto=datos['contacto'], telefono=datos['telefono'],
                                     creado_por_id=session.get('user_id'), fecha_registro=ahora,
@@ -717,7 +718,7 @@ def oc_siguiente_numero():
         for t in TIPOS_OC:
             clave = f'{e}|{t}'
             siguiente[clave] = _oc_numero_txt(None, _siguiente_numero_oc(t, e), e)
-            o = OrdenCompra.query.filter_by(tipo=t, empresa=e).order_by(OrdenCompra.numero.desc()).first()
+            o = OrdenCompra.query.filter_by(tipo=t, empresa=e, anio_num=_oc_anio_serie(e)).order_by(OrdenCompra.numero.desc()).first()
             if o:
                 ultimas[clave] = {'codigo': _oc_codigo(o), 'numero': _oc_numero_txt(o), 'razon': o.razon_social or '', 'propia': o.creado_por_id == session.get('user_id'),
                                   'por': (o.creado_por.nombre_completo or o.creado_por.username) if o.creado_por else 'otro usuario',

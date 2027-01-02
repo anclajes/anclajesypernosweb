@@ -56,7 +56,7 @@ def oc_pdf_muestra(empresa):
              NS(item=2, descripcion='ARANDELA PLANA AC M-12 GALV. CAL.', cantidad=115, um='PZA', precio_unitario=0.0666, total=7.66,
                 tipo_servicio='GALVANIZADO' if tipo == 'OS' else None)]
     sub = round(sum(i.total for i in items), 2)
-    o = NS(tipo=tipo, estado='APROBADA', numero=_siguiente_numero_oc(tipo, empresa), empresa=empresa, fecha=ahora.date(), contacto='CONTACTO DE PRUEBA',
+    o = NS(tipo=tipo, estado='APROBADA', numero=_siguiente_numero_oc(tipo, empresa), anio_num=_oc_anio_serie(empresa), empresa=empresa, fecha=ahora.date(), contacto='CONTACTO DE PRUEBA',
            telefono='999 999 999', ruc='20524196205', razon_social='ACEROS IMPORT S.A.C. (MUESTRA)', cotizacion='COT-001', email='ventas@proveedor.pe',
            direccion='CAL. JAVIER HERAUD MZA. M LOTE 5 - LOS OLIVOS', items=items, observaciones=None, subtotal=sub, igv=round(sub * IGV_OC, 2),
            total=round(sub * (1 + IGV_OC), 2), condicion_pago='CONTADO', entrega_tipo='A_TRATAR', entrega_dias=None, fecha_entrega=None,
@@ -429,7 +429,7 @@ def oc_config():
                                                    'OC_DIRECTO_CATEGORIA': uso_dcat, 'OC_DIRECTO_UBICACION': uso_dubi, 'OC_DIRECTO_RESPONSABLE': uso_dresp},
                            cfgs={e: _oc_cfg(e) for e in EMPRESAS_OC}, cfg_defs=OC_CONFIG_DEFS, etiquetas=OC_CONFIG_ETIQUETAS, es_admin=es_admin,
                            conteo=conteo, empresas_oc=EMPRESAS_OC, empresa_cfg=request.args.get('empresa') if request.args.get('empresa') in EMPRESAS_OC else 'ANCLAJES',
-                           siguientes={e: {t: _oc_numero_txt(None, _siguiente_numero_oc(t, e), e) for t in TIPOS_OC} for e in EMPRESAS_OC}, tipos=TIPOS_OC,
+                           numeracion={e: _oc_numeracion_cfg(e) for e in EMPRESAS_OC}, tipos=TIPOS_OC,
                            proveedores=sorted(OCProveedor.query.all(), key=lambda p: _clave_alfabetica(p.razon_social or '')),
                            tab=request.args.get('tab', 'OC_UM'), seccion='config')
 
@@ -572,6 +572,17 @@ def oc_config_motivo_compra():
     return {'status': 'success'}
 
 
+def _oc_numeracion_cfg(empresa):
+    """Lo que muestra Configuración → Numeración: año elegido y, por cada año que se puede elegir, el próximo número y el inicial."""
+    actual, fijo = hora_peru().year, _oc_anio_fijo(empresa)
+    anios = sorted({actual - 1, actual, actual + 1} | ({fijo} if fijo else set()))
+    def dato(anio, t):
+        c = OCConfig.query.get(_oc_clave_num(empresa, t, anio))
+        return {'sig': f"{anio}-{_siguiente_numero_oc(t, empresa, anio):05d}", 'ini': (c.valor or '') if c else ''}
+    return {'actual': actual, 'fijo': fijo, 'anios': anios, 'serie': fijo or actual,
+            'datos': {str(a): {t: dato(a, t) for t in TIPOS_OC} for a in anios}}
+
+
 @app.route('/ordenes/config/datos', methods=['POST'])
 @_ruta_oc('admin')
 def oc_config_datos():
@@ -603,24 +614,44 @@ def oc_config_datos():
             c = OCConfig(clave=_oc_clave_cfg(empresa, clave))
             db.session.add(c)
         c.valor, c.actualizado_por, c.fecha = valor[:3000], session.get('nombre', ''), hora_peru()
-    # Numeración: "el siguiente número será..." (solo sirve para avanzar; nunca repite un número ya usado)
+    # Numeración: el AÑO (vacío = automático, el año en curso) y "el siguiente número será..." de ese año
+    # (solo sirve para avanzar; nunca repite un número ya usado)
+    anio_txt = (request.form.get('anio_num') or '').strip()
+    if anio_txt and not (anio_txt.isdigit() and (abs(int(anio_txt) - hora_peru().year) <= 1 or int(anio_txt) == _oc_anio_fijo(empresa))):
+        db.session.rollback()
+        flash('⛔ El año de la numeración no es válido.')
+        return redirect(destino)
+    antes_serie = _oc_anio_serie(empresa)
+    c = OCConfig.query.get(_oc_clave_cfg(empresa, 'anio_num'))
+    if anio_txt:
+        if not c:
+            c = OCConfig(clave=_oc_clave_cfg(empresa, 'anio_num'))
+            db.session.add(c)
+        c.valor, c.actualizado_por, c.fecha = str(int(anio_txt)), session.get('nombre', ''), hora_peru()
+    elif c:
+        db.session.delete(c)
+    serie = int(anio_txt) if anio_txt else hora_peru().year
+    if serie != antes_serie:
+        registrar_log(f"Cambió el año de la numeración de órdenes de {EMPRESAS_OC[empresa]['corto']}: {antes_serie} → {serie}", 'bi-123', 'text-warning')
     for t in TIPOS_OC:
         txt = re.sub(r'\D', '', request.form.get(f'num_{t}') or '')
-        c = OCConfig.query.get(_oc_clave_cfg(empresa, f'num_{t}'))
+        c = OCConfig.query.get(_oc_clave_num(empresa, t, serie))
         if not txt:
             if c:
                 db.session.delete(c)
             continue
-        if not 1 <= int(txt) <= 999999:
-            flash('⛔ El número debe estar entre 1 y 999999.')
+        if not 1 <= int(txt) <= 99999:
+            db.session.rollback()
+            flash('⛔ El número debe estar entre 1 y 99999.')
             return redirect(destino)
         if not c:
-            c = OCConfig(clave=_oc_clave_cfg(empresa, f'num_{t}'))
+            c = OCConfig(clave=_oc_clave_num(empresa, t, serie))
             db.session.add(c)
         c.valor, c.actualizado_por, c.fecha = str(int(txt)), session.get('nombre', ''), hora_peru()
     registrar_log(f"Actualizó los datos del PDF de órdenes de {EMPRESAS_OC[empresa]['corto']}", 'bi-gear', 'text-info')
     db.session.commit()
-    flash(f'✅ Datos del PDF de {EMPRESAS_OC[empresa]["corto"]} guardados.')
+    flash(f'✅ Datos de {EMPRESAS_OC[empresa]["corto"]} guardados. Las órdenes nuevas salen con el año {serie}: la próxima será la '
+          + ' y la '.join(f"{t} N° {_oc_numero_txt(None, _siguiente_numero_oc(t, empresa), empresa)}" for t in TIPOS_OC) + '.')
     return redirect(destino)
 
 

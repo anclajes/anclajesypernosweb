@@ -169,6 +169,7 @@
             <span class="oc-dest {{ orden.destino }}">{{ oc_destino_txt(orden) }}</span>
             {{ chip_contable(orden) }}{{ chip_directo(orden) }}
             <div class="cod mt-1">{{ oc_codigo(orden) }}</div>
+            {% if orden.numero_anterior %}<div class="small text-muted"><i class="bi bi-123"></i> Antes: {{ orden.numero_anterior }}</div>{% endif %}
             <div class="prov-nom mt-1" title="{{ orden.razon_social }}">{{ orden.razon_social }}</div>
             <div class="small text-muted">{{ orden.fecha.strftime('%d/%m/%Y') }} · elaborada por <b>{{ orden.creado_por.nombre_completo if orden.creado_por else '-' }}</b>
                 {% if duplicada_de %}· copia de <a href="{{ url_for('oc_detalle', orden_id=duplicada_de.id) }}">{{ oc_codigo(duplicada_de) }}</a>{% endif %}</div>
@@ -645,7 +646,7 @@
                                    'KARDEX': 'Todo ingresado al inventario', 'INGRESO_ITEM': 'Ítem ingresado al inventario', 'INGRESO_DESHECHO': 'Se quitó una marca de ingreso',
                                    'INSUMOS': 'Insumos internos', 'PACKING': 'Importación / packing y paletas', 'PAGO': 'Marcada como PAGADA', 'PAGO_DESHECHO': 'Se quitó la marca de pagada', 'SEGUIMIENTO': 'Seguimiento de la OS (Almacén)',
                                    'EDITADA_APROBADA': 'EDITADA DESPUÉS DE APROBADA (vuelve a Gerencia)', 'CORREGIDA': 'CORREGIDA TRAS UN RECHAZO',
-                                   'EMPRESA': 'Cambio de empresa', 'KARDEX_OS': 'Kardex vinculado (venta tras servicio)',
+                                   'EMPRESA': 'Cambio de empresa', 'RENUMERADA': 'Nuevo número (numeración del año)', 'KARDEX_OS': 'Kardex vinculado (venta tras servicio)',
                                    'SALDO_CERRADO': 'No llegará el resto (saldo cerrado)', 'CONTABLE': 'Tema contable confirmado',
                                    'ENTREGA_DIRECTO': 'Bien entregado (uso directo)', 'DIRECTO_EDITADO': 'Entrega corregida (uso directo)',
                                    'DEVUELTA': '↩ DEVUELTA A LOGÍSTICA por Almacén (hay un error)', 'DEVOLUCION_RESUELTA': '↪ Corregida: vuelve a Almacén',

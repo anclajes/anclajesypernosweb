@@ -49,6 +49,7 @@ def _oc_desde_form(f):
         revision = orden.revision if orden is not None else None
     creado = orden.creado_por if orden is not None and orden.creado_por else NS(nombre_completo=session.get('nombre', ''))
     o = NS(id=orden.id if orden is not None else None, tipo=tipo, empresa=empresa, numero=orden.numero if misma_emp else 0,
+           anio_num=orden.anio_num if misma_emp else _oc_anio_serie(empresa),
            estado='BORRADOR', fecha=fecha, revision=revision, creado_por=creado, aprobado_por=None, fecha_aprobacion=None,
            items=[NS(item=n, **it) for n, it in enumerate(items, start=1)], **d)
     avisos = [e for e in errores if e]

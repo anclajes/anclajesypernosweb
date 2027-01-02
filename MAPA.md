@@ -427,8 +427,17 @@ rrhh (v40 · "Contabilidad / RRHH": solo ve Personal y permisos; `_rh_antes` lo 
 
 ## Compras: numeración al guardar (varios usuarios a la vez)
 
-- El número de una OC/OS se asigna AL GUARDAR (`_siguiente_numero_oc` = mayor número de esa empresa y tipo + 1, índice único
-  `uq_orden_compra_emp_tipo_num`). Si dos usuarios guardan en el mismo instante, `_oc_guardar_datos` reintenta solo (3 veces) con el
+- v50 · NUMERACIÓN POR AÑO: `año-correlativo` (2027-00001), propio de cada empresa, tipo (OC/OS) y AÑO; cada año empieza en 00001.
+  · `OrdenCompra.anio_num` = año de la numeración: se fija al CREAR la orden (`_oc_anio_serie`) y no cambia aunque se edite la fecha
+    (antes el año salía de `orden.fecha`: una creada en enero con fecha de diciembre salía con el año viejo).
+  · Configuración → Datos PDF → "Año de las órdenes nuevas", por empresa: Automático (año en curso, cambia solo el 1 de enero) o fijo
+    (OCConfig `anio_num`). "Seguir desde el N°" es por año: `num_OC:2027` (`_oc_clave_num`; la clave sin año es la de 2026).
+  · `_oc_preparar_numeracion_anual` (al arrancar, una transacción, SystemConfig `oc_numeracion_anual_v1`): cambia el índice único a
+    (empresa, tipo, anio_num, numero); las registradas hasta 2026 conservan su número; las registradas desde 2027 se renumeran desde 00001
+    en orden de creación → `numero_anterior` (se ve en el detalle y el buscador la encuentra), evento RENUMERADA, y corrige los avisos y
+    observaciones del Kardex enlazados. Si no puede, sigue la numeración corrida y reintenta (`_oc_revisar_numeracion`).
+- El número de una OC/OS se asigna AL GUARDAR (`_siguiente_numero_oc` = mayor número de esa empresa, tipo y año + 1, índice único
+  `uq_orden_compra_emp_tipo_anio_num`). Si dos usuarios guardan en el mismo instante, `_oc_guardar_datos` reintenta solo (3 veces) con el
   siguiente libre. Si aun así falla, vuelve a mostrar el formulario CON lo escrito y un mensaje claro (`_oc_error_unico` distingue
   "número ocupado" de otro dato repetido, con el detalle técnico).
 - El formulario consulta cada 20 s (y con el botón ↻ junto al número) `/ordenes/siguiente-numero` (`oc_siguiente_numero`): si otro

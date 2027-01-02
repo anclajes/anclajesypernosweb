@@ -15,7 +15,7 @@
 #         -> RECIBIDA (Logística registra la llegada + guía/factura) -> CONFORME (check verde: estado,
 #            cantidad y documentos OK) -> queda en "Conformes / en almacén".
 #         Se puede ANULAR (con motivo) mientras el material no haya llegado. La numeración es correlativa
-#         por tipo (OC N° 2026-00001, OS N° 2026-00001) y un número anulado no se reutiliza.
+#         por tipo y por año (OC N° 2027-00001, OS N° 2027-00001) y un número anulado no se reutiliza.
 # Precios: se ingresan SIN IGV; el sistema calcula IGV 18% y el total.
 # Las tablas se crean solas al arrancar (no hace falta ninguna ruta /fix_).
 # =====================================================================================
@@ -195,7 +195,10 @@ _OC_MOTIVOS_DESCARTE = [      # para DESCARTAR un producto de un requerimiento (
 USOS_MOTIVO_OC = {'RECHAZO': 'Rechazo (Gerencia)', 'ANULACION': 'Anulación', 'DESCARTE': 'Descartar producto (requerimientos)'}
 APLICA_MOTIVO_OC = {'AMBAS': 'OC y OS', 'OC': 'Solo OC', 'OS': 'Solo OS', 'RQ': 'Requerimientos'}
 DETRACCION_DEF = 12.0       # % de detracción sugerido (se cambia en cada orden)
+from time import monotonic as _reloj_oc
 _oc_ok = False
+_oc_num_anual = False        # v50: True cuando la base ya permite repetir el número en años distintos (numeración por año)
+_oc_num_arranque = _oc_num_revisado = _reloj_oc()
 
 
 def _sembrar_catalogos_oc():
@@ -231,6 +234,92 @@ def _migrar_llegadas_a_entregas():
             d.entrega_id = e.id
 
 
+def _oc_preparar_numeracion_anual():
+    """v50 · La numeración empieza en 00001 cada año: la unicidad pasa de (empresa, tipo, número) a (empresa, tipo, año, número).
+    A las órdenes sin año se les pone: las REGISTRADAS hasta 2026 conservan el número y el año con que ya salían; las registradas
+    desde 2027 se numeran de nuevo desde 00001 en el orden en que se crearon, por empresa y tipo (el código anterior queda en
+    numero_anterior y en el historial). Todo va en UNA transacción: o cambia todo o no cambia nada (y sigue la numeración corrida).
+    Se revisa en cada arranque por si la versión anterior del sistema guardó una orden mientras se desplegaba esta."""
+    global _oc_num_anual
+    CLAVE = 'oc_numeracion_anual_v1'
+    es_pg = db.engine.dialect.name == 'postgresql'
+    try:
+        hecho = SystemConfig.query.get(CLAVE) is not None
+        if hecho and not db.session.query(OrdenCompra.id).filter(OrdenCompra.anio_num.is_(None)).first():
+            db.session.rollback()
+            _oc_num_anual = True
+            return
+        if es_pg:
+            db.session.execute(text("SET LOCAL lock_timeout = '5s'"))
+            db.session.execute(text(f"LOCK TABLE orden_compra IN {'SHARE ROW EXCLUSIVE' if hecho else 'ACCESS EXCLUSIVE'} MODE"))      # dos procesos arrancando a la vez: uno espera al otro
+            db.session.expire_all()
+            hecho = db.session.query(SystemConfig.key).filter(SystemConfig.key == CLAVE).first() is not None
+        if not hecho:
+            if es_pg:
+                db.session.execute(text('ALTER TABLE orden_compra DROP CONSTRAINT IF EXISTS uq_orden_compra_emp_tipo_num'))
+                db.session.execute(text('DROP INDEX IF EXISTS uq_orden_compra_emp_tipo_num'))
+                db.session.execute(text('ALTER TABLE orden_compra DROP CONSTRAINT IF EXISTS uq_orden_compra_emp_tipo_anio_num'))
+                db.session.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS uq_orden_compra_emp_tipo_anio_num ON orden_compra (empresa, tipo, anio_num, numero)'))
+            else:
+                from sqlalchemy import inspect as sa_inspect
+                if any(set(u['column_names']) == {'empresa', 'tipo', 'numero'} for u in sa_inspect(db.engine).get_unique_constraints('orden_compra')):
+                    db.session.rollback()       # base local antigua (SQLite no deja quitar la restricción): sigue la numeración corrida
+                    return
+            db.session.add(SystemConfig(key=CLAVE, value='1', updated_by='Sistema'))
+        ultimo = {}
+        for (e, t, a, n) in (db.session.query(OrdenCompra.empresa, OrdenCompra.tipo, OrdenCompra.anio_num, func.max(OrdenCompra.numero))
+                             .filter(OrdenCompra.anio_num.isnot(None)).group_by(OrdenCompra.empresa, OrdenCompra.tipo, OrdenCompra.anio_num).all()):
+            ultimo[(e or 'ANCLAJES', t, a)] = n or 0
+        renumeradas = 0
+        with db.session.no_autoflush:
+            for o in OrdenCompra.query.filter(OrdenCompra.anio_num.is_(None)).order_by(OrdenCompra.id).all():
+                registro = (o.fecha_registro or o.fecha or hora_peru())
+                anio_visto = (o.fecha or registro).year
+                if registro.year < 2027:
+                    o.anio_num = anio_visto          # el mismo número que ya tenía impreso
+                    continue
+                clave = (o.empresa or 'ANCLAJES', o.tipo, registro.year)
+                antes = f"{o.tipo} N° {anio_visto}-{int(o.numero or 0):05d}"
+                ultimo[clave] = ultimo.get(clave, 0) + 1
+                o.anio_num, o.numero = registro.year, ultimo[clave]
+                ahora_txt = f"{o.tipo} N° {o.anio_num}-{o.numero:05d}"
+                if antes == ahora_txt:
+                    continue
+                o.numero_anterior = antes
+                renumeradas += 1
+                db.session.add(OrdenCompraEvento(orden_id=o.id, fecha=hora_peru(), accion='RENUMERADA',
+                                                 detalle=f"Numeración {registro.year}: antes {antes}, ahora {ahora_txt}"))
+                # lo que ya mencionaba el número anterior y está enlazado a ESTA orden (avisos y Kardex)
+                for filas in (Notificacion.query.filter_by(orden_id=o.id).all(), ProductMovement.query.filter_by(orden_compra_id=o.id).all(),
+                              ProductMovementImportBolts.query.filter_by(orden_compra_id=o.id).all()):
+                    for x in filas:
+                        for col in x.__table__.columns:
+                            v = getattr(x, col.key, None)
+                            if isinstance(v, str) and antes in v:
+                                setattr(x, col.key, v.replace(antes, ahora_txt))
+        db.session.commit()
+        _oc_num_anual = True
+        if renumeradas:
+            print(f"Órdenes: {renumeradas} orden(es) de este año renumeradas desde 00001")
+    except Exception as e:
+        db.session.rollback()
+        try:
+            _oc_num_anual = SystemConfig.query.get(CLAVE) is not None      # lo hizo el otro proceso, o sigue la numeración corrida
+        except Exception:
+            db.session.rollback()
+        print(f"Aviso: no se pudo preparar la numeración por año de las órdenes: {e}")
+
+
+def _oc_revisar_numeracion():
+    """Al abrir una página de órdenes: si no se pudo preparar la numeración al arrancar (la tabla estaba ocupada) se reintenta; y los
+    primeros 15 min se revisa si la versión anterior, todavía encendida durante el despliegue, guardó una orden con la numeración corrida."""
+    global _oc_num_revisado
+    ahora = _reloj_oc()
+    if ahora - _oc_num_revisado > 60 and (not _oc_num_anual or ahora - _oc_num_arranque < 900):
+        _oc_num_revisado = ahora
+        _oc_preparar_numeracion_anual()
+
+
 def _asegurar_oc():
     """Crea las tablas del módulo si faltan y siembra UNA vez los catálogos (U.M. y condiciones de pago)."""
     global _oc_ok
@@ -242,7 +331,8 @@ def _asegurar_oc():
         modelo.__table__.create(bind=db.engine, checkfirst=True)
     _agregar_columnas_si_faltan('oc_proveedor', [('sunat_estado', 'VARCHAR(50)'), ('sunat_condicion', 'VARCHAR(50)'), ('sunat_fecha', 'TIMESTAMP'),
                                                  ('actualizado_por', 'VARCHAR(100)'), ('fecha_actualizacion', 'TIMESTAMP')])
-    _agregar_columnas_si_faltan('orden_compra', [('empresa', "VARCHAR(15) DEFAULT 'ANCLAJES'"), ('contacto_id', 'INTEGER'),
+    _agregar_columnas_si_faltan('orden_compra', [('anio_num', 'INTEGER'), ('numero_anterior', 'VARCHAR(40)'),
+                                                 ('empresa', "VARCHAR(15) DEFAULT 'ANCLAJES'"), ('contacto_id', 'INTEGER'),
                                                  ('rechazo_categoria', 'VARCHAR(60)'), ('rechazo_opcion', 'VARCHAR(150)'),
                                                  ('solicitante_user_id', 'INTEGER'), ('solicitante_nombre', 'VARCHAR(120)'),
                                                  ('area_solicitante', 'VARCHAR(80)'), ('motivo_compra', 'VARCHAR(120)'), ('motivo_detalle', 'VARCHAR(300)'),
@@ -410,6 +500,7 @@ def _asegurar_oc():
     except Exception:
         db.session.rollback()
         app.logger.exception("No se pudo preparar el motivo de compra TEMA CONTABLE")
+    _oc_preparar_numeracion_anual()
     _oc_ok = True
 
 
@@ -436,6 +527,7 @@ def _ruta_oc(nivel='ver', como_json=False):
                 return "Acceso denegado", 403
             _asegurar_insumos()
             _asegurar_oc()
+            _oc_revisar_numeracion()
             return f(*args, **kwargs)
         return envoltura
     return deco
@@ -455,7 +547,7 @@ def _oc_cfg(empresa='ANCLAJES'):
         if v is not None:
             cfg[clave] = v
     for t in TIPOS_OC:
-        cfg[f'num_{t}'] = guardado.get(_oc_clave_cfg(empresa, f'num_{t}')) or ''
+        cfg[f'num_{t}'] = guardado.get(_oc_clave_num(empresa, t, _oc_anio_serie(empresa))) or ''
     return cfg
 
 
@@ -499,11 +591,31 @@ def _oc_evento(orden, accion, detalle=''):
                                      detalle=(detalle or '')[:500]))
 
 
+def _oc_anio_fijo(empresa='ANCLAJES'):
+    """Año fijado en Configuración → Numeración, o None si es automático (el año en curso)."""
+    c = OCConfig.query.get(_oc_clave_cfg(empresa if empresa in EMPRESAS_OC else 'ANCLAJES', 'anio_num'))
+    v = (c.valor or '').strip() if c else ''
+    return int(v) if v.isdigit() and 2020 <= int(v) <= 2100 else None
+
+
+def _oc_anio_serie(empresa='ANCLAJES'):
+    """Año con el que salen las órdenes NUEVAS de esa empresa."""
+    return _oc_anio_fijo(empresa) or hora_peru().year
+
+
+def _oc_clave_num(empresa, tipo, anio):
+    """Clave del 'seguir desde el N°' de ese año. La de siempre (sin año) era la de 2026: no debe afectar a los años siguientes."""
+    return _oc_clave_cfg(empresa, f'num_{tipo}' if anio == 2026 or not _oc_num_anual else f'num_{tipo}:{anio}')
+
+
 def _oc_numero_txt(orden, numero=None, empresa=None, fecha=None):
-    """Mismo formato en las dos empresas (OC y OS): año de la orden - correlativo de 5 dígitos, ej. 2026-00248.
-    Cada empresa y cada tipo llevan su propio correlativo."""
-    numero = orden.numero if orden is not None else numero
-    anio = (orden.fecha if orden is not None and orden.fecha else (fecha or hora_peru().date())).year
+    """Mismo formato en las dos empresas (OC y OS): año de la numeración - correlativo de 5 dígitos, ej. 2027-00001.
+    Cada empresa y cada tipo llevan su propio correlativo, que empieza de nuevo cada año."""
+    if orden is not None:
+        numero = orden.numero
+        anio = getattr(orden, 'anio_num', None) or (orden.fecha or hora_peru().date()).year
+    else:
+        anio = fecha.year if fecha else _oc_anio_serie(empresa or 'ANCLAJES')
     return f"{anio}-{int(numero or 0):05d}"
 
 
@@ -511,13 +623,15 @@ def _oc_codigo(orden):
     return f"{orden.tipo} N° {_oc_numero_txt(orden)}"
 
 
-def _siguiente_numero_oc(tipo, empresa='ANCLAJES'):
-    """Numeración correlativa propia de cada empresa y tipo. En Configuración se puede fijar el número desde el que sigue."""
-    ultimo = db.session.query(func.max(OrdenCompra.numero)).filter(OrdenCompra.tipo == tipo,
-                                                                   OrdenCompra.empresa == empresa).scalar()
-    inicio = OCConfig.query.get(_oc_clave_cfg(empresa, f'num_{tipo}'))
+def _siguiente_numero_oc(tipo, empresa='ANCLAJES', anio=None):
+    """Numeración correlativa propia de cada empresa, tipo y año. En Configuración se puede fijar el año y el número desde el que sigue."""
+    anio = anio or _oc_anio_serie(empresa)
+    q = db.session.query(func.max(OrdenCompra.numero)).filter(OrdenCompra.tipo == tipo, OrdenCompra.empresa == empresa)
+    if _oc_num_anual:
+        q = q.filter(OrdenCompra.anio_num == anio)
+    inicio = OCConfig.query.get(_oc_clave_num(empresa, tipo, anio))
     minimo = int(inicio.valor) if inicio and (inicio.valor or '').isdigit() else 1
-    return max(int(ultimo or 0) + 1, minimo)
+    return max(int(q.scalar() or 0) + 1, minimo)
 
 
 from markupsafe import Markup

@@ -75,6 +75,8 @@ class OrdenCompra(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     tipo = db.Column(db.String(2), nullable=False, default='OC')          # OC / OS
     numero = db.Column(db.Integer, nullable=False)
+    anio_num = db.Column(db.Integer, index=True)                          # v50: año de la numeración (2027-00001). Queda fijo al crearla: no cambia con la fecha
+    numero_anterior = db.Column(db.String(40))                            # v50: código con el que salió antes de renumerarse (OC N° 2027-00351)
     empresa = db.Column(db.String(15), default='ANCLAJES')                # empresa que compra (y cuyo inventario recibe)
     fecha = db.Column(db.Date, nullable=False)
     estado = db.Column(db.String(12), nullable=False, default='BORRADOR', index=True)
@@ -209,7 +211,8 @@ class OrdenCompra(db.Model):
     devuelta_por = db.relationship('User', foreign_keys=[devuelta_por_id])
     solicitante = db.relationship('User', foreign_keys=[solicitante_user_id])
     pagado_por = db.relationship('User', foreign_keys=[pagado_por_id])
-    __table_args__ = (db.UniqueConstraint('empresa', 'tipo', 'numero', name='uq_orden_compra_emp_tipo_num'),)   # numeración propia por empresa
+    # numeración propia por empresa, tipo y AÑO (cada año empieza en 00001)
+    __table_args__ = (db.UniqueConstraint('empresa', 'tipo', 'anio_num', 'numero', name='uq_orden_compra_emp_tipo_anio_num'),)
 
 
 class OrdenCompraItem(db.Model):

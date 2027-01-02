@@ -24,10 +24,10 @@ def _oc_vinculos_fuera():
     inicio = {}
     for e in EMPRESAS_OC:
         for t in TIPOS_OC:
-            v = OCConfig.query.get(_oc_clave_cfg(e, f'num_{t}'))
+            v = OCConfig.query.get(_oc_clave_num(e, t, _oc_anio_serie(e)))
             if v and (v.valor or '').isdigit() and int(v.valor) > 1:
                 inicio[f"{t} {EMPRESAS_OC[e]['corto']}"] = _oc_numero_txt(None, int(v.valor), e)
-    return {'movs_kardex': movs, 'ingresos_insumos': ingresos_ins, 'inicio': inicio}
+    return {'movs_kardex': movs, 'ingresos_insumos': ingresos_ins, 'inicio': inicio, 'anio': _oc_anio_serie('ANCLAJES')}
 
 
 @app.route('/ordenes/config/vaciar', methods=['POST'])
